@@ -121,6 +121,11 @@ def determine_file_type_and_size(f, file_size0, check_text=True):
 
     fm = ArchiveFile(f)
 
+    # COTW climate/<reserve>/zone_0/vegetation_0.fmod_guids: the only 6-byte files of the game (version 2, no bank,
+    # GUID count absent); the structure tests below need 8 bytes
+    if file_type is None and file_size0 < 8 and is_fmod_guids(file_size0, magic[:8]):
+        file_type = FTYPE_FMOD_GUIDS
+
     if file_type is None and file_size0 >= 8:
         # OBC files: (u32) version, (u32) count, count fixed-size records: version 4, 80 bytes (DECA);
         # version 1, 76 bytes (COTW occluder boxes, COTWed DECA 2026-10-09)

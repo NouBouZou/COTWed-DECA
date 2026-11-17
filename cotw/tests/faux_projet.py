@@ -17,7 +17,11 @@ import sys
 from typing import Iterable, Tuple
 
 if not sys.platform.startswith('win'):
+    # comme _projet : deca importe zugbruecke.ctypes hors Windows ; l'import exige aussi le paquet parent
     import ctypes
+    import types
+    _zb = sys.modules.setdefault('zugbruecke', types.ModuleType('zugbruecke'))
+    _zb.ctypes = ctypes
     sys.modules.setdefault('zugbruecke.ctypes', ctypes)
 
 DEFAULT_EXE = b'MZ' + b'\0' * 4094

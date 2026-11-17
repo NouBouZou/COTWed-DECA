@@ -62,9 +62,10 @@ def read_adf(data: bytes):
     return adf
 
 
-def demo_noms(*names):
-    """Noms sans projet : dictionnaire du fork, plus les noms donnes (ce que core_strings apporterait au scan)."""
-    noms = N.Noms(vfs=None, use_dictionary=True)
+def demo_noms(*names, dictionary=True):
+    """Noms sans projet : dictionnaire du fork (sauf dictionary=False), plus les noms donnes (ce que core_strings
+    apporterait au scan)."""
+    noms = N.Noms(vfs=None, use_dictionary=dictionary)
     noms.register(names)
     return noms
 
@@ -164,7 +165,8 @@ class TestRtpcTree(unittest.TestCase):
     def test_names_from_file_strings(self):
         """Sans projet ni nom enregistre : un noeud est nomme par une valeur chaine du fichier (sa propriete name)."""
         import deca.ff_rtpc_write as W
-        tree = T.rtpc_tree(W.rtpc_from_bytes(demo_projet.equipment_data()), demo_noms())
+        # sans le dictionnaire du fork : depuis le PDB 2020, hp_noms.tsv connait "ammo" (CPlayerSpawnItem_Ammo)
+        tree = T.rtpc_tree(W.rtpc_from_bytes(demo_projet.equipment_data()), demo_noms(dictionary=False))
         ammo = tree.children()[0].children()[0]
         self.assertEqual(ammo.cols[0], '0x{:08x}'.format(N.hash32('ammo')))   # aucune chaine "ammo" dans le fichier
         self.assertEqual(ammo.children()[0].cols[0], 'equipment_ammo_243_sp_01')
@@ -172,8 +174,11 @@ class TestRtpcTree(unittest.TestCase):
         local = T.file_strings(rtpc)
         self.assertEqual(local[N.hash32('equipment_ammo_243_pt_01')], ['equipment_ammo_243_pt_01'])
         # le nom du projet passe avant celui du fichier
-        tree2 = T.rtpc_tree(rtpc, demo_noms('ammo', 'zzz_other'))
+        tree2 = T.rtpc_tree(rtpc, demo_noms('ammo', 'zzz_other', dictionary=False))
         self.assertEqual(tree2.children()[0].children()[0].cols[0], 'ammo')
+        # avec le dictionnaire, "ammo" est nomme sans projet
+        tree3 = T.rtpc_tree(rtpc, demo_noms())
+        self.assertEqual(tree3.children()[0].children()[0].cols[0], 'ammo')
 
     def test_class_hint(self):
         import deca.ff_rtpc_write as W

@@ -193,6 +193,18 @@ class TestSmallFormats(unittest.TestCase):
         self.assertIn('{e4be7f4e-866d-4c89-974c-b1ab00c66efe}', G.dump_lines(data)[1])
         self.assertEqual(G.dump_lines(fmod_guids_bytes([]))[1], '(empty list: no FMOD event)')
 
+    def test_fmod_guids_6_octets(self):
+        """climate/<reserve>/zone_0/vegetation_0.fmod_guids (build 3366163) : version 2, 0 banque, pas de compteur."""
+        short = bytes.fromhex('020000000000')
+        self.assertEqual(G.parse(short), (2, [], []))
+        self.assertTrue(G.is_fmod_guids(6, short))
+        self.assertFalse(G.is_fmod_guids(6, bytes.fromhex('030000000000')))
+        self.assertFalse(G.is_fmod_guids(6, bytes.fromhex('020001000000')))
+        self.assertFalse(G.is_fmod_guids(7, short + b'\0'))
+        with self.assertRaises(ValueError):
+            G.parse(short[:5])
+        self.assertEqual(G.dump_lines(short)[1], '(empty list: no FMOD event)')
+
     def test_ttf(self):
         data = ttf_bytes()
         self.assertEqual(TTF.names(data)['family'], 'Test Sans')
@@ -224,6 +236,9 @@ class TestSmallFormats(unittest.TestCase):
         self.assertEqual(determine(obc_v1_bytes()), 'obc')
         self.assertEqual(determine(fmod_guids_bytes()), 'fmodguids')
         self.assertEqual(determine(fmod_guids_bytes([])), 'fmodguids')
+        self.assertEqual(determine(bytes.fromhex('020000000000')), 'fmodguids')
+        self.assertEqual(determine(bytes.fromhex('020000000000'), check_text=False), 'fmodguids')
+        self.assertIsNone(determine(bytes.fromhex('030000000000'), check_text=False))
         self.assertEqual(determine(ttf_bytes()), 'ttf')
         self.assertIsNone(determine(heightfield_bytes(), check_text=False))      # .rawc : par le nom seulement
         self.assertIsNone(determine(b'\x01\x04\x00' + b'\xff' * 40, check_text=False))

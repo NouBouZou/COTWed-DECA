@@ -13,6 +13,10 @@ COTWed DECA, 2026-10-09, from four weapon entities (456 to 824 bytes) and the 8-
     GUID count x GUID (16 bytes, Windows layout: u32, u16, u16, 8 bytes; FMOD prints them as {xxxxxxxx-...})
 
 Every sample is read to its last byte. 3 518 of the 5 707 files are empty (no bank, no GUID: 8 bytes).
+
+2026-11-17, from the archive manifests of build 3366163 (cotw/manifestes.py): the 22
+climate/<reserve>/zone_0/vegetation_0.fmod_guids are 6 bytes, 02 00 00 00 00 00 (content recovered from their
+SHA-1): version 2, no bank, and no GUID count, read as no GUID. They are the only 6-byte files of the game.
 The event paths ("event:/...") of the GUIDs are in the string bank sound/fmod_banks/master_strings.fmod_bankc
 (STDT chunk, ff_fmod_bank.py).
 """
@@ -26,10 +30,15 @@ VERSION = 2
 MAX_SIZE = 1 << 20      # the largest COTW file has 824 bytes
 
 
+SHORT_EMPTY = struct.pack('<IH', VERSION, 0)      # 6 bytes: version, no bank, GUID count absent
+
+
 def parse(data: bytes) -> Tuple[int, List[str], List[uuid.UUID]]:
     """(version, bank names, GUIDs); ValueError if the bytes are not a fmod_guids file (read to the last byte)."""
+    if bytes(data) == SHORT_EMPTY:
+        return VERSION, [], []
     if len(data) < 8:
-        raise ValueError('fmod_guids: {} bytes, the smallest file has 8'.format(len(data)))
+        raise ValueError('fmod_guids: {} bytes, the smallest files have 6 (02 00 00 00 00 00) or 8'.format(len(data)))
     version, nbanks = struct.unpack_from('<IH', data, 0)
     if version != VERSION:
         raise ValueError('fmod_guids: version {}, expected {}'.format(version, VERSION))
@@ -55,6 +64,8 @@ def parse(data: bytes) -> Tuple[int, List[str], List[uuid.UUID]]:
 
 def is_fmod_guids(size: int, header: bytes) -> bool:
     """Structural test on the size and the first 8 bytes (ff_determine), for a file without bank names."""
+    if size == len(SHORT_EMPTY):
+        return bytes(header[:size]) == SHORT_EMPTY
     if size < 8 or len(header) < 8:
         return False
     version, nbanks, count = struct.unpack_from('<IHH', header, 0)

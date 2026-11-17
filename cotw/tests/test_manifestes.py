@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Tests de cotw/manifestes.py : lecture des game_hash_names<N>.txt du depot de debogage, controle des hashes, export des
-noms, verification des archives par SHA-1 ; integrite de resources/deca/hp/manifestes.txt.
+noms, verification des archives par SHA-1, audit des noms d'un projet DECA (faux projet scanne par DECA) ; integrite de
+resources/deca/hp/manifestes.txt.
 
 Les manifestes fabriques reprennent le format exact du depot 518792 (build 3366163), en-tete compris.
 
@@ -10,6 +11,7 @@ Usage, depuis la racine du depot, environnement virtuel active :
 """
 import hashlib
 import io
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -100,6 +102,77 @@ class TestManifestes(unittest.TestCase):
     def test_dossier_sans_manifeste(self):
         with self.assertRaises(SystemExit):
             M.read_folder(self.jeu)
+
+
+class TestAuditer(unittest.TestCase):
+    """Faux projet scanne par DECA (archive initial/game0.tab), dont on modifie les noms en base."""
+    FILES = [('ui/a/juste.bin', b'A' * 40), ('ui/a/efface.bin', b'B' * 40), ('ui/a/faux.bin', b'C' * 40),
+             ('ui/a/autre_build.bin', b'D' * 40), ('ui/a/hors_manifeste.bin', b'E' * 40)]
+
+    @classmethod
+    def setUpClass(cls):
+        import faux_projet
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        cls.project = faux_projet.build_fake_project(str(root / 'jeu'), cls.FILES)
+        # un nom faux pris dans une vraie liste du depot : l'audit doit dire d'ou il vient
+        names_file = HERE.parent.parent / 'resources' / 'deca' / 'hp' / 'filenames.txt'
+        with names_file.open('rb') as f:
+            cls.wrong = next(l.strip() for l in f if l.strip()).decode('utf-8')
+        db = sqlite3.connect(str(Path(cls.project) / 'db' / 'core.db'))
+        db.execute('UPDATE core_nodes SET v_path = NULL WHERE v_hash = ?', (hash32_func('ui/a/efface.bin'),))
+        db.execute('UPDATE core_nodes SET v_path = ? WHERE v_hash = ?',
+                   (cls.wrong.encode('utf-8'), hash32_func('ui/a/faux.bin')))
+        db.commit()
+        db.close()
+        # positions du faux .arc : entrees alignees sur 16 octets (faux_projet.build_fake_game)
+        offsets, pos = [], 0
+        for _name, data in cls.FILES:
+            pos = (pos + 15) // 16 * 16
+            offsets.append(pos)
+            pos += len(data)
+        cls.depot = root / 'depot'
+        cls.depot.mkdir()
+        lines = [line(n, o, d) for (n, d), o in zip(cls.FILES[:3], offsets)]
+        lines.append(line('ui/a/autre_build.bin', offsets[3], cls.FILES[3][1], hash_value=0x0badf00d))
+        lines.append(line('ui/a/absent_du_projet.bin', 0x10000, b'Z' * 8))
+        (cls.depot / 'game_hash_names0.txt').write_text(HEADER + ''.join(lines), encoding='utf-8')
+        cls.out = root / 'audit'
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cls.rc = M.main(['auditer', str(cls.depot), cls.project, '--out', str(cls.out)])
+        cls.stdout = buf.getvalue()
+        cls.report = (cls.out / 'rapport.md').read_text(encoding='utf-8')
+        cls.tsv = (cls.out / 'noms_faux.tsv').read_text(encoding='utf-8').splitlines()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_etats(self):
+        for etat, n in (('juste', 1), ('faux', 1), ('sans nom', 1), ('hash different', 1), ('hors manifeste', 1),
+                        ('manifeste sans entree du projet', 1)):
+            self.assertIn('{} {}'.format(etat, n), self.stdout)
+        self.assertEqual(self.rc, 1)
+
+    def test_nom_faux_et_sa_source(self):
+        self.assertEqual(len(self.tsv), 2)
+        cols = self.tsv[1].split('\t')
+        self.assertEqual(cols[0], '{:08x}'.format(hash32_func('ui/a/faux.bin')))
+        self.assertEqual(cols[1], 'game0')
+        self.assertEqual((cols[3], cols[4]), (self.wrong, 'ui/a/faux.bin'))
+        self.assertIn('resources/deca/hp/filenames.txt', cols[5])
+        self.assertIn('| `{}` | `ui/a/faux.bin` |'.format(self.wrong), self.report)
+
+    def test_sans_nom_donne_le_nom(self):
+        self.assertIn('| - | `ui/a/efface.bin` |', self.report)
+
+    def test_base_non_modifiee(self):
+        db = sqlite3.connect(str(Path(self.project) / 'db' / 'core.db'))
+        n = db.execute('SELECT COUNT(*) FROM core_nodes WHERE v_path IS NULL AND v_hash = ?',
+                       (hash32_func('ui/a/efface.bin'),)).fetchone()[0]
+        db.close()
+        self.assertEqual(n, 1)
 
 
 class TestFichierDeNoms(unittest.TestCase):
