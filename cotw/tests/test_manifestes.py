@@ -123,8 +123,14 @@ class TestAuditer(unittest.TestCase):
         db.execute('UPDATE core_nodes SET v_path = NULL WHERE v_hash = ?', (hash32_func('ui/a/efface.bin'),))
         db.execute('UPDATE core_nodes SET v_path = ? WHERE v_hash = ?',
                    (cls.wrong.encode('utf-8'), hash32_func('ui/a/faux.bin')))
+        cls.faux_id = db.execute('SELECT node_id FROM core_nodes WHERE v_hash = ?',
+                                 (hash32_func('ui/a/faux.bin'),)).fetchone()[0]
         db.commit()
         db.close()
+        # journal de renommer.py : le nom faux a ete pose par une session du 2026-11-01
+        (Path(cls.project) / 'cotw_renommages.tsv').write_text(
+            '# session\t2026-11-01T10:00:00\t1 hashes\nnoeud\t{}\t{}\t\n'.format(cls.faux_id, cls.wrong),
+            encoding='utf-8')
         # positions du faux .arc : entrees alignees sur 16 octets (faux_projet.build_fake_game)
         offsets, pos = [], 0
         for _name, data in cls.FILES:
@@ -153,6 +159,7 @@ class TestAuditer(unittest.TestCase):
         for etat, n in (('juste', 1), ('faux', 1), ('sans nom', 1), ('hash different', 1), ('hors manifeste', 1),
                         ('manifeste sans entree du projet', 1)):
             self.assertIn('{} {}'.format(etat, n), self.stdout)
+        self.assertNotIn('taille stockee differente', self.stdout)     # size_c = taille du manifeste
         self.assertEqual(self.rc, 1)
 
     def test_nom_faux_et_sa_source(self):
@@ -162,6 +169,7 @@ class TestAuditer(unittest.TestCase):
         self.assertEqual(cols[1], 'game0')
         self.assertEqual((cols[3], cols[4]), (self.wrong, 'ui/a/faux.bin'))
         self.assertIn('resources/deca/hp/filenames.txt', cols[5])
+        self.assertEqual(cols[6], 'renommer.py (2026-11-01)')
         self.assertIn('| `{}` | `ui/a/faux.bin` |'.format(self.wrong), self.report)
 
     def test_sans_nom_donne_le_nom(self):
@@ -173,6 +181,104 @@ class TestAuditer(unittest.TestCase):
                        (hash32_func('ui/a/efface.bin'),)).fetchone()[0]
         db.close()
         self.assertEqual(n, 1)
+
+
+class TestCorriger(unittest.TestCase):
+    """corriger puis annuler sur un faux projet scanne : nom faux remplace, entree sans nom nommee, ancien nom rendu."""
+    FILES = [('ui/b/juste.bin', b'A' * 40), ('ui/b/faux.bin', b'B' * 40), ('ui/b/efface.dds', b'C' * 40)]
+    WRONG = 'ui/zzz/nom_faux.xyz'
+
+    def setUp(self):
+        import faux_projet
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.project = faux_projet.build_fake_project(str(root / 'jeu'), self.FILES)
+        self.db_path = Path(self.project) / 'db' / 'core.db'
+        db = sqlite3.connect(str(self.db_path))
+        db.execute('UPDATE core_nodes SET v_path = ? WHERE v_hash = ?', (self.WRONG, hash32_func('ui/b/faux.bin')))
+        db.execute('UPDATE core_nodes SET v_path = NULL, ext_hash = NULL WHERE v_hash = ?',
+                   (hash32_func('ui/b/efface.dds'),))
+        self.ext_avant = db.execute('SELECT ext_hash FROM core_nodes WHERE v_hash = ?',
+                                    (hash32_func('ui/b/faux.bin'),)).fetchone()[0]
+        db.commit()
+        db.close()
+        offsets, pos = [], 0
+        for _name, data in self.FILES:
+            pos = (pos + 15) // 16 * 16
+            offsets.append(pos)
+            pos += len(data)
+        self.depot = root / 'depot'
+        self.depot.mkdir()
+        (self.depot / 'game_hash_names0.txt').write_text(
+            HEADER + ''.join(line(n, o, d) for (n, d), o in zip(self.FILES, offsets)), encoding='utf-8')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cmd(self, *argv):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = M.main(list(argv))
+        return rc, buf.getvalue()
+
+    def node(self, name):
+        db = sqlite3.connect(str(self.db_path))
+        row = db.execute('SELECT v_path, ext_hash FROM core_nodes WHERE v_hash = ?', (hash32_func(name),)).fetchone()
+        db.close()
+        return (row[0].decode() if isinstance(row[0], bytes) else row[0]), row[1]
+
+    def test_simulation_n_ecrit_rien(self):
+        rc, out = self.run_cmd('corriger', str(self.depot), self.project, '--simulation')
+        self.assertEqual(rc, 0)
+        self.assertIn('2 entree(s)', out)
+        self.assertIn('{} -> ui/b/faux.bin'.format(self.WRONG), out)
+        self.assertIn('(sans nom) -> ui/b/efface.dds', out)
+        self.assertEqual(self.node('ui/b/faux.bin')[0], self.WRONG)
+        self.assertFalse((Path(self.project) / M.JOURNAL).exists())
+
+    def test_corriger_puis_annuler(self):
+        rc, out = self.run_cmd('corriger', str(self.depot), self.project)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('1 nom(s) faux corrige(s), 1 entree(s) sans nom nommee(s)', out)
+        self.assertEqual(self.node('ui/b/faux.bin'), ('ui/b/faux.bin', int(hash32_func(b'.bin'))))
+        self.assertEqual(self.node('ui/b/efface.dds'), ('ui/b/efface.dds', int(hash32_func(b'.dds'))))
+        self.assertEqual(self.node('ui/b/juste.bin')[0], 'ui/b/juste.bin')
+        vpaths = (Path(self.project) / 'vpaths.txt').read_text(encoding='utf-8')
+        self.assertIn('ui/b/faux.bin\t', vpaths)
+        self.assertNotIn(self.WRONG, vpaths)
+        # l'audit ne trouve plus rien
+        out_dir = Path(self.tmp.name) / 'audit'
+        rc, out = self.run_cmd('auditer', str(self.depot), self.project, '--out', str(out_dir))
+        self.assertEqual(rc, 0, out)
+        self.assertIn('juste 3', out)
+        # une deuxieme correction n'a rien a faire
+        rc, out = self.run_cmd('corriger', str(self.depot), self.project)
+        self.assertIn('0 entree(s)', out)
+        # annuler rend le nom faux et l'absence de nom, avec leur ext_hash
+        rc, out = self.run_cmd('annuler', self.project)
+        self.assertIn('2 nom(s) rendu(s)', out)
+        self.assertEqual(self.node('ui/b/faux.bin'), (self.WRONG, self.ext_avant))
+        self.assertEqual(self.node('ui/b/efface.dds'), (None, None))
+        self.assertFalse((Path(self.project) / M.JOURNAL).exists())
+        self.assertEqual(len(list(Path(self.project).glob(M.JOURNAL + '.annule-*'))), 1)
+
+    def test_noeud_modifie_depuis_l_audit(self):
+        """Un noeud renomme entre l'audit et l'ecriture n'est pas touche."""
+        entries = M.read_folder(self.depot)
+        tabs, par_tab = M.load_project_entries(self.project)
+        plan = M.plan_corrections(M.audit(entries, tabs, par_tab)[1])
+        db = sqlite3.connect(str(self.db_path))
+        db.execute('UPDATE core_nodes SET v_path = ? WHERE v_hash = ?', ('ui/b/autre.bin', hash32_func('ui/b/faux.bin')))
+        db.commit()
+        db.close()
+        import _projet
+        vfs = _projet.open_project(self.project)
+        try:
+            b = M.corriger(vfs, plan, Path(self.project) / M.JOURNAL)
+        finally:
+            vfs.db_conn.close()
+        self.assertEqual((b['corriges'], b['nommes'], b['modifies_depuis']), (0, 1, 1))
+        self.assertEqual(self.node('ui/b/faux.bin')[0], 'ui/b/autre.bin')
 
 
 class TestFichierDeNoms(unittest.TestCase):
