@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 # Au niveau du module : en mode spawn, les processus du scan reimportent ce fichier (substitut zugbruecke).
 import _projet  # noqa: E402
+import adf_fabrique  # noqa: E402
 import demo_projet  # noqa: E402
 import modele_munition as M  # noqa: E402
 import sarc as S  # noqa: E402
@@ -105,6 +106,76 @@ class TestModeleEpe(unittest.TestCase):
         self.assertIn('ailleurs que sur base_model', str(ctx.exception))
 
 
+def embedded(ee: bytes) -> dict:
+    return {e.path: e.data for e in S.parse(ee).entries if not e.is_link}
+
+
+class TestFichiersDuModele(unittest.TestCase):
+    """Constat test18 : une munition qui declare un modele embarque dans son entite le .modelc, son maillage et ses
+    textures, comme les munitions du jeu."""
+    TEXTURES = ['models/hp_ammunition/textures/ammo_atlas_01_dif.ddsc', 'textures/dummies/dummy_white.ddsc']
+
+    def test_dependencies(self):
+        mesh = 'models/hp_ammunition/ammo_bullet_12g_slug.meshc'
+        deps = M.dependances(adf_fabrique.modelc(mesh, self.TEXTURES))
+        self.assertEqual(sorted(deps), sorted([mesh] + self.TEXTURES))     # ni "GeneralR2" ni le nom du materiau
+        with self.assertRaises(M.EModele) as ctx:
+            M.dependances(b'pas un ADF')
+        self.assertIn('illisible', str(ctx.exception))
+
+    def test_embed_like_the_game(self):
+        """Fichiers ajoutes avant le reglage et le .epe, comme dans l'entite de la .270 SP ; le reste intact."""
+        ee = demo_projet.entity(SP)
+        files = demo_projet.model_files([SOFT_270, EMPTY_270])
+        out, lines = M.embarquer(ee, files, {files[0][0]: 'jeu : x'})
+        a, b = S.parse(ee), S.parse(out)
+        self.assertEqual([e.path for e in b.entries], [a.entries[0].path] + [p for p, _ in files]
+                         + [e.path for e in a.entries[1:]])
+        self.assertEqual([e.path.rsplit('/', 1)[1] for e in b.entries[1:-2]],
+                         [e.path.rsplit('/', 1)[1] for e in S.parse(demo_projet.entity(S270)).entries[1:-2]])
+        got = embedded(out)
+        self.assertTrue(all(got[e.path] == e.data for e in a.entries))
+        self.assertTrue(all(got[p] == d for p, d in files))
+        self.assertEqual(len(lines), 1 + len(files))
+        self.assertIn('jeu : x', lines[1])
+        self.assertEqual(M.embarquer(out, files), (out, []))                     # deja la : rien a faire
+        self.assertEqual(M.embarquer(demo_projet.entity(S270), files)[1], [])
+
+    def test_existing_entry_kept(self):
+        ee, _ = M.embarquer(demo_projet.entity(SP), [(self.TEXTURES[0], b'version de l\'entite')])
+        out, lines = M.embarquer(ee, [(self.TEXTURES[0], b'autre'), (self.TEXTURES[1], b'neuve')])
+        self.assertEqual(embedded(out)[self.TEXTURES[0]], b'version de l\'entite')
+        self.assertEqual(embedded(out)[self.TEXTURES[1]], b'neuve')
+        self.assertEqual(len(lines), 2)
+
+    def test_model_files_of_the_tool(self):
+        """cloner_munition.model_files : pris d'abord dans une entite qui les embarque, sinon lus ; refus clairs."""
+        import cloner_munition as CM
+        mesh = SLUG[:-len('.modelc')] + '.meshc'
+        model = adf_fabrique.modelc(mesh, self.TEXTURES)
+        game = {SLUG: model, mesh: b'maillage', self.TEXTURES[0]: b'atlas', self.TEXTURES[1]: b'neutre'}
+
+        def read(v):
+            if v not in game:
+                raise SystemExit('ERREUR : aucun fichier "{}" dans le projet'.format(v))
+            return game[v], 'jeu : ' + v
+        source, _ = M.embarquer(demo_projet.entity(SP), [(self.TEXTURES[1], b'neutre de la source')])
+        files, origins = CM.model_files([SLUG, SLUG.replace('/', '\\')], read, [('la_source', source)], 'modele')
+        self.assertEqual([p for p, _ in files], sorted(self.TEXTURES) + [mesh, SLUG])     # textures, maillage, modele
+        self.assertEqual(dict(files)[self.TEXTURES[1]], b'neutre de la source')
+        self.assertEqual(origins[self.TEXTURES[1]], 'entite de la_source')
+        self.assertEqual(origins[mesh], 'jeu : ' + mesh)
+        del game[self.TEXTURES[0]]
+        with self.assertRaises(CM.EClone) as ctx:
+            CM.model_files([SLUG], read, [], 'modele')
+        self.assertIn('fichier de ' + SLUG, str(ctx.exception))
+        self.assertIn(self.TEXTURES[0], str(ctx.exception))
+        game[SLUG] = b'pas un ADF'
+        with self.assertRaises(CM.EClone) as ctx:
+            CM.model_files([SLUG], read, [], 'modele')
+        self.assertIn('illisible', str(ctx.exception))
+
+
 class TestArme(unittest.TestCase):
     def test_read_weapon(self):
         self.assertEqual([(c.nom, c.point, c.modele, c.evenements) for c in M.lire_arme(demo_projet.weapon_entity(RANGER))],
@@ -121,7 +192,8 @@ class TestArme(unittest.TestCase):
         self.assertEqual(M.lire_arme(out), [])
         self.assertEqual(len(lines), 2)
         # le rail (composant sans point d'attache) et l'objet arme restent
-        tree = W.rtpc_from_bytes(S.parse(out).entries[0].data)
+        s = S.parse(out)
+        tree = W.rtpc_from_bytes(s.entries[M.entree_arme(s)].data)
         self.assertEqual([bytes(W.node_get_prop(c, W.name_hash('name')).data) for c in tree.root_node.child_table[0].child_table],
                          [b'model.rail'])
         out1, _, removed1 = M.retirer_points(ee, ['ammo_used'])
@@ -173,7 +245,21 @@ class TestClone(unittest.TestCase):
     def build(self, source=SP, nom=NEW, **kw):
         CM = self.CM
         kw.setdefault('entite', CM.ENTITE_PROPRE)
-        return CM.construire(self.vfs, CM.Mod([CM.Munition(source, nom, **kw)]))
+        result = CM.construire(self.vfs, CM.Mod([CM.Munition(source, nom, **kw)]))
+        self.assert_models_embedded(result)
+        return result
+
+    def assert_models_embedded(self, result):
+        """Toute entite de munition produite qui declare un modele embarque ses fichiers (constat test18)."""
+        for v, data in result.fichiers:
+            if '/ammunition/' not in v or not v.endswith('.ee'):
+                continue
+            got = embedded(data)
+            for model in M.modeles_declares(data).values():
+                with self.subTest(entity=v, model=model):
+                    self.assertIn(model, got)
+                    for dep in M.dependances(got[model]):
+                        self.assertIn(dep, got)
 
     def entity(self, result, nom=NEW):
         return [d for v, d in result.fichiers if v.endswith(nom + '.ee')][0]
@@ -190,6 +276,9 @@ class TestClone(unittest.TestCase):
         result = self.build(source=S270, nom=NEW270, modele=EMPTY_270)
         self.assertEqual(M.modeles_declares(self.entity(result, NEW270)), {'fresh_round': EMPTY_270, 'empty_casing': EMPTY_270})
         self.assertEqual(len(result.fichiers), 3)      # equipment_data, spawn, entite
+        # fichiers deja embarques dans la copie de l'entite de la .270 SP : rien a ajouter
+        self.assertEqual(len(S.parse(self.entity(result, NEW270)).entries), len(S.parse(demo_projet.entity(S270)).entries))
+        self.assertNotIn('fichiers du modele embarques', '\n'.join(result.rapport))
         self.assertIn('aucun modele propre au point ammo_reload', '\n'.join(result.rapport))
 
     def test_convert_weapon(self):
@@ -205,7 +294,19 @@ class TestClone(unittest.TestCase):
         self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': SOFT_270, 'empty_casing': EMPTY_270})
         self.assertEqual(len(files), 6)
         self.assertEqual(list(files)[3:], [ranger, demo_projet.entity_path(SP), demo_projet.entity_path(PT)])
+        # fichiers embarques tels quels : ceux de la .270 SP dans la copie, ceux de la Ranger dans ses munitions
+        own, s270 = embedded(self.entity(result)), embedded(demo_projet.entity(S270))
+        for path in [p for p in s270 if p.startswith(('models/', 'textures/'))]:
+            self.assertEqual(own[path], s270[path])
+        weapon = embedded(demo_projet.weapon_entity(RANGER))
+        for ammo in (SP, PT):
+            got = embedded(files[demo_projet.entity_path(ammo)])
+            self.assertEqual({p: got[p] for p in got if p.startswith(('models/', 'textures/'))},
+                             {p: weapon[p] for p in weapon if p.startswith(('models/', 'textures/'))})
         report = '\n'.join(result.rapport)
+        self.assertIn('fichiers du modele embarques dans l\'entite (7)', report)
+        self.assertIn('ammo_bullet_270_soft.modelc (448 octets, entite de {})'.format(S270), report)
+        self.assertIn('ammo_bullet_243_soft.modelc (448 octets, entite de {})'.format(RANGER), report)
         self.assertIn('{} basculee'.format(RANGER), report)
         self.assertIn('note : {} n\'a pas de composant aux points'.format(PISTOL), report)
 
@@ -215,6 +316,7 @@ class TestClone(unittest.TestCase):
         result = CM.construire(self.vfs, CM.Mod([
             CM.Munition(SP, NEW, entite=CM.ENTITE_PROPRE, modele_de=S270, basculer_armes=True),
             CM.Munition(SP, 'equipment_ammo_243_modele_02', entite=CM.ENTITE_PROPRE)]))
+        self.assert_models_embedded(result)
         self.assertEqual(M.modeles_declares(self.entity(result, 'equipment_ammo_243_modele_02')),
                          {'fresh_round': SOFT_243, 'empty_casing': EMPTY_243})
         self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': SOFT_270, 'empty_casing': EMPTY_270})
@@ -230,6 +332,8 @@ class TestClone(unittest.TestCase):
         ranger = demo_projet.weapon_entity_path(RANGER)
         result = self.build(modele=SOFT_270, basculer_armes=True)
         self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': SOFT_270})
+        self.assertIn('ammo_bullet_270_soft.modelc (448 octets, jeu : {})'.format(SOFT_270), '\n'.join(result.rapport))
+        self.assertNotIn(EMPTY_270, embedded(self.entity(result)))
         self.assertEqual([c.point for c in M.lire_arme(dict(result.fichiers)[ranger])], ['ammo_used'])
         self.assertEqual(M.modeles_declares(dict(result.fichiers)[demo_projet.entity_path(SP)]), {'fresh_round': SOFT_243})
         result = self.build(modele_douille=EMPTY_270.replace('/', '\\'), basculer_armes=True)

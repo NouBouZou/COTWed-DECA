@@ -20,9 +20,18 @@ munition ne sert que si l'arme n'a pas de composant a ce point. Certaines armes 
 10GA...) ont des variantes par type de munition, montrees et cachees par des evenements (show_event / hide_event)
 qu'aucune entite de munition n'emet : non prises en charge.
 
+Constat en jeu (test18, 2026-12-19) : une copie de la .243 SP qui declare le modele du slug 12GA, Ranger basculee,
+n'affiche rien au rechargement ; la .243 SP, a qui la bascule a fait declarer le modele .243 de la Ranger, affiche le
+sien. Les 83 munitions du jeu qui declarent base_model EMBARQUENT dans leur .ee le .modelc, son maillage (.meshc) et
+ses textures (.ddsc) (exemple : equipment_ammo_223_sp_01.ee, 14 entrees) ; les 43 autres n'ont que .fmod_guids,
+.ammotunec et .epe. L'entite de la Ranger embarque le modele .243 : il est charge avec l'arme. Le slug, lui, n'etait
+charge par aucune entite. Regle : une munition qui declare un modele embarque ses fichiers. La table des chaines
+hachees du .modelc (ADF AmfModel) donne exactement ces fichiers (verifie sur les .223 SP, .270 SP et slug 12GA).
+
 Ce module :
   - lit ces composants, cote munition et cote arme ;
-  - ecrit base_model dans l'entite (propre) d'une munition, comme le font les .223 du jeu ;
+  - ecrit base_model dans l'entite (propre) d'une munition, comme le font les .223 du jeu, et y embarque les fichiers
+    du modele (dependances, embarquer) ;
   - "bascule" une arme dans la forme des .223 : retire ses composants d'un point (sans evenement) ; l'appelant
     reporte leur modele dans les munitions compatibles qui n'en declarent pas (cloner_munition --basculer-armes).
 Le reste des entites est recopie a l'identique (verifie).
@@ -31,10 +40,11 @@ Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
     python cotw\\modele_munition.py D:\\dev\\work\\hp equipment_ammo_223_pt_01 [--base DROPZONE]
 """
 import argparse
+import io
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401  (substitut de zugbruecke hors Windows)
@@ -292,6 +302,66 @@ def composant_du_point(ee: bytes, point: str) -> Optional[Composant]:
     """Composant fresh_round / empty_casing de la munition attache a ce point (None s'il n'y en a pas)."""
     hits = [c for c in lire(ee) if c.nom in COMPOSANTS and c.point == point]
     return hits[0] if len(hits) == 1 else None
+
+
+# ---------------------------------------------------------------------------
+# Fichiers du modele embarques dans l'entite (constat test18)
+# ---------------------------------------------------------------------------
+
+EXTENSIONS_FICHIERS = ('.meshc', '.hrmeshc', '.ddsc')   # chaines du .modelc qui designent un fichier a charger
+
+
+def dependances(modelc: bytes) -> List[str]:
+    """Fichiers que charge un modele (.modelc, ADF AmfModel) : son maillage et ses textures, lus dans sa table des
+    chaines hachees, dans l'ordre du fichier. Les autres chaines de la table (shader "GeneralR2", nom de materiau)
+    ne sont pas des fichiers."""
+    from deca.ff_adf import Adf
+    from deca.file import ArchiveFile
+    adf = Adf()
+    try:
+        adf.deserialize(ArchiveFile(io.BytesIO(modelc)))
+    except Exception as e:
+        raise EModele('modele illisible ({}: {})'.format(type(e).__name__, e))
+    out = []
+    for sh in adf.table_stringhash or []:
+        value = bytes(sh.value or b'').decode('utf-8', 'replace').replace('\\', '/')
+        if '/' in value and value.lower().endswith(EXTENSIONS_FICHIERS) and value not in out:
+            out.append(value)
+    return out
+
+
+def embarquer(ee: bytes, fichiers: Sequence[Tuple[str, bytes]],
+              origines: Optional[Dict[str, str]] = None) -> Tuple[bytes, List[str]]:
+    """Ajoute a l'entite d'une munition les fichiers qu'elle n'a pas encore (textures, maillages, modeles, dans cet
+    ordre comme dans les entites du jeu), juste avant son reglage (.ammotunec) et son .epe. Une entree deja presente
+    sous le meme chemin est gardee telle quelle. Les entrees existantes sont recopiees a l'identique (verifie).
+    ``origines`` : {chemin: provenance}, pour le rapport."""
+    s = S.parse(ee)
+    present = {e.path.replace('\\', '/') for e in s.entries}
+    new: List[Tuple[str, bytes]] = []
+    for path, data in fichiers:
+        path = path.replace('\\', '/')
+        if path not in present:
+            present.add(path)
+            new.append((path, data))
+    if not new:
+        return ee, []
+    k = entree_epe(s)
+    at = min([k] + [j for j, e in enumerate(s.entries) if e.path.endswith('.ammotunec')])
+    old = [S.Entry(e.path, None, e.length) if e.is_link else S.Entry(e.path, e.data, len(e.data)) for e in s.entries]
+    added = [S.Entry(path, data, len(data)) for path, data in new]
+    out, _offsets = S.build(S.Sarc(s.version, old[:at] + added + old[at:]))
+    t = S.parse(out)
+    expected = old[:at] + added + old[at:]
+    if [(e.path, e.is_link) for e in t.entries] != [(e.path, e.is_link) for e in expected]:
+        raise EModele('verification : entrees de l\'entite inattendues apres ajout des fichiers du modele')
+    for x, y in zip(expected, t.entries):
+        if (x.length != y.length) if x.is_link else (y.data != x.data):
+            raise EModele('verification : entree {} modifiee'.format(x.path))
+    return out, ['fichiers du modele embarques dans l\'entite ({}), comme les munitions du jeu qui declarent '
+                 'base_model :'.format(len(new))] + [
+        '  {} ({} octets{})'.format(path, len(data), ', ' + origines[path] if origines and path in origines else '')
+        for path, data in new]
 
 
 # ---------------------------------------------------------------------------

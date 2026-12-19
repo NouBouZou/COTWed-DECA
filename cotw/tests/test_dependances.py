@@ -186,7 +186,10 @@ class TestAnalyse(Base):
         self.assertEqual(e.statut, DEP.PARTAGE)
         self.assertIn('ammo_bullet_270_soft', e.detail)
         self.assertIn('arme basculee par le mod', e.detail)
+        self.assertIn('embarque dans l\'entite', e.detail)
         self.assertTrue(any(PISTOL in n and '[a verifier en jeu]' in n for n in b.notes))
+        # les fichiers embarques du modele sont vus avec le modele, pas comme d'autres entrees de l'entite
+        self.assertEqual([e.rubrique for e in b.elements if e.rubrique.startswith('entite, ')], [])
 
     def test_model_of_the_mod_is_own(self):
         """Un modele fourni par le mod, avec une arme sans composant (.270) : propre."""
@@ -198,7 +201,8 @@ class TestAnalyse(Base):
         files = dict(result.fichiers)
         path = [v for v in files if v.endswith(nom + '.ee')][0]
         own = 'models/mod/ma_cartouche.modelc'
-        files[path], _ = MM.modifier(files[path], {MM.CARTOUCHE: own})
+        declared, _ = MM.modifier(files[path], {MM.CARTOUCHE: own})
+        files[path], _ = MM.embarquer(declared, [(own, b'modele du mod')])
         files[own] = b'modele du mod'
         b = DEP.analyser(self.vfs, [m], files, lambda v: CM.load(self.vfs, None, v)[0])[0]
         loaded = find(b, 'modele, cartouche chargee ({})'.format(RIFLE270))[0]
@@ -206,6 +210,13 @@ class TestAnalyse(Base):
         casing = find(b, 'modele, douille ejectee ({})'.format(RIFLE270))[0]
         self.assertEqual((casing.statut, casing.origine), (DEP.PARTAGE, S270))   # douille de la .270 SP, fichier du jeu
         self.assertIn('comme ' + S270, casing.detail)
+        # declare sans etre embarque : le jeu ne l'affiche pas (test18)
+        files[path] = declared
+        b = DEP.analyser(self.vfs, [m], files, lambda v: CM.load(self.vfs, None, v)[0])[0]
+        loaded = find(b, 'modele, cartouche chargee ({})'.format(RIFLE270))[0]
+        self.assertEqual(loaded.statut, DEP.ABSENT)
+        self.assertIn('pas embarque dans l\'entite (manque : {})'.format(own), loaded.detail)
+        self.assertIn('test18', loaded.detail)
 
     def test_stats_row_after_empty_rows(self):
         """Ligne placee apres la premiere ligne vide : le jeu ne la lit pas (test11) -> inconnu."""

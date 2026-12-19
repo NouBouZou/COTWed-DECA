@@ -462,6 +462,23 @@ def ammotune(instance_name: str, levels=(2, 3, 4, 5, 6), mass: float = 0.00616) 
 
 
 # ---------------------------------------------------------------------------
+# Modele 3D (.modelc) : seule la table des chaines hachees compte pour les outils (fichiers que charge le modele)
+# ---------------------------------------------------------------------------
+T_AMF_MODEL = 0xf7c20a69
+
+
+def modelc(mesh: str, textures: Sequence[str], material: str = 'mtrl_ammo_atlas_01') -> bytes:
+    """Modele de cartouche reduit a ce que lisent les outils : ADF de type AmfModel (0xf7c20a69, structure vide ici,
+    pas un vrai modele) dont la table des chaines hachees nomme son maillage et ses textures, plus deux chaines qui
+    ne sont pas des fichiers (shader "GeneralR2", materiau) ; table triee par hash, comme dans les modeles du jeu."""
+    t = Types()
+    t.struct('AmfModel', T_AMF_MODEL, 16, 8, [])
+    strings = [mesh] + list(textures) + ['GeneralR2', material]
+    table = sorted(((s.encode(), int(hash32_func(s.encode()))) for s in strings), key=lambda x: x[1])
+    return build(t, [(mesh.rsplit('/', 1)[-1].rsplit('.', 1)[0], T_AMF_MODEL, bytes(16))], stringhashes=table)
+
+
+# ---------------------------------------------------------------------------
 # Sauvegarde du profil (journal 2026-10-03) : PlayerProfileData_22, puis conteneur SAVE / COMP / zlib
 # ---------------------------------------------------------------------------
 # Releves sur les sauvegardes reelles : EquipmentOwned, EquipmentAmount (en parallele), EquipmentBackPack et

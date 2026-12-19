@@ -26,7 +26,9 @@ Regles reprises du journal de recherche :
   - nom d'instance du .ammotunec ou _object_id egaux a ceux de la source : changement de munition bloque (test13) ;
   - une ligne de stats placee apres la premiere ligne vide de la feuille n'est pas lue (test11) ;
   - modele de cartouche : le composant de l'arme au point d'attache l'emporte sur celui de la munition (test17) ;
-    une arme a variantes commandees par evenements (show_event / hide_event) n'est pas analysee.
+    une arme a variantes commandees par evenements (show_event / hide_event) n'est pas analysee ;
+  - un modele declare par la munition doit etre embarque dans son entite (.modelc, maillage, textures) ; sinon le
+    jeu ne l'affiche que si une autre entite chargee le contient (test18).
 
 Le module ne fait que lire. cloner_munition.construire l'appelle a la fin de chaque construction (ligne de commande,
 construire_mod, atelier) ; une erreur ici ne fait jamais echouer une construction : la section en cause devient
@@ -513,6 +515,28 @@ def _etiquettes(b: Bilan, spawn, spawn_ref, nom: str, ref_nom: str):
                                                                           ', '.join(theirs) or '(aucune)'))
 
 
+def fichiers_modeles(entity: bytes) -> Tuple[set, Dict[str, List[str]]]:
+    """(fichiers des modeles declares embarques dans l'entite, {modele declare: fichiers manquants}) : le .modelc
+    et ce que liste sa table de chaines (maillage, textures), constat test18."""
+    import modele_munition as MM
+    import sarc as S
+    present = {norm(e.path): e.data for e in S.parse(entity).entries if not e.is_link}
+    used, missing = set(), {}
+    for model in MM.modeles_declares(entity).values():
+        model = norm(model)
+        if model not in present:
+            missing[model] = [model]
+            continue
+        try:
+            deps = MM.dependances(present[model])
+        except MM.EModele:
+            deps = []
+        used |= {model} | {d for d in deps if d in present}
+        if any(d not in present for d in deps):
+            missing[model] = [d for d in deps if d not in present]
+    return used, missing
+
+
 def _identite_entite(data: bytes) -> Tuple[set, set]:
     """(_object_id du .epe, noms d'instance du .ammotunec) d'une entite de munition."""
     import adf_ecriture as AE
@@ -621,9 +645,14 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
         b.ajouter('classes d\'animaux', PROPRE, '{} (racine : {})'.format(_classes_texte(levels),
                                                                          _classes_texte(ref_levels)))
 
-    # autres entrees incluses : son (.fmod_guids) et le reste
+    # autres entrees incluses : son (.fmod_guids) et le reste ; les fichiers des modeles declares sont vus avec le
+    # modele (rubrique modele)
+    try:
+        model_files = fichiers_modeles(data)[0]
+    except Exception:
+        model_files = set()
     for k, e in enumerate(s.entries):
-        if e.is_link or k in (k_epe, k_tune):
+        if e.is_link or k in (k_epe, k_tune) or norm(e.path) in model_files:
             continue
         ref_e = ref_by_path.get(e.path.replace(nom, b.racine)) or ref_by_path.get(e.path)
         if e.path.endswith('.fmod_guids'):
@@ -653,6 +682,11 @@ def _modeles(ctx: Contexte, b: Bilan, entity: bytes, ref_entity: Optional[bytes]
             ref_models = {c.point: c.modele for c in MM.lire(ref_entity) if c.nom in MM.COMPOSANTS}
         except Exception:
             ref_models = {}
+    try:
+        missing = fichiers_modeles(entity)[1]
+    except Exception as e:
+        missing = {}
+        b.ajouter('modele', INCONNU, 'fichiers des modeles non verifies ({}: {})'.format(type(e).__name__, e))
     sw = ctx.rtpc(CM.SPAWN_WEAPON)
     if sw is None:
         b.ajouter('modele', INCONNU, '{} absent : armes non analysees'.format(CM.SPAWN_WEAPON))
@@ -694,11 +728,15 @@ def _modeles(ctx: Contexte, b: Bilan, entity: bytes, ref_entity: Optional[bytes]
             elif model is None:
                 b.ajouter(rubrique, ABSENT, 'ni l\'arme ni la munition ne declarent de modele au point {} '
                                             '[a verifier en jeu]'.format(point))
+            elif norm(model) in missing:
+                b.ajouter(rubrique, ABSENT, 'modele declare, mais pas embarque dans l\'entite (manque : {}) : le jeu ne '
+                                            'l\'affiche que si une autre entite chargee le contient (test18)'.format(
+                                                ', '.join(missing[norm(model)])))
             elif norm(model) in ctx.produced:
                 b.ajouter(rubrique, PROPRE, 'modele du mod : {}'.format(norm(model)))
             else:
                 same = ref_models.get(point) is not None and norm(ref_models[point]) == norm(model)
-                b.ajouter(rubrique, PARTAGE, 'modele du jeu{} : {}{}'.format(
+                b.ajouter(rubrique, PARTAGE, 'modele du jeu{} : {}, embarque dans l\'entite{}'.format(
                     ', comme ' + b.racine if same else '', norm(model),
                     ' (arme basculee par le mod)' if converted else ''), b.racine if same else 'jeu')
 

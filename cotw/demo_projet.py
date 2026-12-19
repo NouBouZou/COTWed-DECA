@@ -19,7 +19,10 @@ Le faux jeu reprend la structure reelle relevee dans le journal de recherche :
                                              niveaux), cartouches dessinees, pointe d'une couleur par munition
   textures/ui/items/ammo/<munition>.dds      image DDS non compressee (onglet Image)
   models/hp_ammunition/ammo_bullet_270_*.modelc  modeles designes par l'entite de la .270 SP (base_model) : ADF
-                                             lisibles, pas de vrais modeles (seule leur presence compte)
+                                             AmfModel reduits a leur table de chaines (maillage .meshc, textures
+                                             .ddsc), pas de vrais modeles. Comme dans le jeu, l'entite de la .270 SP
+                                             et celles des armes embarquent leurs modeles de cartouche avec ces
+                                             fichiers (constat test18)
   settings/demo_notes.txt                    texte (onglet Text)
   + 3 fichiers dont le nom est efface        hashes orphelins (onglet Non-Mapped List)
 
@@ -200,6 +203,23 @@ def string_ids() -> bytes:
 # Modeles de cartouche declares par l'entite (base_model), comme la .270 SP du jeu ; les autres prennent celui de l'arme
 MODELS = {'equipment_ammo_270_sp_01': ('models/hp_ammunition/ammo_bullet_270_soft.modelc',
                                        'models/hp_ammunition/ammo_bullet_270_empty.modelc')}
+# Fichiers d'un modele de cartouche, comme ceux du jeu : textures communes (atlas des munitions, textures neutres) et
+# un maillage par modele ; contenus inventes (seuls leurs chemins et leur presence comptent)
+CARTRIDGE_TEXTURES = ('models/hp_ammunition/textures/ammo_atlas_01_dif.ddsc',
+                      'models/hp_ammunition/textures/ammo_atlas_01_nrm.ddsc',
+                      'textures/dummies/dummy_white.ddsc')
+
+
+def model_files(models) -> list:
+    """(chemin, octets) des fichiers de ces modeles, dans l'ordre des entites du jeu : textures, maillages, modeles."""
+    models = [m for m in dict.fromkeys(models)]
+    meshes = [m[:-len('.modelc')] + '.meshc' for m in models]
+    out = [(p, texture_fabrique.icone_ddsc(16, 8, 1, pointe=(40 * k, 80, 120))) for k, p in enumerate(CARTRIDGE_TEXTURES)]
+    out += [(p, adf_minimal.build([(p.rsplit('/', 1)[1], 1, 2)], [4])) for p in meshes]
+    out += [(m, adf_fabrique.modelc(mesh, CARTRIDGE_TEXTURES)) for m, mesh in zip(models, meshes)]
+    return out
+
+
 IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 
 
@@ -259,7 +279,9 @@ def weapon_entity(name: str) -> bytes:
         W.make_prop('base_model', k_type_str, b'models/hp_weapons/demo_rifle_body.modelc'),
         W.make_prop('_object_id', k_type_objid, oid)], parts)]), version=1)
     path = weapon_entity_path(name)[:-3] + '.epe'
-    data, _ = S.build(S.Sarc(2, [S.Entry(path, epe, len(epe))]))
+    # comme la Ranger du jeu : les modeles de cartouche de ses composants sont embarques dans l'entite
+    embedded = model_files(model for _h, _n, _p, model, _s, _e in WEAPON_PARTS[name])
+    data, _ = S.build(S.Sarc(2, [S.Entry(p, d, len(d)) for p, d in embedded] + [S.Entry(path, epe, len(epe))]))
     return data
 
 
@@ -290,9 +312,12 @@ def entity(name: str) -> bytes:
         model_component(0x7621ba14, 'empty_casing', 'ammo_used', 0, oid ^ 0x2222, used)])]), version=1)
     classes = [int(c) for c in STATS[name][4].split(';')]
     tune = adf_fabrique.ammotune((name + '.ammotune')[:31], levels=classes)
-    data, _ = S.build(S.Sarc(2, [S.Entry(base + '.fmod_guids', b'\x01\x02\x03\x04\x05\x06\x07\x08', 8),
-                                  S.Entry(base + '.ammotunec', tune, len(tune)),
-                                  S.Entry(base + '.epe', epe, len(epe))]))
+    # comme les munitions du jeu qui declarent base_model : leurs modeles embarques, avant le reglage (constat test18)
+    embedded = model_files([fresh, used]) if fresh else []
+    data, _ = S.build(S.Sarc(2, [S.Entry(base + '.fmod_guids', b'\x01\x02\x03\x04\x05\x06\x07\x08', 8)]
+                             + [S.Entry(p, d, len(d)) for p, d in embedded]
+                             + [S.Entry(base + '.ammotunec', tune, len(tune)),
+                                S.Entry(base + '.epe', epe, len(epe))]))
     return data
 
 
@@ -337,8 +362,9 @@ def files():
     out.append(('settings/spawn_weapon_defs.bin', spawn_weapon_defs()))
     for name, *_ in WEAPONS:
         out.append((weapon_entity_path(name), weapon_entity(name)))
+    models = dict(model_files(sorted({p for pair in MODELS.values() for p in pair})))
     for path in sorted({p for pair in MODELS.values() for p in pair}):
-        out.append((path, adf_minimal.build([(path.rsplit('/', 1)[1], 1, 2)], [3])))   # ADF lisible, pas un vrai modele
+        out.append((path, models[path]))       # aussi hors entite (les fichiers du modele sont dans l'entite)
     out += [(ORPHANS[0], b'\x13\x37\x00\x00' + b'\0' * 60),
             (ORPHANS[1], orphan_rtpc()),
             (ORPHANS[2], bytes(range(256)))]

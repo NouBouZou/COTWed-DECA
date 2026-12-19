@@ -42,11 +42,13 @@ description, icone, et par defaut la meme entite (.ee). Options qui completent l
                    base_model ajoute aux composants fresh_round et empty_casing du .epe de l'entite propre, comme
                    dans les entites des .223 du jeu (modele_munition.py) ; sans cela, l'arme montre le sien.
                    --modele-de reprend les modeles declares par l'entite d'une autre munition.
+                   Le .modelc, son maillage et ses textures sont embarques dans l'entite, comme dans celles du jeu :
+                   sans eux, le modele n'est affiche que si une autre entite chargee les contient (test18).
                    Une arme qui a son propre composant a ce point l'emporte (test17, la Ranger) : la construction
                    le signale et refuse, sauf avec --basculer-armes, qui met l'arme dans la forme des .223 du jeu :
                    ses composants de cartouche sont retires et leur modele est declare dans chaque munition
-                   compatible qui n'en declare pas (fichiers du jeu remplaces : l'entite de l'arme, celles de ces
-                   munitions ; aspect inchange pour elles).
+                   compatible qui n'en declare pas, avec ses fichiers (fichiers du jeu remplaces : l'entite de
+                   l'arme, celles de ces munitions ; aspect inchange pour elles).
   --etiquettes A,B,C
                    etiquettes de spawn de la nouvelle munition (spawn_ammunition_defs, propriete tags), a la place de
                    celles de la source ; le nom de la munition reste en tete, comme dans le jeu. Role des etiquettes
@@ -526,7 +528,55 @@ def own_models(vfs, sp_tree: Rtpc, m: 'Munition', entity: bytes, read, produced)
         out, more = MM.modifier(entity, models)
     except (MM.EModele, MM.S.ESarc) as e:
         raise EClone('modele : {}'.format(e))
-    return out, lines + more
+    files, origins = model_files(models.values(), read, [(m.modele_de, data)] if m.modele_de else [], 'modele')
+    try:
+        out, embedded = MM.embarquer(out, files, origins)
+    except (MM.EModele, MM.S.ESarc) as e:
+        raise EClone('modele : {}'.format(e))
+    return out, lines + more + embedded
+
+
+def model_files(models, read, sources: Sequence[Tuple[str, bytes]], what: str) -> Tuple[List[Tuple[str, bytes]], Dict[str, str]]:
+    """Fichiers a embarquer dans l'entite d'une munition qui declare ces modeles (constat test18) : chaque .modelc,
+    son maillage et ses textures (table des chaines du .modelc), dans l'ordre des entites du jeu : textures,
+    maillages, modeles. Chaque fichier est pris tel quel dans l'une des entites ``sources`` (nom, octets) qui
+    l'embarque deja (la munition dont on reprend le modele, l'arme basculee), sinon lu dans le mod ou le jeu.
+    Renvoie (fichiers, {chemin: origine})."""
+    import modele_munition as MM
+    embedded: Dict[str, Tuple[bytes, str]] = {}
+    for name, ee in sources:
+        try:
+            for e in MM.S.parse(ee).entries:
+                if not e.is_link:
+                    embedded.setdefault(e.path.replace('\\', '/'), (e.data, 'entite de ' + name))
+        except MM.S.ESarc:
+            continue
+    origins: Dict[str, str] = {}
+
+    def get(v_path: str, label: str) -> bytes:
+        if v_path in embedded:
+            data, origins[v_path] = embedded[v_path]
+            return data
+        data, origin = read_or_fail(read, v_path, label)
+        origins[v_path] = origin
+        return data
+
+    textures, meshes, modelcs = {}, {}, {}
+    for model in models:
+        v_model = model.replace('\\', '/')
+        if v_model in modelcs:
+            continue
+        modelcs[v_model] = get(v_model, '{} : {}'.format(what, v_model))
+        try:
+            deps = MM.dependances(modelcs[v_model])
+        except MM.EModele as e:
+            raise EClone('{} : {} : {}'.format(what, v_model, e))
+        for dep in deps:
+            group = textures if dep.endswith('.ddsc') else meshes
+            if dep not in group:
+                group[dep] = get(dep, '{} : fichier de {}'.format(what, v_model))
+    files = [(k, textures[k]) for k in sorted(textures)] + [(k, meshes[k]) for k in sorted(meshes)] + list(modelcs.items())
+    return files, origins
 
 
 def read_or_fail(read, v_path: str, what: str) -> Tuple[bytes, str]:
@@ -631,10 +681,13 @@ def weapon_models(eq_tree: Rtpc, sp_tree: Rtpc, munitions: Sequence['Munition'],
                         push[comp.nom] = model
                         pushed[(a_path, point)] = model
                 if push:
+                    files, origins = model_files(push.values(), read, [(w, data)], 'munition ' + name)
                     try:
                         a_out, more = MM.modifier(a_ee, push)
+                        a_out, embedded = MM.embarquer(a_out, files, origins)
                     except (MM.EModele, MM.S.ESarc) as e:
                         raise EClone('munition {} : {}'.format(name, e))
+                    more += embedded
                     put(a_path, a_out)
                     lines += ['    {} ({}) :'.format(name, a_origin)] + ['      ' + x for x in more]
                     for w2 in compat_names(a):
