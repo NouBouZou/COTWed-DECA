@@ -9,9 +9,11 @@ archives_win64/ sans archive mais avec :
         0xC5ED121F 0x00000000 0x000032ED 0x000032ED b74ce54cbbaefd72d1f81ce535749a010aceab96  ai/aisystem.aisystunec
   - game_filelist.txt : les memes fichiers, en chemins de compilation (d:\\jenkins\\...\\intermediate\\...) ;
   - archives_digest.txt : le hash du contenu, la taille et le hash de nom de chaque .arc, .tab et manifeste.
-Build 3366163 (versions.518792.txt) : 144 archives, 89 205 entrees ; hash32(NAME) = HASH pour toutes ; aucune entree
-compressee (SIZE = DCOMP SIZE) ; offsets alignes sur 4 096 ; une collision de hash32 (0xf18d95ea : une .hmddsc de
-game57, un .streampatch de game95).
+Build 3413561 (versions.518792.txt, archives 3412188, mise a jour Goodnight Ranch) : 151 archives, 96 801 entrees ;
+hash32(NAME) = HASH pour toutes ; aucune entree compressee (SIZE = DCOMP SIZE) ; offsets alignes sur 4 096 ; une
+collision de hash32 (0xf18d95ea : une .hmddsc de game60, un .streampatch de game98). Le build precedent 3366163 avait
+144 archives et 89 205 entrees (collision dans game57 et game95) : les numeros d'archive changent d'un build a l'autre,
+auditer et corriger exigent un projet DECA scanne sur une installation du meme build que le depot.
 
 Pourquoi : ce sont les noms officiels de toutes les entrees directes des .tab, la ou restaient les fichiers sans nom de
 DECA (N1). Les SHA-1 permettent aussi de verifier qu'une installation correspond exactement a ce build (fichiers a jour,
@@ -76,7 +78,7 @@ class Entry(NamedTuple):
     hash: int           # hash32 du nom
     offset: int         # position dans le .arc
     size: int           # taille stockee
-    dcomp_size: int     # taille decompressee (egale a size dans le build 3366163)
+    dcomp_size: int     # taille decompressee (egale a size dans les builds 3366163 et 3413561)
     sha1: str           # SHA-1 du contenu
     name: str           # chemin virtuel
 
