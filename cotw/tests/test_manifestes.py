@@ -282,12 +282,14 @@ class TestCorriger(unittest.TestCase):
 
 
 class TestFichierDeNoms(unittest.TestCase):
-    def test_noms_du_build_3366163(self):
+    def test_noms_du_build_3413561(self):
         names = M.NAMES_OUT.read_text(encoding='utf-8').splitlines()
-        self.assertEqual(len(names), 89205)
+        self.assertEqual(len(names), 96801)
         self.assertEqual(names, sorted(set(names)))
         for name in ('ai/aisystem.aisystunec',
-                     'models/hp_weapons/shotgun_ss_410_01/textures/shotgun_ss_410_01_rear_dif.hmddsc'):
+                     'models/hp_weapons/shotgun_ss_410_01/textures/shotgun_ss_410_01_rear_dif.hmddsc',
+                     'climate/hp_texas/terrainsystem.terrainsystemc',
+                     'editor/entities/hp_characters/animals/scimitar_horned_oryx/scimitar_horned_oryx_male.ee'):
             self.assertIn(name, names)
         hashes = {}
         for name in names:
