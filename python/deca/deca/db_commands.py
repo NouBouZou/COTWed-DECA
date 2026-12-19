@@ -1,6 +1,7 @@
 import os
 import multiprocessing
 import queue
+import threading
 import time
 import sys
 import traceback
@@ -26,6 +27,24 @@ from .kaitai.gfx import Gfx
 
 print_node_info = False
 debug_local_process = False
+
+# Worker process starts are serialised with block_process_starts(). The GUI stops a running scan by terminating
+# multiprocessing.active_children(); a process being started by the scan thread at that moment is not listed yet (it is
+# added at the end of Process.start) and was left running after the GUI process ended, holding its stdout and its
+# queues. With the lock, once block_process_starts() has returned no process is half started and none will be.
+_process_start_lock = threading.Lock()
+_process_starts_blocked = False
+
+
+class ProcessStartsBlocked(Exception):
+    pass
+
+
+def block_process_starts():
+    """Refuse every later worker start; returns once no start is in progress. For an abort: cannot be undone."""
+    global _process_starts_blocked
+    with _process_start_lock:
+        _process_starts_blocked = True
 
 hash32_object_id = hash32_func('_object_id')
 hash32_class = hash32_func('_class')
@@ -187,7 +206,10 @@ class MultiProcessControl:
 
                 self.logger.debug('Process Start: {}'.format(p))
 
-                p.start()
+                with _process_start_lock:
+                    if _process_starts_blocked:
+                        raise ProcessStartsBlocked('worker processes can no longer be started (scan aborted)')
+                    p.start()
 
             processes_available = set(mp_processes.keys())
             processes_dead_pending = set()  # workers found dead while still expected to report, see queue.Empty
@@ -1100,7 +1122,11 @@ class MultiProcessVfsBase:
                         result = processor.process_command(cmd, params)
                         self.send('cmd_done', cmd, result)
             except queue.Empty:
-                pass
+                # The manager (GUI or command line) ended without sending 'exit', e.g. killed or closed during a
+                # scan: nothing will ever arrive, stop instead of waiting forever as an orphan.
+                parent = multiprocessing.parent_process()
+                if parent is not None and not parent.is_alive():
+                    keep_running = False
 
 
 def run_mp_vfs_base(name, project_file, working_dir, q_in, q_out):

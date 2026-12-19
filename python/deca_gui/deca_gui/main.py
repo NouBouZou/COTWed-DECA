@@ -8,6 +8,7 @@ import time
 from typing import Optional, List
 from deca.errors import *
 from deca.db_core import VfsNode
+from deca.db_commands import block_process_starts
 from deca.db_processor import VfsProcessor, vfs_structure_empty, project_working_dir
 from deca.game_info import determine_game
 from deca.db_view import VfsView
@@ -358,6 +359,7 @@ class MainWindow(QMainWindow):
         shutdown. The database is left as an unfinished scan (PRAGMA user_version 1); SQLite rolls back the
         interrupted transaction the next time it is opened.
         """
+        block_process_starts()   # without it a worker being started right now is missed and outlives the GUI
         children = multiprocessing.active_children()
         for child in children:
             child.terminate()
