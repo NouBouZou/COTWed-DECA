@@ -27,6 +27,7 @@ ses textures (.ddsc) (exemple : equipment_ammo_223_sp_01.ee, 14 entrees) ; les 4
 .ammotunec et .epe. L'entite de la Ranger embarque le modele .243 : il est charge avec l'arme. Le slug, lui, n'etait
 charge par aucune entite. Regle : une munition qui declare un modele embarque ses fichiers. La table des chaines
 hachees du .modelc (ADF AmfModel) donne exactement ces fichiers (verifie sur les .223 SP, .270 SP et slug 12GA).
+Verifie en jeu (test19, 2026-12-19) : la meme copie, avec les fichiers du slug embarques, l'affiche au rechargement.
 
 Ce module :
   - lit ces composants, cote munition et cote arme ;
