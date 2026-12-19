@@ -9,6 +9,9 @@ identical to `python cotw\\construire_mod.py PROJECT MOD --sortie OUTPUT`.
 Every setting is the one validated in game up to test14 (research log, 2026-10-03):
   own entity (item_id, tuning_file, _object_id and .ammotunec instance renamed), stats row inserted before the
   empty rows of the ammo sheet, display name and description in string_ids.stringlookup, witness price.
+Ballistics (test15: changed tuning accepted by the game) and own icon (test16) are edited too: fields and animal
+classes of the .ammotunec of the own entity (cotw/ammotune.py), icon copied from another ammo or made from an image
+(cotw/icone.py). The other settings of a mod file (3D models, spawn tags...) are kept as they are when it is saved.
 
 Threads: the catalogue and the build run in background threads (string_ids takes about 40 s on the game file),
 each with its own database connection; the GUI thread never shares one with them.
@@ -16,15 +19,17 @@ each with its own database connection; the GUI thread never shares one with them
 import copy
 import os
 import re
+import struct
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
-from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QFont, QGuiApplication, QKeySequence, QTextCursor
+from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize, QSortFilterProxyModel, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QSpinBox, QSplitter, QTableView, QTableWidget, QTableWidgetItem, QTabWidget, QToolBar, QVBoxLayout, QWidget)
+    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableView, QTableWidget, QTableWidgetItem,
+    QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from . import cotw_tools
 from .project_task import CallTask, start_task
@@ -41,6 +46,10 @@ ALL = 'all'
 INSTANCE_NAME_MAX = 31   # .ammotunec instance name: source file name cut to 31 characters (cotw/entite.py)
 NAME_RE = re.compile(r'^[A-Za-z0-9_]+$')
 WINDOW_TITLE = 'Ammo Workshop'
+CLASS_LEVELS = list(range(1, 10))   # animal classes of the game (ammotune.CLASS_MIN to CLASS_MAX)
+FIELD_KINDS = {'reel': 'number', 'entier': 'integer', 'hash': 'hash (0x...)'}
+ICON_PREVIEW = QSize(320, 160)       # game ammo icons: 640 x 320
+IMAGE_FILTER = 'Images (*.png *.jpg *.jpeg *.bmp *.tga *.tif *.tiff *.webp *.gif);;All files (*)'
 
 
 # ---------------------------------------------------------------------------
@@ -66,8 +75,191 @@ def _instance_name(name: str) -> str:
     return (name + '.ammotune')[:INSTANCE_NAME_MAX]
 
 
-def entry_problems(mod, index: int, catalogue, cm, sl) -> List[str]:
-    """Problems that would make the build fail, found before building (empty list: nothing found)."""
+def _ammotune():
+    cotw_tools.ensure_path()
+    import ammotune
+    return ammotune
+
+
+class Tuning(NamedTuple):
+    """Ballistic tuning (.ammotunec): value of each field, animal classes, fields (ammotune.Champ, file order)."""
+    values: Dict[str, object]
+    classes: List[int]
+    fields: List[object]
+
+
+def show_value(champ, value) -> str:
+    """Value as the table shows it: hashes in hex, f32 with the 7 digits they hold."""
+    if champ.genre == 'hash':
+        return '0x{:08x}'.format(value)
+    if champ.genre == 'reel':
+        return '{:.7g}'.format(value) if champ.fmt == '<f' else '{:.15g}'.format(value)
+    return str(value)
+
+
+def find_field(fields, key: str):
+    """Field named by its full path or by a unique end of path ("enabled", "color.red"), as ammotune.resolve;
+    None when unknown or ambiguous."""
+    key = key.strip()
+    exact = [c for c in fields if c.chemin == key]
+    if exact:
+        return exact[0]
+    last = [c for c in fields if c.chemin.endswith('.' + key)]
+    return last[0] if len(last) == 1 else None
+
+
+def _game_ammo(catalogue, name: str):
+    it = catalogue.find(name) if catalogue is not None else None
+    return it if it is not None and it.category == 'ammo' else None
+
+
+def _tuning_of(mod, name: str, before: int, catalogue, cm) -> Optional[Tuning]:
+    it = _game_ammo(catalogue, name)
+    if it is not None:
+        if it.ballistics is None:
+            return None
+        return Tuning(dict(it.ballistics), list(it.classes or []), list(it.ballistics_fields))
+    for j in range(before - 1, -1, -1):   # copy of an entry above: its tuning, with its own changes
+        e = mod.munitions[j]
+        if e.nom != name:
+            continue
+        base = _tuning_of(mod, e.source, j, catalogue, cm)
+        if base is None or e.entite != cm.ENTITE_PROPRE:
+            return base
+        at = _ammotune()
+        for key, text in e.balistique.items():
+            c = find_field(base.fields, key)
+            if c is not None:
+                try:
+                    base.values[c.chemin] = at.parse_value(c, text)
+                except at.EAmmotune:
+                    pass
+        if e.classes:
+            base = base._replace(classes=list(e.classes))
+        return base
+    return None
+
+
+def source_tuning(mod, index: int, catalogue, cm) -> Optional[Tuning]:
+    """Tuning the entry ``index`` starts from: the game ammo's, or for a copy of an entry above, that entry's with
+    its own changes. None when it is unknown (no catalogue, unknown source, tuning the catalogue could not read)."""
+    if catalogue is None:
+        return None
+    return _tuning_of(mod, mod.munitions[index].source, index, catalogue, cm)
+
+
+def source_game_item(mod, index: int, catalogue):
+    """Game ammo at the start of the copies (an entry copied from an entry above copies what that one copied)."""
+    name, before = mod.munitions[index].source, index
+    while catalogue is not None:
+        it = _game_ammo(catalogue, name)
+        if it is not None:
+            return it
+        earlier = [j for j in range(before) if mod.munitions[j].nom == name]
+        if not earlier:
+            return None
+        before = earlier[-1]
+        name = mod.munitions[before].source
+    return None
+
+
+def _value_problem(at, champ, text: str) -> Optional[str]:
+    try:
+        at.parse_value(champ, text)
+        return None
+    except at.EAmmotune:
+        pass
+    if champ.genre == 'reel':
+        expected = 'a number'
+    else:
+        size = struct.calcsize(champ.fmt)
+        signed = champ.fmt[-1].islower()
+        lo, hi = (-(1 << (8 * size - 1)), (1 << (8 * size - 1)) - 1) if signed else (0, (1 << (8 * size)) - 1)
+        expected = 'an integer from {} to {}'.format(lo, hi) + (', or 0x...' if champ.genre == 'hash' else '')
+    return 'Ballistics: {}: "{}" is not {}.'.format(champ.chemin, text, expected)
+
+
+def ballistics_problems(m, tuning: Optional[Tuning], cm) -> List[str]:
+    problems = []
+    if (m.balistique or m.classes is not None) and m.entite != cm.ENTITE_PROPRE:
+        problems.append('Ballistics: needs "Own entity" (General tab); otherwise the tuning changed would be the '
+                        'source\'s.')
+    if m.classes is not None:
+        if not m.classes:
+            problems.append('Classes: tick at least one, or "Same animal classes as the source".')
+        elif tuning is not None and not tuning.classes:
+            problems.append('Classes: the source\'s tuning has none, and adding some is not supported: copy an ammo '
+                            'that has some.')
+    if tuning is not None:
+        at = _ammotune()
+        seen: Dict[str, str] = {}
+        for key, text in m.balistique.items():
+            c = find_field(tuning.fields, key)
+            if c is None:
+                matches = [f.chemin for f in tuning.fields if f.chemin.endswith('.' + key.strip())]
+                problems.append('Ballistics: "{}" matches several fields: {}.'.format(key, ', '.join(matches)) if matches
+                                else 'Ballistics: no field "{}" in the source\'s tuning.'.format(key))
+                continue
+            if c.chemin in seen:
+                problems.append('Ballistics: {} given twice ("{}" and "{}").'.format(c.chemin, seen[c.chemin], key))
+            seen[c.chemin] = key
+            p = _value_problem(at, c, text)
+            if p:
+                problems.append(p)
+    return problems
+
+
+def icon_file(icon: str, folder: Optional[str]) -> Optional[str]:
+    """Absolute path of the image of "icon" (relative to the mod file's folder); None if relative and no folder."""
+    p = Path(icon).expanduser()
+    if p.is_absolute():
+        return str(p)
+    return str(Path(folder) / p) if folder else None
+
+
+def icon_path_for_mod(image: str, folder: Optional[str]) -> str:
+    """Path written in the mod file: relative to its folder (with /) when the image is inside it, so that the mod's
+    folder can be moved or shared; absolute otherwise."""
+    image = os.path.abspath(os.path.expanduser(image))
+    if folder:
+        try:
+            return Path(image).relative_to(Path(os.path.abspath(folder))).as_posix()
+        except ValueError:
+            pass
+    return image
+
+
+def rebase_icon_paths(mod, old_folder: Optional[str], new_folder: Optional[str]):
+    """Mod file saved in ``new_folder``: relative image paths are kept relative to the images, not to the folder."""
+    for m in mod.munitions:
+        if m.icone:
+            image = icon_file(m.icone, old_folder)
+            if image is not None:   # relative path of a mod never saved: left as it is (problem shown)
+                m.icone = icon_path_for_mod(image, new_folder)
+
+
+def icon_problems(mod, index: int, catalogue, folder: Optional[str]) -> List[str]:
+    m = mod.munitions[index]
+    problems = []
+    if m.icone and m.icone_de:
+        problems.append('Icon: an image or an icon to copy, not both.')
+    if m.icone:
+        image = icon_file(m.icone, folder)
+        if image is None:
+            problems.append('Icon: relative path "{}" and the mod was never saved: save it, or choose the image '
+                            'again.'.format(m.icone))
+        elif not os.path.isfile(image):
+            problems.append('Icon: image not found: {}'.format(image))
+    if m.icone or m.icone_de:
+        src = source_game_item(mod, index, catalogue)
+        if src is not None and not src.icon:
+            problems.append('Icon: the source has no display_icon.')
+    return problems
+
+
+def entry_problems(mod, index: int, catalogue, cm, sl, folder: Optional[str] = None) -> List[str]:
+    """Problems that would make the build fail, found before building (empty list: nothing found).
+    ``folder``: folder of the mod file, base of relative image paths (None: mod never saved)."""
     m = mod.munitions[index]
     problems = []
     earlier = {e.nom: e for e in mod.munitions[:index]}
@@ -103,11 +295,13 @@ def entry_problems(mod, index: int, catalogue, cm, sl) -> List[str]:
     for spec in m.champs:
         if '=' not in spec or not spec.split('=', 1)[0].strip():
             problems.append('Fields: "{}" is not FIELD=VALUE.'.format(spec))
+    problems += ballistics_problems(m, source_tuning(mod, index, catalogue, cm), cm)
+    problems += icon_problems(mod, index, catalogue, folder)
     return problems
 
 
-def mod_problems(mod, catalogue, cm, sl) -> Dict[int, List[str]]:
-    return {i: p for i in range(len(mod.munitions)) for p in [entry_problems(mod, i, catalogue, cm, sl)] if p}
+def mod_problems(mod, catalogue, cm, sl, folder: Optional[str] = None) -> Dict[int, List[str]]:
+    return {i: p for i in range(len(mod.munitions)) for p in [entry_problems(mod, i, catalogue, cm, sl, folder)] if p}
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +432,10 @@ class AmmoWorkshop(QMainWindow):
         self._output_is_default = True
         self._stats_keys: Dict[int, str] = {}       # column -> key used in the mod file for that column
         self._stats_unresolved: Dict[str, str] = {}  # keys of the mod file that match no column (kept as they are)
+        self._ballistics_rows: List[Tuple[str, str]] = []   # row -> (field path, key used in the mod file)
+        self._ballistics_unresolved: Dict[str, str] = {}    # keys of the mod file that match no field (kept)
+        self._preview_key = None
+        self._preview_pixmap = QPixmap()
         self.last_report: List[str] = []
 
         self._build_ui()
@@ -265,6 +463,12 @@ class AmmoWorkshop(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, 'Open mod', self._mods_dir(), 'COTWed mod (*.cotwmod.json *.json)')
         return path or None
 
+    def ask_icon_path(self) -> Optional[str]:
+        current = icon_file(self.icon_path_edit.text().strip(), self._mod_folder()) if self.icon_path_edit.text() else None
+        start = os.path.dirname(current) if current else self._mods_dir()
+        path, _ = QFileDialog.getOpenFileName(self, 'Icon image', start, IMAGE_FILTER)
+        return path or None
+
     def ask_save_path(self) -> Optional[str]:
         start = os.path.join(self._mods_dir(), (self.mf.name or 'mod') + self.cmod.SUFFIX)
         path, _ = QFileDialog.getSaveFileName(self, 'Save mod', start, 'COTWed mod (*.cotwmod.json)')
@@ -276,6 +480,10 @@ class AmmoWorkshop(QMainWindow):
         if self.mod_path:
             return os.path.dirname(self.mod_path)
         return cotw_tools.default_mods_dir()
+
+    def _mod_folder(self) -> Optional[str]:
+        """Folder of the mod file, base of relative image paths; None for a mod never saved."""
+        return os.path.dirname(os.path.abspath(self.mod_path)) if self.mod_path else None
 
     # ----- layout -----
 
@@ -389,6 +597,8 @@ class AmmoWorkshop(QMainWindow):
         self.editor_tabs.addTab(self._general_tab(), 'General')
         self.editor_tabs.addTab(self._weapons_tab(), 'Weapons')
         self.editor_tabs.addTab(self._stats_tab(), 'Stats')
+        self.editor_tabs.addTab(self._ballistics_tab(), 'Ballistics')
+        self.editor_tabs.addTab(self._icon_tab(), 'Icon')
         self.editor_tabs.addTab(self._texts_tab(), 'Texts')
         self.problems_label = QLabel()
         self.problems_label.setWordWrap(True)
@@ -555,6 +765,94 @@ class AmmoWorkshop(QMainWindow):
         self.stats_template_combo.currentIndexChanged.connect(self._stats_template_changed)
         self.stats_table.itemChanged.connect(lambda _i: self._editor_changed())
         self.own_cells_check.toggled.connect(self._editor_changed)
+        return w
+
+    def _ballistics_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.ballistics_entity_note = QLabel()
+        self.ballistics_entity_note.setWordWrap(True)
+        self.ballistics_entity_note.setStyleSheet('color: #b00020')
+        self.same_classes_check = QCheckBox('Same animal classes as the source')
+        self.class_checks = [QCheckBox(str(level)) for level in CLASS_LEVELS]
+        classes_box = QGroupBox('Animal classes (ammunition_class)')
+        cv = QVBoxLayout(classes_box)
+        cv.addWidget(self.same_classes_check)
+        row = QHBoxLayout()
+        for cb in self.class_checks:
+            row.addWidget(cb)
+        row.addStretch(1)
+        cv.addLayout(row)
+        self.ballistics_table = QTableWidget(0, 3)
+        self.ballistics_table.setHorizontalHeaderLabels(['Field', 'Copied value', 'New value (empty: keep)'])
+        self.ballistics_table.verticalHeader().setVisible(False)
+        self.ballistics_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.ballistics_table.horizontalHeader().setStretchLastSection(True)
+        self.ballistics_note = QLabel()
+        self.ballistics_note.setWordWrap(True)
+        self.ballistics_note.setStyleSheet('color: gray')
+        note = QLabel('Written to the ballistic tuning (.ammotunec) of the new ammo\'s own entity: the source and the '
+                      'other ammunition keep theirs. Hashes take 0x... values. The store shows the classes of the '
+                      'stats row: set "Class" in the Stats tab too.')
+        note.setWordWrap(True)
+        note.setStyleSheet('color: gray')
+        v.addWidget(self.ballistics_entity_note)
+        v.addWidget(classes_box)
+        v.addWidget(self.ballistics_table, 1)
+        v.addWidget(self.ballistics_note)
+        v.addWidget(note)
+        self.same_classes_check.toggled.connect(self._same_classes_toggled)
+        for cb in self.class_checks:
+            cb.toggled.connect(self._editor_changed)
+        self.ballistics_table.itemChanged.connect(lambda _i: self._editor_changed())
+        return w
+
+    def _icon_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.icon_source_radio = QRadioButton('Icon of the source')
+        self.icon_copy_radio = QRadioButton('Copy the icon of:')
+        self.icon_image_radio = QRadioButton('Make it from an image (PNG with a transparent background, ideally 2:1):')
+        self.icon_group = QButtonGroup(self)
+        for b in (self.icon_source_radio, self.icon_copy_radio, self.icon_image_radio):
+            self.icon_group.addButton(b)
+        self.icon_source_radio.setChecked(True)
+        self.icon_from_combo = QComboBox()
+        self.icon_path_edit = QLineEdit()
+        self.icon_path_edit.setPlaceholderText('Image file (relative paths: from the mod file\'s folder)')
+        self.icon_browse = QPushButton('Browse...')
+        self.icon_browse.clicked.connect(self.choose_icon_image)
+        self.icon_preview = QLabel()
+        self.icon_preview.setFixedSize(ICON_PREVIEW)
+        self.icon_preview.setAlignment(Qt.AlignCenter)
+        self.icon_preview.setWordWrap(True)
+        # grey background: the transparent parts of the image show
+        self.icon_preview.setStyleSheet('QLabel { border: 1px solid #999; color: gray; background-color: #d8d8d8; }')
+        self.icon_info = QLabel()
+        self.icon_info.setWordWrap(True)
+        self.icon_info.setStyleSheet('color: gray')
+        copy_row = QHBoxLayout()
+        copy_row.addWidget(self.icon_copy_radio)
+        copy_row.addWidget(self.icon_from_combo, 1)
+        image_row = QHBoxLayout()
+        image_row.addWidget(self.icon_path_edit, 1)
+        image_row.addWidget(self.icon_browse)
+        note = QLabel('Shown in the store and the inventory. The image is fitted to the size of the source\'s icon '
+                      '(640 x 320 in the game), proportions kept, centred on a transparent background, then compressed '
+                      'with its mipmaps. The source keeps its icon.')
+        note.setWordWrap(True)
+        note.setStyleSheet('color: gray')
+        v.addWidget(self.icon_source_radio)
+        v.addLayout(copy_row)
+        v.addWidget(self.icon_image_radio)
+        v.addLayout(image_row)
+        v.addWidget(self.icon_preview, 0, Qt.AlignHCenter)
+        v.addWidget(self.icon_info)
+        v.addWidget(note)
+        v.addStretch(1)
+        self.icon_group.buttonToggled.connect(self._icon_mode_toggled)
+        self.icon_from_combo.currentIndexChanged.connect(self._editor_changed)
+        self.icon_path_edit.textChanged.connect(self._editor_changed)
         return w
 
     def _texts_tab(self) -> QWidget:
@@ -806,7 +1104,7 @@ class AmmoWorkshop(QMainWindow):
     def _fill_combos(self):
         self._loading = True
         try:
-            for combo in (self.source_combo, self.stats_template_combo):
+            for combo in (self.source_combo, self.stats_template_combo, self.icon_from_combo):
                 combo.clear()
             if self.catalogue is not None:
                 for it in sorted(self.catalogue.ammo, key=lambda x: x.name):
@@ -814,6 +1112,8 @@ class AmmoWorkshop(QMainWindow):
                     self.source_combo.addItem(label, it.name)
                     if it.stats is not None:
                         self.stats_template_combo.addItem(label, it.name)
+                    if it.icon:
+                        self.icon_from_combo.addItem(label, it.name)
         finally:
             self._loading = False
 
@@ -878,6 +1178,8 @@ class AmmoWorkshop(QMainWindow):
             self._combo_select(self.stats_template_combo, m.stats_de or m.source, '(entry of this mod)')
             self._show_stats(m)
             self.own_cells_check.setChecked(m.stats_cellules_propres)
+            self._show_ballistics(m)
+            self._show_icon(m)
             self.name_texts.set_texts(self.cmod.specs_to_texts(m.nom_affiche))
             self.desc_texts.set_texts(self.cmod.specs_to_texts(m.description))
             self._update_text_hints(m)
@@ -998,6 +1300,179 @@ class AmmoWorkshop(QMainWindow):
         for w in (self.stats_template_combo, self.stats_table, self.own_cells_check):
             w.setEnabled(enabled)
 
+    # ----- ballistics -----
+
+    def _source_tuning(self) -> Optional[Tuning]:
+        i = self.current_index()
+        return source_tuning(self.mf.mod, i, self.catalogue, self.cm) if 0 <= i < len(self._entries()) else None
+
+    def _show_ballistics(self, m):
+        tuning = self._source_tuning()
+        fields = tuning.fields if tuning is not None else []
+        self._ballistics_rows, self._ballistics_unresolved = [], {}
+        new_values: Dict[str, str] = {}
+        file_keys: Dict[str, str] = {}
+        for key, value in m.balistique.items():
+            c = find_field(fields, key)
+            if tuning is not None and (c is None or c.chemin in new_values):
+                self._ballistics_unresolved[key] = value   # problem shown; kept until it is fixed in the file
+                continue
+            path = c.chemin if c is not None else key
+            new_values[path], file_keys[path] = value, key
+        rows = [(c.chemin, show_value(c, tuning.values[c.chemin]), FIELD_KINDS.get(c.genre, c.genre)) for c in fields]
+        if tuning is None:   # tuning unknown: the values of the mod file only, still editable
+            rows = [(path, '', '') for path in new_values]
+        self.ballistics_table.blockSignals(True)
+        self.ballistics_table.setRowCount(0)
+        for path, copied, kind in rows:
+            r = self.ballistics_table.rowCount()
+            self.ballistics_table.insertRow(r)
+            for c, text in enumerate((path, copied, new_values.get(path, ''))):
+                item = QTableWidgetItem(text)
+                if c < 2:
+                    item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                if kind:
+                    item.setToolTip('{}: {}'.format(path, kind))
+                self.ballistics_table.setItem(r, c, item)
+            self._ballistics_rows.append((path, file_keys.get(path, path)))
+        self.ballistics_table.blockSignals(False)
+        notes = []
+        if tuning is None:
+            src = source_game_item(self.mf.mod, self.current_index(), self.catalogue)
+            reason = src.ballistics_error if src is not None and src.ballistics_error else None
+            notes.append('Tuning of the source unknown{}: only the values of the mod file are shown.'.format(
+                ' ({})'.format(reason) if reason else ''))
+        if self._ballistics_unresolved:
+            notes.append('Kept from the mod file, no matching field: {}'.format(
+                ', '.join('{}={}'.format(k, v) for k, v in self._ballistics_unresolved.items())))
+        self.ballistics_note.setText('\n'.join(notes))
+        known = tuning.classes if tuning is not None else None
+        self.same_classes_check.setText('Same animal classes as the source{}'.format(
+            '' if known is None else ' ({})'.format(';'.join(map(str, known)) if known else 'none')))
+        same = m.classes is None
+        ticked = set(known or []) if same else set(m.classes)
+        for level, cb in zip(CLASS_LEVELS, self.class_checks):
+            cb.setChecked(level in ticked)
+        self.same_classes_check.setChecked(same)
+        self._update_ballistics_enabled(m)
+
+    def _update_ballistics_enabled(self, m):
+        own = m.entite == self.cm.ENTITE_PROPRE
+        self.ballistics_entity_note.setVisible(not own)
+        self.ballistics_entity_note.setText('' if own else 'Ballistics need "Own entity" (General tab): with the '
+                                                          'source\'s entity, the weapon loads the source\'s tuning.')
+        self.same_classes_check.setEnabled(own)
+        self.ballistics_table.setEnabled(own)
+        same = self.same_classes_check.isChecked()
+        for cb in self.class_checks:
+            cb.setEnabled(own and not same)
+
+    def _same_classes_toggled(self, same: bool):
+        own = self.current_entry() is not None and self.current_entry().entite == self.cm.ENTITE_PROPRE
+        for cb in self.class_checks:
+            cb.setEnabled(own and not same)
+        if same and not self._loading:   # back to the source's classes: show them
+            tuning = self._source_tuning()
+            self._loading = True
+            try:
+                for level, cb in zip(CLASS_LEVELS, self.class_checks):
+                    cb.setChecked(tuning is not None and level in tuning.classes)
+            finally:
+                self._loading = False
+        self._editor_changed()
+
+    def _ballistics_to_entry(self, m):
+        values = dict(self._ballistics_unresolved)
+        for r, (path, key) in enumerate(self._ballistics_rows):
+            value = self._cell(self.ballistics_table, r, 2)
+            if value:
+                values[key] = value
+        m.balistique = values
+        if self.same_classes_check.isChecked():
+            m.classes = None
+        else:
+            ticked = [level for level, cb in zip(CLASS_LEVELS, self.class_checks) if cb.isChecked()]
+            # same set as before: order of the mod file kept
+            m.classes = list(m.classes) if m.classes is not None and sorted(set(m.classes)) == ticked else ticked
+
+    # ----- icon -----
+
+    def _show_icon(self, m):
+        if m.icone:
+            self.icon_image_radio.setChecked(True)
+        elif m.icone_de:
+            self.icon_copy_radio.setChecked(True)
+        else:
+            self.icon_source_radio.setChecked(True)
+        shown = m.icone_de or (m.source if _game_ammo(self.catalogue, m.source) else None)
+        self._combo_select(self.icon_from_combo, shown, '(not a game ammo)')
+        self.icon_path_edit.setText(m.icone or '')
+        self._update_icon_view(m)
+
+    def _update_icon_view(self, m):
+        copy_mode, image_mode = self.icon_copy_radio.isChecked(), self.icon_image_radio.isChecked()
+        self.icon_from_combo.setEnabled(copy_mode)
+        self.icon_path_edit.setEnabled(image_mode)
+        self.icon_browse.setEnabled(image_mode)
+        src = source_game_item(self.mf.mod, self.current_index(), self.catalogue)
+        info = []
+        self.icon_preview.setPixmap(QPixmap())
+        if m.icone:
+            image = icon_file(m.icone, self._mod_folder())
+            pixmap = self._image_preview(image) if image and os.path.isfile(image) else QPixmap()
+            if not pixmap.isNull():
+                self.icon_preview.setPixmap(pixmap.scaled(ICON_PREVIEW, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                info.append('Image: {} ({} x {})'.format(image, pixmap.width(), pixmap.height()))
+            elif image and os.path.isfile(image):
+                self.icon_preview.setText('No preview for this file')
+                info.append('Image: {}'.format(image))
+            else:
+                self.icon_preview.setText('Image not found' if image else 'Save the mod first (relative path)')
+        elif image_mode:
+            self.icon_preview.setText('No image chosen: the source\'s icon is kept')
+        elif m.icone_de:
+            self.icon_preview.setText('Texture of {}\ncopied as it is'.format(m.icone_de))
+        else:
+            self.icon_preview.setText('Icon of the source')
+            if src is not None and src.icon:
+                info.append('display_icon: {}'.format(src.icon))
+        if (m.icone or m.icone_de) and src is not None and src.icon and m.nom:
+            try:
+                info.append('Written to {} (display_icon of the new ammo).'.format(self.cm.new_icon_path(src.icon, m.nom)))
+            except self.cm.EClone:
+                pass
+        self.icon_info.setText('\n'.join(info))
+
+    def _image_preview(self, image: str) -> QPixmap:
+        """Image read once per file version (the view is refreshed at every change of the editor)."""
+        key = (image, os.path.getmtime(image))
+        if self._preview_key != key:
+            self._preview_key, self._preview_pixmap = key, QPixmap(image)
+        return self._preview_pixmap
+
+    def _icon_mode_toggled(self, button, checked: bool):
+        if not checked:
+            return
+        if button is self.icon_copy_radio and not self._loading and self.icon_from_combo.currentIndex() < 0:
+            self.icon_from_combo.setCurrentIndex(0)
+        self._editor_changed()
+
+    def choose_icon_image(self):
+        path = self.ask_icon_path()
+        if not path:
+            return
+        self.icon_image_radio.setChecked(True)
+        self.icon_path_edit.setText(icon_path_for_mod(path, self._mod_folder()))
+        self._editor_changed()
+
+    def _icon_to_entry(self, m):
+        if self.icon_image_radio.isChecked():
+            m.icone, m.icone_de = self.icon_path_edit.text().strip() or None, None
+        elif self.icon_copy_radio.isChecked():
+            m.icone, m.icone_de = None, self.icon_from_combo.currentData() or None
+        else:
+            m.icone = m.icone_de = None
+
     def _stats_template_changed(self, _index):
         if self._loading:
             return
@@ -1036,6 +1511,8 @@ class AmmoWorkshop(QMainWindow):
             m.stats_cellules_propres = self.own_cells_check.isChecked()
         else:
             m.stats_de, m.stats, m.stats_cellules_propres = None, {}, False
+        self._ballistics_to_entry(m)
+        self._icon_to_entry(m)
         m.nom_affiche = self.cmod.texts_to_specs(self.name_texts.texts())
         m.description = self.cmod.texts_to_specs(self.desc_texts.texts())
 
@@ -1050,14 +1527,17 @@ class AmmoWorkshop(QMainWindow):
         if m.source != old_source:
             self._update_source_label(m)
             self._update_text_hints(m)
-            if m.armes is None:
-                self._loading = True
-                try:
+            self._loading = True
+            try:
+                if m.armes is None:
                     self._show_weapons(m)
-                finally:
-                    self._loading = False
+                self._show_ballistics(m)   # copied values and classes of the new source
+            finally:
+                self._loading = False
         for w in (self.stats_template_combo, self.stats_table, self.own_cells_check):
             w.setEnabled(m.stats_de is not None)
+        self._update_ballistics_enabled(m)
+        self._update_icon_view(m)
         item = self.entry_list.item(self.current_index())
         if item is not None:
             item.setText(self._entry_text(self.current_index(), m))
@@ -1065,7 +1545,7 @@ class AmmoWorkshop(QMainWindow):
         self._refresh_problems()
 
     def _refresh_problems(self):
-        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl)
+        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl, self._mod_folder())
         for i in range(self.entry_list.count()):
             item = self.entry_list.item(i)
             item.setForeground(QBrush(QColor('#b00020')) if i in problems else QBrush())
@@ -1137,16 +1617,32 @@ class AmmoWorkshop(QMainWindow):
         return self._write(path)
 
     def _write(self, path: str) -> bool:
+        folder = os.path.dirname(os.path.abspath(path))
+        saved = copy.deepcopy(self.mf)   # image paths follow the new folder only once the file is written
+        rebase_icon_paths(saved.mod, self._mod_folder(), folder)
+        saved.dossier = Path(folder)
         try:
-            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-            self.cmod.save(self.mf, path)
+            os.makedirs(folder, exist_ok=True)
+            self.cmod.save(saved, path)
         except OSError as e:
             self.error_dialog('Could not save {}:\n{}'.format(path, e))
             return False
+        for m, s in zip(self.mf.mod.munitions, saved.mod.munitions):
+            m.icone = s.icone
+        self.mf.dossier = saved.dossier
         self.mod_path = path
         self.dirty = False
         self._update_title()
         self.status_label.setText('Saved: {}'.format(path))
+        m = self.current_entry()
+        if m is not None:
+            self._loading = True
+            try:
+                self.icon_path_edit.setText(m.icone or '')
+                self._update_icon_view(m)
+            finally:
+                self._loading = False
+        self._refresh_problems()
         return True
 
     # ----- build -----
@@ -1179,7 +1675,7 @@ class AmmoWorkshop(QMainWindow):
     def build(self):
         if self.task_running():
             return
-        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl)
+        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl, self._mod_folder())
         if problems:
             self.error_dialog('Some entries have problems (shown in red):\n\n' + '\n'.join(
                 '{}: {}'.format(self._entries()[i].nom, ' '.join(p)) for i, p in problems.items()))

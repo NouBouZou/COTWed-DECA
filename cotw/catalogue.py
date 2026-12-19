@@ -8,7 +8,9 @@ Pour chaque munition d'equipment_data.bin (categorie ammo) :
     display_name et display_description ;
   - armes compatibles (compatibilities/compatibility_N/equipment_name) ;
   - entite (.ee) d'apres spawn_ammunition_defs.bin ;
-  - ligne de la feuille ammo d'equipment_stats_ui.bin, et si le jeu la lit (avant la premiere ligne vide, test12 H).
+  - ligne de la feuille ammo d'equipment_stats_ui.bin, et si le jeu la lit (avant la premiere ligne vide, test12 H) ;
+  - icone (display_icon) ;
+  - reglage balistique (.ammotunec inclus dans l'entite, ammotune.py) : valeur de chaque champ et classes d'animaux.
 
 Disponibilite au magasin, d'apres le releve du 2026-10-01 (256 objets, jeu sans DLC) :
   - jeu de base (secondary_ids = -1) : visible si et seulement si locked != 5 ;
@@ -21,7 +23,7 @@ import argparse
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402  (installe aussi le substitut de zugbruecke hors Windows)
@@ -67,6 +69,11 @@ class Item:
     stats: Optional[List[object]] = None                    # munitions : ligne de la feuille ammo
     stats_row: Optional[int] = None
     stats_read_by_game: bool = False                         # ligne avant la premiere ligne vide de la feuille
+    icon: Optional[str] = None                              # display_icon (chemin du .ddsc, separateurs du jeu)
+    ballistics: Optional[Dict[str, object]] = None          # munitions : champ du .ammotunec -> valeur (ammotune.lire)
+    classes: Optional[List[int]] = None                     # munitions : classes d'animaux du .ammotunec
+    ballistics_fields: List[object] = field(default_factory=list)   # ammotune.Champ, dans l'ordre du fichier
+    ballistics_error: Optional[str] = None                  # pourquoi le reglage n'a pas pu etre lu
 
     @property
     def availability(self) -> str:
@@ -139,7 +146,8 @@ def _items(root, category: str) -> List[Item]:
         out.append(Item(category=category, name=name, label=_str(node, CM.H_NOTE) or '',
                         display_key=_str(node, CM.H_DISPLAY_NAME), description_key=_str(node, CM.H_DISPLAY_DESC),
                         price=_u32(node, CM.H_PRICE), locked=_u32(node, H_LOCKED), dlc=_dlc(node),
-                        weapons=_weapons(node) if category == CATEGORY_AMMO else []))
+                        weapons=_weapons(node) if category == CATEGORY_AMMO else [],
+                        icon=_str(node, CM.H_DISPLAY_ICON)))
     return out
 
 
@@ -184,6 +192,29 @@ def _spawn(vfs, ammo: List[Item], warnings: List[str]):
         if node is not None:
             path = _str(node, CM.H_ENTITY)
             it.entity = path.replace('\\', '/') if path else None
+
+
+def _ballistics(vfs, ammo: List[Item], warnings: List[str]):
+    """Reglage balistique de chaque munition qui a une entite : lu dans le .ammotunec inclus dans son .ee."""
+    import ammotune as AT
+    import sarc as S
+    failed = []
+    for it in ammo:
+        if not it.entity:
+            continue
+        try:
+            _path, it.ballistics, it.classes, it.ballistics_fields = AT.lire_entite(_projet.read_by_path(vfs, it.entity))
+        except SystemExit as e:              # _projet.read_by_path : entite absente du projet
+            it.ballistics_error = str(e).replace('ERREUR : ', '')
+        except (AT.EAmmotune, S.ESarc) as e:
+            it.ballistics_error = str(e)
+        except Exception as e:               # ADF que DECA ne sait pas lire : la munition reste copiable
+            it.ballistics_error = '{} : {}'.format(type(e).__name__, e)
+        if it.ballistics_error:
+            failed.append(it.name)
+    if failed:
+        warnings.append('reglage balistique illisible pour {} munition(s) : {}{}'.format(
+            len(failed), ', '.join(failed[:5]), '...' if len(failed) > 5 else ''))
 
 
 def _stats(vfs, cat: Catalogue):
@@ -237,6 +268,8 @@ def charger(vfs, language: str = 'en', etape: Optional[Callable[[str], None]] = 
     _texts(vfs, cat.ammo + cat.weapons, language, cat.warnings)
     step('spawn_ammunition_defs')
     _spawn(vfs, cat.ammo, cat.warnings)
+    step('reglages balistiques ({} entites)'.format(sum(1 for it in cat.ammo if it.entity)))
+    _ballistics(vfs, cat.ammo, cat.warnings)
     step('equipment_stats_ui')
     _stats(vfs, cat)
     return cat

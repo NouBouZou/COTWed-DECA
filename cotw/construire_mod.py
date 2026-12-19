@@ -222,7 +222,9 @@ def munition_to_dict(m: CM.Munition) -> dict:
         d['allow_unknown_weapons'] = True
     if m.balistique:
         d['ballistics'] = {k: _number(v) for k, v in m.balistique.items()}
-    if m.classes is not None:
+    if m.classes:
+        # liste vide : refusee a la construction (au moins une classe) et a la relecture ; l'atelier la signale en
+        # rouge avant d'enregistrer, et le fichier reste lisible (classes de la source)
         d['classes'] = list(m.classes)
     if m.icone:
         d['icon'] = m.icone

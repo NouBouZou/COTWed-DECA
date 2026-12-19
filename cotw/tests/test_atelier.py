@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Tests de l'atelier de munitions : format de mod et reconstruction (construire_mod.py), bibliotheque de
-cloner_munition (construire), catalogue (catalogue.py) et fenetre Ammo Workshop de l'interface, hors ecran.
+cloner_munition (construire), catalogue (catalogue.py) et fenetre Ammo Workshop de l'interface, hors ecran,
+balistique (onglet Ballistics) et icone (onglet Icon) compris.
 
 Reference : la ligne de commande cloner_munition.py, validee en jeu jusqu'a test14. L'atelier et construire_mod
 doivent produire exactement les memes octets. Seule exception : comparer plusieurs commandes enchainees (--base) a
@@ -35,13 +36,16 @@ import demo_projet  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import construire_mod as CMOD  # noqa: E402
 import catalogue as K  # noqa: E402
+import ammotune as AT  # noqa: E402
 import stringlookup as SL  # noqa: E402
+import texture_fabrique as TF  # noqa: E402
 
 SP = 'equipment_ammo_243_sp_01'
 PT = 'equipment_ammo_243_pt_01'
 S270 = 'equipment_ammo_270_sp_01'
 RIFLE = 'equipment_weapon_ba_rifle_243_01'
 EXAMPLE = HERE.parent / 'mods' / 'test14.cotwmod.json'
+EXAMPLE_BALLISTICS = HERE.parent / 'mods' / 'test15.cotwmod.json'
 STATS_CLI = ['--stats-de', SP, '--stat', 'Penetration=17', '--stat', 'Expansion=20', '--stat', 'Class=3;4;5;6']
 STATS_MOD = {'Penetration': '17', 'Expansion': '20', 'Class': '3;4;5;6'}
 APP = None
@@ -87,6 +91,13 @@ def all_texts(data: bytes):
     return [sorted((h, vue.text(t)) for h, t in vue.pairs(lang)) for lang in range(vue.n_lang)]
 
 
+def png(path: Path, width=320, height=160) -> Path:
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(TF.cartouches(width, height, pointe=(255, 0, 255)), 'RGBA').save(str(path))
+    return path
+
+
 def write_mod(path: Path, ammo, witness=None, changes=None, name='essai') -> Path:
     path.write_text(json.dumps({'format': CMOD.FORMAT, 'version': CMOD.VERSION, 'name': name,
                                 'witness_prices': witness or {}, 'changes': changes or [], 'ammo': ammo}),
@@ -129,6 +140,11 @@ class TestModFormat(Tmp):
         self.assertEqual(len(specs), 10)
         self.assertEqual(SL.textes_par_langue(specs), ['fr=x', 'fr=x', 'D'] + ['fr=x'] * 7)
 
+    def test_empty_classes_not_written(self):
+        """Aucune classe cochee dans l'atelier (signale en rouge) : le fichier enregistre reste relisible."""
+        self.assertNotIn('classes', CMOD.munition_to_dict(CM.Munition(SP, 'equipment_ammo_x_01', classes=[])))
+        self.assertEqual(CMOD.munition_to_dict(CM.Munition(SP, 'equipment_ammo_x_01', classes=[4, 3]))['classes'], [4, 3])
+
     def test_refusals(self):
         good = {'format': CMOD.FORMAT, 'version': 1, 'ammo': [{'source': SP, 'name': 'equipment_ammo_x_01'}]}
         bad = [
@@ -141,6 +157,7 @@ class TestModFormat(Tmp):
             ({**good, 'ammo': [{'source': SP, 'name': 'n', 'nom': 'x'}]}, 'cle(s) inconnue(s)'),
             ({**good, 'ammo': [{'source': SP, 'name': 'n', 'display_name': {'xx': 'y'}}]}, 'langue'),
             ({**good, 'witness_prices': {S270: 'cher'}}, 'witness_prices'),
+            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'classes': []}]}, 'au moins une'),
         ]
         CMOD.from_dict(good)
         for d, message in bad:
@@ -302,6 +319,7 @@ class TestCatalogue(unittest.TestCase):
         finally:
             vfs.db_conn.close()
         self.assertEqual(steps[0], 'equipment_data')
+        self.assertIn('reglages balistiques (5 entites)', steps)
         self.assertEqual(len(cat.ammo), 5)
         self.assertEqual(len(cat.weapons), 4)
         sp = cat.find(SP)
@@ -317,6 +335,26 @@ class TestCatalogue(unittest.TestCase):
                          (K.VISIBLE, K.DLC))
         self.assertEqual(cat.find(RIFLE).display_name, 'CARABINE À VERROU .243')
         self.assertEqual(cat.warnings, [])
+        # icone et reglage balistique, lus comme cloner_munition et ammotune.py
+        self.assertEqual(sp.icon, 'textures\\ui\\items\\ammo\\{}_alpha.ddsc'.format(SP))
+        self.assertEqual((sp.classes, cat.find(S270).classes), ([2, 3, 4, 5, 6], [3, 4, 5, 6, 7]))
+        self.assertIsNone(sp.ballistics_error)
+        self.assertEqual(len(sp.ballistics_fields), 28)
+        self.assertEqual(sp.ballistics['tracer_settings.enabled'], 0)
+        self.assertEqual(sp.ballistics['projectile_entity_spawn_tag'], 0xdeadbeef)
+
+    def test_unreadable_tuning_is_a_warning(self):
+        cat = K.Catalogue('en', [K.Item('ammo', SP, entity='editor/entities/absente.ee'),
+                                 K.Item('ammo', PT)], [])
+        vfs = _projet.open_project(Demo.get())
+        try:
+            K._ballistics(vfs, cat.ammo, cat.warnings)
+        finally:
+            vfs.db_conn.close()
+        self.assertIsNone(cat.ammo[0].ballistics)
+        self.assertIn('absente.ee', cat.ammo[0].ballistics_error)
+        self.assertIsNone(cat.ammo[1].ballistics_error)   # pas d'entite : rien a lire, rien a signaler
+        self.assertEqual(cat.warnings, ['reglage balistique illisible pour 1 munition(s) : ' + SP])
 
     def test_availability_rule(self):
         self.assertEqual(K.Item('ammo', 'a', dlc=['-1'], locked=5).availability, K.HIDDEN)
@@ -347,6 +385,108 @@ class TestWorkshopLogic(unittest.TestCase):
         self.assertIn('ASCII', problems[1][0])
         self.assertIn('Display name', problems[2][0])
         self.assertIn('FIELD=VALUE', problems[3][0])
+
+
+class TestBallisticsAndIconLogic(unittest.TestCase):
+    """Problemes de balistique et d'icone trouves avant construction, sur un catalogue fabrique."""
+
+    FIELDS = [AT.Champ('projectile_penetration', 40, '<f', 'reel'), AT.Champ('projectiles_per_shot', 60, '<B', 'entier'),
+              AT.Champ('projectile_model_path', 68, '<I', 'hash'), AT.Champ('tracer_settings.enabled', 84, '<B', 'entier'),
+              AT.Champ('tracer_settings.color.red', 104, '<f', 'reel')]
+    VALUES = {'projectile_penetration': 0.1, 'projectiles_per_shot': 1, 'projectile_model_path': 0xdeadbeef,
+              'tracer_settings.enabled': 0, 'tracer_settings.color.red': 0.0}
+
+    def catalogue(self, classes=(2, 3, 4, 5, 6), fields=None, icon='textures\\ui\\items\\ammo\\x_alpha.ddsc'):
+        sp = K.Item('ammo', SP, ballistics=dict(self.VALUES), classes=list(classes),
+                    ballistics_fields=list(fields or self.FIELDS), icon=icon, entity='a/{}.ee'.format(SP))
+        return K.Catalogue('en', [sp, K.Item('ammo', PT, entity='a/{}.ee'.format(PT), ballistics_error='illisible')],
+                           [K.Item('weapons', RIFLE)])
+
+    def problems(self, m, catalogue=None, earlier=(), folder=None):
+        from deca_gui.ammo_workshop import entry_problems
+        mod = CM.Mod(list(earlier) + [m])
+        return entry_problems(mod, len(earlier), catalogue or self.catalogue(), CM, SL, folder)
+
+    def own(self, **kw):
+        return CM.Munition(SP, 'equipment_ammo_243_new_01', entite=CM.ENTITE_PROPRE, **kw)
+
+    def test_valid_ballistics(self):
+        m = self.own(balistique={'enabled': '1', 'projectile_penetration': '0,08', 'color.red': '1',
+                                 'projectile_model_path': '0x12345678'}, classes=[3, 4, 5, 6])
+        self.assertEqual(self.problems(m), [])
+
+    def test_ballistics_problems(self):
+        ambiguous = self.FIELDS + [AT.Champ('pickup_settings.enabled', 120, '<B', 'entier')]
+        for m, cat, message in (
+                (CM.Munition(SP, 'equipment_ammo_243_new_01', entite=CM.ENTITE_SOURCE, balistique={'enabled': '1'}),
+                 None, 'needs "Own entity"'),
+                (CM.Munition(SP, 'equipment_ammo_243_new_01', entite=CM.ENTITE_COPIE, classes=[3]), None,
+                 'needs "Own entity"'),
+                (self.own(balistique={'enabled': 'oui'}), None, 'tracer_settings.enabled: "oui" is not an integer '
+                                                               'from 0 to 255.'),
+                (self.own(balistique={'projectiles_per_shot': '256'}), None, 'from 0 to 255'),
+                (self.own(balistique={'projectile_model_path': 'zz'}), None, 'or 0x...'),
+                (self.own(balistique={'projectile_penetration': 'x'}), None, 'is not a number'),
+                (self.own(balistique={'inconnu': '1'}), None, 'no field "inconnu"'),
+                (self.own(balistique={'enabled': '1'}), self.catalogue(fields=ambiguous), 'matches several fields'),
+                (self.own(balistique={'enabled': '1', 'tracer_settings.enabled': '0'}), None, 'given twice'),
+                (self.own(classes=[]), None, 'tick at least one'),
+                (self.own(classes=[3]), self.catalogue(classes=()), 'has none')):
+            with self.subTest(message=message):
+                problems = self.problems(m, cat)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(message, problems[0])
+
+    def test_unknown_tuning_skips_field_checks(self):
+        m = CM.Munition(PT, 'equipment_ammo_243_new_01', entite=CM.ENTITE_PROPRE, balistique={'inconnu': 'x'})
+        self.assertEqual(self.problems(m), [])
+        from deca_gui.ammo_workshop import source_tuning
+        self.assertIsNone(source_tuning(CM.Mod([m]), 0, self.catalogue(), CM))
+        self.assertIsNone(source_tuning(CM.Mod([m]), 0, None, CM))
+
+    def test_copy_of_an_entry_starts_from_its_tuning(self):
+        from deca_gui.ammo_workshop import source_game_item, source_tuning
+        a = self.own(balistique={'enabled': '1'}, classes=[4, 5])
+        b = CM.Munition(a.nom, 'equipment_ammo_243_new_02', entite=CM.ENTITE_PROPRE, classes=[4])
+        mod, cat = CM.Mod([a, b]), self.catalogue()
+        tuning = source_tuning(mod, 1, cat, CM)
+        self.assertEqual((tuning.values['tracer_settings.enabled'], tuning.classes), (1, [4, 5]))
+        self.assertEqual(cat.find(SP).ballistics['tracer_settings.enabled'], 0)   # catalogue pas modifie
+        self.assertEqual(source_game_item(mod, 1, cat).name, SP)
+        self.assertEqual(self.problems(b, earlier=[a]), [])
+
+    def test_icon_problems(self):
+        tmp = Path(tempfile.mkdtemp(prefix='cotwed_icone_at_'))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        image = png(tmp / 'icones' / 'a.png')
+        self.assertEqual(self.problems(self.own(icone=str(image))), [])
+        self.assertEqual(self.problems(self.own(icone='icones/a.png'), folder=str(tmp)), [])
+        self.assertEqual(self.problems(self.own(icone_de=S270)), [])   # objet a copier : verifie a la construction
+        for m, cat, folder, message in (
+                (self.own(icone=str(image), icone_de=S270), None, None, 'not both'),
+                (self.own(icone='icones/a.png'), None, None, 'never saved'),
+                (self.own(icone='icones/b.png'), None, str(tmp), 'image not found: ' + str(tmp / 'icones' / 'b.png')),
+                (self.own(icone_de=S270), self.catalogue(icon=None), None, 'no display_icon')):
+            with self.subTest(message=message):
+                problems = self.problems(m, cat, folder=folder)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(message, problems[0])
+
+    def test_icon_paths(self):
+        from deca_gui.ammo_workshop import icon_path_for_mod, rebase_icon_paths
+        tmp = Path(tempfile.mkdtemp(prefix='cotwed_icone_at_'))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        mod_dir, other = tmp / 'mods', tmp / 'ailleurs'
+        inside, outside = str(mod_dir / 'icones' / 'a.png'), str(other / 'b.png')
+        self.assertEqual(icon_path_for_mod(inside, str(mod_dir)), 'icones/a.png')
+        self.assertEqual(icon_path_for_mod(outside, str(mod_dir)), outside)
+        self.assertEqual(icon_path_for_mod(inside, None), inside)
+        mod = CM.Mod([self.own(icone='icones/a.png'), self.own(icone=outside), self.own(icone='rel.png'), self.own()])
+        rebase_icon_paths(mod, str(mod_dir), str(other))   # enregistrer sous, dans un autre dossier
+        self.assertEqual([m.icone for m in mod.munitions], [inside, 'b.png', str(mod_dir / 'rel.png'), None])
+        mod = CM.Mod([self.own(icone='icones/a.png')])
+        rebase_icon_paths(mod, None, str(mod_dir))           # mod jamais enregistre : chemin relatif laisse tel quel
+        self.assertEqual(mod.munitions[0].icone, 'icones/a.png')
 
 
 def wait_until(predicate, timeout=120.0):
@@ -477,6 +617,150 @@ class TestWorkshopWindow(Tmp):
         self.assertFalse(self.window.ammo_workshop_close())   # la fenetre principale respecte le refus
         self.ws.ask_save_changes = lambda: 'discard'
         self.assertTrue(self.ws.close())
+
+    def ballistics_cells(self):
+        t = self.ws.ballistics_table
+        return {t.item(r, 0).text(): (t.item(r, 1).text(), t.item(r, 2).text()) for r in range(t.rowCount())}
+
+    def set_ballistic(self, field_path, value):
+        t = self.ws.ballistics_table
+        rows = [t.item(r, 0).text() for r in range(t.rowCount())]
+        t.item(rows.index(field_path), 2).setText(value)
+
+    def classes_ticked(self):
+        return [int(cb.text()) for cb in self.ws.class_checks if cb.isChecked()]
+
+    def test_open_ballistics_example_build_equals_construire_mod(self):
+        ws = self.ws
+        self.assertTrue(ws.mod_open(str(EXAMPLE_BALLISTICS)))
+        cells = self.ballistics_cells()
+        self.assertEqual(len(cells), 28)
+        self.assertEqual(cells['tracer_settings.enabled'], ('0', '1'))
+        self.assertEqual(cells['tracer_settings.color.green'], ('1', '0'))
+        self.assertEqual(cells['projectile_entity_spawn_tag'], ('0xdeadbeef', ''))
+        self.assertEqual(cells['diameter'][0], '0.0062')
+        self.assertFalse(ws.same_classes_check.isChecked())
+        self.assertEqual(self.classes_ticked(), [3, 4, 5, 6])
+        self.assertEqual(ws.same_classes_check.text(), 'Same animal classes as the source (2;3;4;5;6)')
+        self.assertTrue(ws.ballistics_table.isEnabled())
+        ws.entry_list.setCurrentRow(1)   # la copie a 77 garde le reglage de la source
+        self.assertTrue(ws.same_classes_check.isChecked())
+        self.assertEqual(self.classes_ticked(), [2, 3, 4, 5, 6])
+        self.assertFalse(any(cb.isEnabled() for cb in ws.class_checks))
+        self.assertEqual({k: v[1] for k, v in self.ballistics_cells().items() if v[1]}, {})
+        self.assertFalse(ws.dirty)
+        self.build(self.tmp / 'gui')
+        run_cli(CMOD.main, [self.project, EXAMPLE_BALLISTICS, '--sortie', self.tmp / 'cli'])
+        self.assertEqual(files_of(self.tmp / 'gui'), files_of(self.tmp / 'cli'))
+        self.assertIn('balistique : tracer_settings.enabled : 0 -> 1', '\n'.join(ws.last_report))
+
+    def test_edit_ballistics_and_icon_build_equals_mod_file(self):
+        ws = self.ws
+        self.assertTrue(ws.select_game_item(SP))
+        ws.add_from_selected()
+        ws.name_edit.setText('equipment_ammo_243_test_19')
+        self.set_ballistic('tracer_settings.enabled', '1')
+        self.set_ballistic('projectile_penetration', '0.08')
+        ws.same_classes_check.setChecked(False)
+        self.assertTrue(all(cb.isEnabled() for cb in ws.class_checks))
+        ws.class_checks[1].setChecked(False)   # classe 2
+        image = png(self.tmp / 'mod' / 'icones' / 'balle.png')
+        ws.ask_icon_path = lambda: str(image)
+        ws.choose_icon_image()
+        m = ws.current_entry()
+        self.assertEqual(m.balistique, {'tracer_settings.enabled': '1', 'projectile_penetration': '0.08'})
+        self.assertEqual(m.classes, [3, 4, 5, 6])
+        self.assertEqual((m.icone, m.icone_de), (str(image), None))   # mod jamais enregistre : chemin complet
+        self.assertTrue(ws.icon_image_radio.isChecked())
+        self.assertFalse(ws.icon_preview.pixmap().isNull())
+        self.assertIn('Written to textures\\ui\\items\\ammo\\equipment_ammo_243_test_19_alpha.ddsc', ws.icon_info.text())
+        self.assertEqual(ws.problems_label.text(), '')
+        self.build(self.tmp / 'gui')
+        mod = write_mod(self.tmp / 'm.cotwmod.json', [{
+            'source': SP, 'name': 'equipment_ammo_243_test_19', 'entity': 'own', 'stats_from': SP,
+            'ballistics': {'tracer_settings.enabled': 1, 'projectile_penetration': 0.08}, 'classes': [3, 4, 5, 6],
+            'icon': str(image)}])
+        run_cli(CMOD.main, [self.project, mod, '--sortie', self.tmp / 'cli'])
+        built = files_of(self.tmp / 'gui')
+        self.assertEqual(built, files_of(self.tmp / 'cli'))
+        self.assertIn('textures/ui/items/ammo/equipment_ammo_243_test_19_alpha.ddsc', built)
+        _p, values, levels, _f = AT.lire_entite(
+            built['editor/entities/hp_weapons/ammunition/rifles/equipment_ammo_243_test_19.ee'])
+        self.assertEqual((values['tracer_settings.enabled'], levels), (1, [3, 4, 5, 6]))
+        # enregistre a cote de l'image : chemin relatif, qui suit le dossier du mod
+        target = self.tmp / 'mod' / 'balle.cotwmod.json'
+        ws.ask_save_path = lambda: str(target)
+        self.assertTrue(ws.mod_save())
+        self.assertEqual(ws.icon_path_edit.text(), 'icones/balle.png')
+        saved = json.loads(target.read_text(encoding='utf-8'))['ammo'][0]
+        self.assertEqual((saved['icon'], saved['classes']), ('icones/balle.png', [3, 4, 5, 6]))
+        self.assertEqual(saved['ballistics'], {'tracer_settings.enabled': 1, 'projectile_penetration': 0.08})
+        # enregistrer sous, ailleurs : le chemin redevient complet (l'image n'a pas bouge)
+        ws.ask_save_path = lambda: str(self.tmp / 'ailleurs' / 'balle.cotwmod.json')
+        self.assertTrue(ws.mod_save_as())
+        self.assertEqual(ws.current_entry().icone, str(image))
+        self.assertEqual(ws.problems_label.text(), '')
+        # retour a la source : plus de balistique ni d'icone propres
+        ws.same_classes_check.setChecked(True)
+        self.assertEqual(self.classes_ticked(), [2, 3, 4, 5, 6])
+        for path in ('tracer_settings.enabled', 'projectile_penetration'):
+            self.set_ballistic(path, '')
+        ws.icon_source_radio.setChecked(True)
+        m = ws.current_entry()
+        self.assertEqual((m.balistique, m.classes, m.icone, m.icone_de), ({}, None, None, None))
+
+    def test_ballistics_need_own_entity_and_follow_the_source(self):
+        ws = self.ws
+        ws.select_game_item(SP)
+        ws.add_from_selected()
+        self.set_ballistic('tracer_settings.enabled', '1')
+        self.assertTrue(ws.ballistics_entity_note.isHidden())
+        ws.entity_combo.setCurrentIndex(ws.entity_combo.findData(CM.ENTITE_SOURCE))
+        self.assertIn('needs "Own entity"', ws.problems_label.text())
+        self.assertFalse(ws.build_button.isEnabled())
+        self.assertFalse(ws.ballistics_table.isEnabled())
+        self.assertFalse(ws.ballistics_entity_note.isHidden())
+        ws.entity_combo.setCurrentIndex(ws.entity_combo.findData(CM.ENTITE_PROPRE))
+        self.assertEqual(ws.problems_label.text(), '')
+        self.assertTrue(ws.ballistics_table.isEnabled())
+        # autre source : valeurs copiees et classes de la nouvelle source, valeur nouvelle gardee
+        ws.source_combo.setCurrentIndex(ws.source_combo.findData(S270))
+        self.assertEqual(ws.same_classes_check.text(), 'Same animal classes as the source (3;4;5;6;7)')
+        self.assertEqual(self.classes_ticked(), [3, 4, 5, 6, 7])
+        self.assertEqual(self.ballistics_cells()['tracer_settings.enabled'], ('0', '1'))
+        # valeur invalide : signalee, construction bloquee
+        self.set_ballistic('projectiles_per_shot', '300')
+        self.assertIn('projectiles_per_shot: "300" is not an integer from 0 to 255', ws.problems_label.text())
+        self.assertFalse(ws.build_button.isEnabled())
+        self.set_ballistic('projectiles_per_shot', '')
+        ws.same_classes_check.setChecked(False)
+        for cb in ws.class_checks:
+            cb.setChecked(False)
+        self.assertIn('tick at least one', ws.problems_label.text())
+        self.assertEqual(ws.current_entry().classes, [])
+
+    def test_icon_copied_from_another_ammo(self):
+        ws = self.ws
+        ws.select_game_item(SP)
+        ws.add_from_selected()
+        self.assertTrue(ws.icon_source_radio.isChecked())
+        self.assertFalse(ws.icon_from_combo.isEnabled())
+        self.assertIn('display_icon: textures\\ui\\items\\ammo\\{}_alpha.ddsc'.format(SP), ws.icon_info.text())
+        ws.icon_copy_radio.setChecked(True)
+        ws.icon_from_combo.setCurrentIndex(ws.icon_from_combo.findData(S270))
+        m = ws.current_entry()
+        self.assertEqual((m.icone, m.icone_de), (None, S270))
+        self.assertIn('Texture of ' + S270, ws.icon_preview.text())
+        ws.icon_image_radio.setChecked(True)   # pas encore d'image : icone de la source
+        self.assertEqual((m.icone, m.icone_de), (None, None))
+        self.assertIn('No image chosen', ws.icon_preview.text())
+        ws.icon_path_edit.setText('icones/absente.png')   # relatif, mod jamais enregistre
+        self.assertIn('never saved', ws.problems_label.text())
+        ws.icon_copy_radio.setChecked(True)
+        self.build(self.tmp / 'gui')
+        built = files_of(self.tmp / 'gui')
+        self.assertEqual(built['textures/ui/items/ammo/equipment_ammo_243_sp_mod_01_alpha.ddsc'],
+                         _projet.read_by_path(self.window.vfs, 'textures/ui/items/ammo/{}_alpha.ddsc'.format(S270)))
 
     def test_language_switch(self):
         self.ws.language_combo.setCurrentIndex(self.ws.language_combo.findData('fr'))
