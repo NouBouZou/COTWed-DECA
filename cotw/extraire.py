@@ -16,8 +16,8 @@ Selection :
 Avec --motif ou --extension, --echantillons N prend N fichiers repartis par taille (le plus petit, le plus grand
 et des intermediaires : des cas varies pour etudier un format) au lieu de refuser au-dela de --max.
 Un chemin present dans plusieurs archives avec des contenus differents est signale (_projet.read_by_path).
---a-plat ecrit chaque fichier directement dans SORTIE, son chemin virtuel aplati ("/" -> "__") : le pont du
-bureau Claude ne copie pas un fichier a plus de 7 dossiers sous un dossier connecte.
+--a-plat ecrit chaque fichier directement dans SORTIE, son chemin virtuel aplati ("/" -> "__") : pour les outils
+de copie ou de synchronisation qui ne descendent pas a plus de 7 dossiers de profondeur.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
     python cotw\\extraire.py D:\\dev\\work\\hp ui/ui_localization.stringlookup settings/hp_settings/string_ids.stringlookup ^

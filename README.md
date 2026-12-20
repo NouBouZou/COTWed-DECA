@@ -11,6 +11,8 @@ COTWed DECA has two goals:
 
 > Personal project under active development. Windows only. Not affiliated with Expansive Worlds or Avalanche Studios. The repository contains no game files: you need your own copy of the game.
 
+> **Use of AI.** This project is developed with the help of AI tools: parts of the code, of the reverse-engineering work on file formats and of the documentation were produced with an AI assistant. The tools come with automated tests, and what happens in game is checked by hand with the test mods of [`cotw/mods`](cotw/mods).
+
 ## What works today
 
 ### Adding ammunition
@@ -115,6 +117,8 @@ COTWed DECA a deux buts :
 2. **Ajouter du contenu sans rien écraser.** Préparer un modloader communautaire qui ajoute de nouveaux objets (les munitions d'abord, les armes ensuite) à côté de ceux du jeu au lieu de les remplacer.
 
 > Projet personnel en développement. Windows uniquement. Sans lien avec Expansive Worlds ni Avalanche Studios. Le dépôt ne contient aucun fichier du jeu : il faut posséder le jeu.
+
+> **Usage de l'IA.** Ce projet est développé avec l'aide d'outils d'IA : une partie du code, de l'analyse des formats de fichiers et de la documentation a été produite avec un assistant IA. Les outils ont leurs tests automatiques, et ce qui se passe en jeu est vérifié à la main avec les mods de test de [`cotw/mods`](cotw/mods).
 
 ### Origine
 
