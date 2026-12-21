@@ -1,0 +1,107 @@
+# Changelog
+
+**English** · [Français](#français)
+
+Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by kk49 (`develop` branch, commit `9231177`, 2025-12-10). DECA's own changelog is kept in [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
+
+## v1.0.0 (2026-12-21)
+
+First release of COTWed DECA: the full reader for theHunter: Call of the Wild. The modding side is included as a preview only (see below).
+
+### Reader (Deconstructor tab)
+
+- Every file of the game opens in a viewer: 196,022 of 196,022 files on build 3413561 (Goodnight Ranch update).
+- New viewers: RTPC and ADF trees (ADF pointers followed), string tables (18 times faster), XLSBook sheets, SARC archives, Havok 2014 packfiles, FMOD banks, behaviour trees (`.btc`: tables, imports, calls and nodes of the instruction stream), bitmap fonts (`.abc`), save files, and many small COTW formats (inline RTPC, OBC v1, `fmod_guids`, TrueType, `rawc`, HumanIK `.hikcc`, PFX physics, MDI instances, Scaleform GFx, Bink, IVF and WebM videos).
+- Meshes: more vertex formats (R10G10B10A2, R11G11B10_FLOAT, normals and tangents in R32_UNIT_VEC_AS_FLOAT), bone weights, materials; glTF export fixes.
+- Skeletons and Havok animations (spline-compressed) exported to glTF, without the external `bin2xml` tool.
+- Collision shapes (Havok Physics 2014) decoded, with OBJ export.
+- Textures: BC1 to BC5 decoders rewritten (four decoding defects fixed), BC7 incomplete blocks, short float formats fixed, full AVTX header. Mip levels whose `.ddsc` is not in the game are shown with a guessed format and size.
+- Sounds: FSB5 exported to Ogg Vorbis.
+- Save files (**File → Open Save…**): owned items, loadouts, weapons and animal populations, including the Great One flag.
+
+### Scan and project
+
+- The scan no longer stops on an unreadable file or on an RTPC name that contains a backslash.
+- Opening and scanning a project run in the background; closing DECA during a scan no longer leaves scan processes running.
+- New window layout: **Deconstructor** (reader) and **Rebuilder** (modding) tabs, **Info** tab, file filter.
+- Demo project to try the interface without the game (`cotw\lancer_demo.bat`).
+
+### Names
+
+- Files and internal hashes are named in an existing project without rescanning, and every change can be undone.
+- Names from the archive manifests of the Steam debug depot, up to date with build 3413561: every file path hash of the archives has a name after a full scan.
+- Name dictionary of the fork (`cotw/dictionnaires/hp_noms.tsv`): internal names found by targeted searches, strings captured from the running game, and 7,309 names proven by the debug symbols of a 2020 build.
+
+### Command-line tools
+
+- New tools in `cotw/`: dumps (RTPC, ADF, SARC), file extraction, read-only audits (coverage, meshes, skeletons, animations, collisions, textures, internal names), name generation and renaming. Each one has `--help`.
+
+### Modding (preview, not part of 1.0)
+
+- **Ammo Workshop** (**Rebuilder** tab): adds a new ammunition copied from an existing one, with its own stats, name, icon, ballistics and cartridge model, without overwriting any game file. Verified in game. Weapons are not started and the tools may still change.
+
+### Removed
+
+- Support for the other APEX games (name lists and game descriptions): COTWed DECA only targets theHunter: Call of the Wild.
+- The C++ Havok build, the AppVeyor CI and the old packaging. The Windows build now uses `deca_gui.spec` (PyInstaller).
+
+### Known limitations
+
+- Windows only. The game must be installed: DECA uses the game's own decompression library.
+- The first scan of the game takes about an hour.
+- `.btc` behaviour trees: the meaning of most instructions is still unknown.
+
+---
+
+## Français
+
+[English](#changelog) · **Français**
+
+Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc de kk49 (branche `develop`, commit `9231177`, 2025-12-10). Le journal des changements de DECA est conservé dans [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
+
+## v1.0.0 (2026-12-21)
+
+Première version de COTWed DECA : la liseuse complète de theHunter: Call of the Wild. Le modding n'y figure qu'en aperçu (voir plus bas).
+
+### Liseuse (onglet Deconstructor)
+
+- Tous les fichiers du jeu s'ouvrent dans une visionneuse : 196 022 sur 196 022 sur le build 3413561 (mise à jour Goodnight Ranch).
+- Nouvelles visionneuses : arbres RTPC et ADF (pointeurs ADF suivis), tables de chaînes (18 fois plus rapides), feuilles XLSBook, archives SARC, packfiles Havok 2014, banques FMOD, arbres de comportement (`.btc` : tables, imports, appels et nœuds du flux d'instructions), polices en bitmap (`.abc`), sauvegardes, et de nombreux petits formats de COTW (RTPC en ligne, OBC v1, `fmod_guids`, TrueType, `rawc`, HumanIK `.hikcc`, physique PFX, instances MDI, Scaleform GFx, Bink, vidéos IVF et WebM).
+- Maillages : plus de formats de sommets (R10G10B10A2, R11G11B10_FLOAT, normales et tangentes en R32_UNIT_VEC_AS_FLOAT), poids des os, matériaux ; export glTF corrigé.
+- Squelettes et animations Havok (compression spline) exportés en glTF, sans l'outil externe `bin2xml`.
+- Formes de collision (Havok Physics 2014) décodées, avec export OBJ.
+- Textures : décodeurs BC1 à BC5 refaits (quatre défauts de décodage corrigés), blocs incomplets en BC7, formats flottants courts corrigés, en-tête AVTX complet. Les niveaux de mip dont le `.ddsc` n'est pas dans le jeu s'affichent avec un format et une taille devinés.
+- Sons : FSB5 exportés en Ogg Vorbis.
+- Sauvegardes (**File → Open Save…**) : objets possédés, équipements, armes et populations d'animaux, Great One compris.
+
+### Scan et projet
+
+- Le scan ne s'arrête plus sur un fichier illisible ni sur un nom RTPC qui contient un antislash.
+- L'ouverture et le scan d'un projet tournent en arrière-plan ; fermer DECA pendant un scan ne laisse plus de processus du scan en vie.
+- Nouvelle disposition de la fenêtre : onglets **Deconstructor** (liseuse) et **Rebuilder** (modding), onglet **Info**, filtre des fichiers.
+- Projet de démonstration pour essayer l'interface sans le jeu (`cotw\lancer_demo.bat`).
+
+### Noms
+
+- Les fichiers et les hashes internes se nomment dans un projet existant sans rescanner, et chaque changement peut être annulé.
+- Noms tirés des manifestes d'archives du dépôt Steam de débogage, à jour du build 3413561 : après un scan complet, tous les hashes de chemins des archives ont un nom.
+- Dictionnaire de noms du fork (`cotw/dictionnaires/hp_noms.tsv`) : noms internes trouvés par recherches ciblées, chaînes capturées dans le jeu en marche, et 7 309 noms prouvés par les symboles de débogage d'un build de 2020.
+
+### Outils en ligne de commande
+
+- Nouveaux outils dans `cotw/` : dumps (RTPC, ADF, SARC), extraction de fichiers, audits en lecture seule (couverture, maillages, squelettes, animations, collisions, textures, noms internes), génération de noms et renommage. Chacun a son `--help`.
+
+### Modding (aperçu, hors version 1.0)
+
+- **Ammo Workshop** (onglet **Rebuilder**) : ajoute une munition copiée d'une autre, avec ses propres stats, nom, icône, balistique et modèle de cartouche, sans écraser aucun fichier du jeu. Vérifié en jeu. Les armes ne sont pas commencées et les outils peuvent encore changer.
+
+### Retiré
+
+- Le support des autres jeux APEX (listes de noms et fiches de jeu) : COTWed DECA ne vise que theHunter: Call of the Wild.
+- Le build C++ Havok, la CI AppVeyor et l'ancien paquetage. Le build Windows passe maintenant par `deca_gui.spec` (PyInstaller).
+
+### Limites connues
+
+- Windows uniquement. Le jeu doit être installé : DECA utilise la bibliothèque de décompression du jeu.
+- Le premier scan du jeu prend environ une heure.
+- Arbres de comportement `.btc` : le sens de la plupart des instructions reste inconnu.
