@@ -17,6 +17,7 @@ from deca.path import UniPath
 from deca.util import Logger, to_unicode, deca_root
 from deca.export_import import \
     nodes_export_raw, nodes_export_contents, nodes_export_processed, nodes_export_gltf, nodes_export_map
+from . import __version__
 from .main_window import Ui_MainWindow
 from .deca_interfaces import IVfsViewSrc
 from .vfsdirwidget import VfsDirWidget
@@ -30,7 +31,7 @@ from PySide6.QtGui import QDesktopServices, QKeyEvent, QFont, QCloseEvent, QActi
 
 LOG_MAX_LINES = 5000
 
-window_title = 'decaGUI: v0.2.19rc'
+window_title = 'COTWed DECA v{}'.format(__version__)
 
 
 class MainWindowDataSource(IVfsViewSrc):

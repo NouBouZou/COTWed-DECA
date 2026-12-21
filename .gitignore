@@ -11,6 +11,7 @@ work/
 venv*/
 .idea/
 build/
+dist/
 root/
 scratch/
 python/bin/digest/

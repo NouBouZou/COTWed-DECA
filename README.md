@@ -68,6 +68,8 @@ pip install -e python\deca -e python\deca_gui
 
 DECA keeps its projects in a `work` folder next to the repository: `..\work\hp` for COTW.
 
+**Windows executable (no Python).** Each [release](https://github.com/NouBouZou/COTWed-DECA/releases) has a `COTWed-DECA-v<version>-win64.zip`: unzip it and run `COTWed-DECA.exe`. Its projects go to the `work` folder next to the executable. The command-line tools of `cotw` still need the installation above. To build the executable yourself, from the repository with the venv active: `pip install pyinstaller`, then `pyinstaller deca_gui.spec --clean --noconfirm`. The zip is written to `dist`.
+
 ## Quick start
 
 | Task | How |
@@ -163,6 +165,8 @@ pip install -e python\deca -e python\deca_gui
 ```
 
 DECA range ses projets dans un dossier `work` à côté du dépôt : `..\work\hp` pour COTW.
+
+**Exécutable Windows (sans Python).** Chaque [version publiée](https://github.com/NouBouZou/COTWed-DECA/releases) contient un `COTWed-DECA-v<version>-win64.zip` : le décompresser et lancer `COTWed-DECA.exe`. Ses projets vont dans le dossier `work` à côté de l'exécutable. Les outils en ligne de commande de `cotw` demandent toujours l'installation ci-dessus. Pour construire l'exécutable soi-même, depuis le dépôt, venv activé : `pip install pyinstaller`, puis `pyinstaller deca_gui.spec --clean --noconfirm`. Le zip est écrit dans `dist`.
 
 ### Démarrage rapide
 
