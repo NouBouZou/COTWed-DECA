@@ -618,6 +618,76 @@ class TestWorkshopWindow(Tmp):
         self.ws.ask_save_changes = lambda: 'discard'
         self.assertTrue(self.ws.close())
 
+    def use_workshop(self, ws):
+        """Atelier recree par la fenetre principale : les tests et tearDown travaillent sur lui."""
+        self.ws = ws
+        self.ws.error_dialog = self.errors.append
+        self.ws.info_dialog = self.errors.append
+        self.assertTrue(wait_until(lambda: self.ws.catalogue is not None and not self.ws.task_running()),
+                        'catalogue non charge : {}'.format(self.errors))
+
+    def test_embedded_in_rebuilder_tab(self):
+        w = self.window
+        self.assertFalse(self.ws.isWindow())   # une page de l'onglet Rebuilder, pas une fenetre a part
+        self.assertTrue(w.ui.tab_ammo_workshop.isAncestorOf(self.ws))
+        self.assertTrue(w.ammo_workshop_tab_current())   # Tools > Ammo Workshop y mene
+        self.assertTrue(self.ws.isVisible())
+        self.assertTrue(w.ui.ammo_workshop_placeholder.isHidden())
+        # zone defilante : la fenetre principale ne prend pas la taille minimale de l'atelier
+        self.assertLess(w.minimumSizeHint().width(), self.ws.minimumSizeHint().width())
+        w.ui.tabs_main.setCurrentWidget(w.ui.tab_deconstructor)
+        self.assertFalse(self.ws.isVisible())
+        w.ui.tabs_main.setCurrentWidget(w.ui.tab_rebuilder)
+        self.assertIs(w.ammo_workshop, self.ws)   # le meme atelier, pas un nouveau
+        index = w.ui.tabs_rebuilder.indexOf(w.ui.tab_ammo_workshop)
+        self.assertEqual(w.ui.tabs_rebuilder.tabText(index), 'Ammo Workshop')
+        self.assertIn(str(Path(self.project)), w.ui.tabs_rebuilder.tabToolTip(index))
+        self.ws.select_game_item(SP)
+        self.ws.add_from_selected()
+        self.assertEqual(w.ui.tabs_rebuilder.tabText(index), 'Ammo Workshop *')   # mod non enregistre
+
+    def test_unsaved_changes_asked_from_other_tab(self):
+        w = self.window
+        self.ws.select_game_item(SP)
+        self.ws.add_from_selected()
+        w.ui.tabs_main.setCurrentWidget(w.ui.tab_deconstructor)   # atelier cache : la question est posee quand meme
+        asked = []
+        self.ws.ask_save_changes = lambda: asked.append(1) or 'cancel'
+        self.assertFalse(w.ammo_workshop_close())
+        self.assertEqual(asked, [1])
+        self.assertIs(w.ammo_workshop, self.ws)
+        self.ws.ask_save_changes = lambda: 'discard'
+        self.assertTrue(w.ammo_workshop_close())
+        self.assertIsNone(w.ammo_workshop)
+        self.assertFalse(w.ui.ammo_workshop_placeholder.isHidden())
+        self.assertTrue(w.isVisible())   # fermer l'atelier ne ferme pas DECA
+
+    def test_tab_shown_creates_workshop(self):
+        w = self.window
+        self.assertTrue(w.ammo_workshop_close())
+        w.ui.tabs_main.setCurrentWidget(w.ui.tab_deconstructor)
+        self.assertIsNone(w.ammo_workshop)
+        w.ui.tabs_main.setCurrentWidget(w.ui.tab_rebuilder)   # comme un clic sur l'onglet
+        self.assertIsNotNone(w.ammo_workshop)
+        self.assertIsNot(w.ammo_workshop, self.ws)
+        self.use_workshop(w.ammo_workshop)
+        self.assertTrue(self.ws.isVisible())
+
+    def test_project_loaded_while_rebuilder_shown(self):
+        w = self.window
+        self.assertTrue(w.ammo_workshop_close())
+        self.assertTrue(w.ammo_workshop_tab_current())
+        w.project_open_path(self.project)
+        self.assertTrue(w.task_running())
+        self.assertIsNone(w.ammo_workshop)   # rien pendant l'ouverture
+        self.assertTrue(wait_until(lambda: not w.task_running() and w.vfs is not None))
+        self.assertIsNotNone(w.ammo_workshop)   # cree a la fin de l'ouverture, l'onglet etant affiche
+        self.use_workshop(w.ammo_workshop)
+        ws = self.ws
+        w.project_open_path(self.project)   # meme projet rouvert : l'atelier reste
+        self.assertTrue(wait_until(lambda: not w.task_running() and w.vfs is not None))
+        self.assertIs(w.ammo_workshop, ws)
+
     def ballistics_cells(self):
         t = self.ws.ballistics_table
         return {t.item(r, 0).text(): (t.item(r, 1).text(), t.item(r, 2).text()) for r in range(t.rowCount())}
@@ -761,6 +831,90 @@ class TestWorkshopWindow(Tmp):
         built = files_of(self.tmp / 'gui')
         self.assertEqual(built['textures/ui/items/ammo/equipment_ammo_243_sp_mod_01_alpha.ddsc'],
                          _projet.read_by_path(self.window.vfs, 'textures/ui/items/ammo/{}_alpha.ddsc'.format(S270)))
+
+    def test_model_tab(self):
+        ws = self.ws
+        ws.select_game_item(SP)
+        ws.add_from_selected()
+        m = ws.current_entry()
+        self.assertTrue(ws.model_none_radio.isChecked())
+        self.assertFalse(ws.convert_check.isEnabled())
+        self.assertTrue(ws.tags_same_check.isChecked())
+        self.assertFalse(ws.tags_edit.isEnabled())
+        self.assertEqual((m.modele_de, m.modele, m.modele_douille, m.basculer_armes, m.etiquettes),
+                         (None, None, None, False, None))
+        # the models of another game ammo
+        ws.model_from_radio.setChecked(True)
+        ws.model_from_combo.setCurrentIndex(ws.model_from_combo.findData(S270))
+        self.assertEqual((m.modele_de, m.modele, m.modele_douille), (S270, None, None))
+        self.assertTrue(ws.convert_check.isEnabled())
+        ws.convert_check.setChecked(True)
+        self.assertTrue(m.basculer_armes)
+        self.assertEqual(ws.problems_label.text(), '')
+        # own files replace them
+        ws.model_own_radio.setChecked(True)
+        ws.model_edit.setText('models/hp_ammunition/cotwed/ammo_test.modelc')
+        ws.casing_edit.setText('models/hp_ammunition/cotwed/ammo_test_empty.modelc')
+        self.assertEqual((m.modele_de, m.modele, m.modele_douille),
+                         (None, 'models/hp_ammunition/cotwed/ammo_test.modelc',
+                          'models/hp_ammunition/cotwed/ammo_test_empty.modelc'))
+        self.assertTrue(m.basculer_armes)
+        # no model: nothing is kept, and "convert" goes with it
+        ws.model_none_radio.setChecked(True)
+        self.assertEqual((m.modele_de, m.modele, m.modele_douille, m.basculer_armes), (None, None, None, False))
+        # a model needs the own entity
+        ws.model_from_radio.setChecked(True)
+        ws.entity_combo.setCurrentIndex(ws.entity_combo.findData(ws.cm.ENTITE_SOURCE))
+        self.assertIn('needs "Own entity"', ws.problems_label.text())
+        self.assertFalse(ws.model_entity_note.isHidden())
+        ws.entity_combo.setCurrentIndex(ws.entity_combo.findData(ws.cm.ENTITE_PROPRE))
+        self.assertEqual(ws.problems_label.text(), '')
+        # tags
+        ws.tags_same_check.setChecked(False)
+        self.assertTrue(ws.tags_edit.isEnabled())
+        self.assertIn('none given', ws.problems_label.text())
+        ws.tags_edit.setText('ammo_cal_243, ammo_type_sp ,ammunition')
+        self.assertEqual(m.etiquettes, ['ammo_cal_243', 'ammo_type_sp', 'ammunition'])
+        self.assertEqual(ws.problems_label.text(), '')
+        ws.tags_edit.setText('ammo_cal_243, mauvaise etiquette')
+        self.assertIn('Tags', ws.problems_label.text())
+        ws.tags_edit.setText('ammo_cal_243, ammo_cal_243')
+        self.assertIn('Tags', ws.problems_label.text())
+        ws.tags_same_check.setChecked(True)
+        self.assertIsNone(m.etiquettes)
+
+    def test_model_tab_is_saved_and_shown_again(self):
+        ws = self.ws
+        ws.select_game_item(SP)
+        ws.add_from_selected()
+        ws.model_own_radio.setChecked(True)
+        ws.model_edit.setText('models/hp_ammunition/cotwed/ammo_test.modelc')
+        ws.convert_check.setChecked(True)
+        ws.tags_same_check.setChecked(False)
+        ws.tags_edit.setText('ammo_cal_243, ammunition')
+        ws.assets_edit.setText(str(self.tmp / 'fichiers'))
+        self.assertEqual(ws.mf.assets, str(self.tmp / 'fichiers'))
+        self.assertIn('Folder not found', ws.assets_info.text())
+        (self.tmp / 'fichiers').mkdir()
+        (self.tmp / 'fichiers' / 'a.txt').write_bytes(b'x')
+        ws.assets_edit.setText(str(self.tmp / 'fichiers') + ' ')
+        self.assertIn('1 file in', ws.assets_info.text())
+        d = ws.cmod.to_dict(ws.mf)
+        entry = d['ammo'][0]
+        self.assertEqual((entry['model'], entry['convert_weapons'], entry['tags']),
+                         ('models/hp_ammunition/cotwed/ammo_test.modelc', True, ['ammo_cal_243', 'ammunition']))
+        self.assertEqual(d['assets'], str(self.tmp / 'fichiers'))
+        # the saved file is read back into the tab
+        path = self.tmp / 'modele.cotwmod.json'
+        path.write_text(json.dumps(d), encoding='utf-8')
+        ws.dirty = False
+        ws.mod_open(str(path))
+        self.assertTrue(ws.model_own_radio.isChecked())
+        self.assertEqual(ws.model_edit.text(), 'models/hp_ammunition/cotwed/ammo_test.modelc')
+        self.assertTrue(ws.convert_check.isChecked())
+        self.assertFalse(ws.tags_same_check.isChecked())
+        self.assertEqual(ws.tags_edit.text(), 'ammo_cal_243, ammunition')
+        self.assertEqual(ws.assets_edit.text(), str(self.tmp / 'fichiers'))
 
     def test_language_switch(self):
         self.ws.language_combo.setCurrentIndex(self.ws.language_combo.findData('fr'))

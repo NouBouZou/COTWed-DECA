@@ -825,6 +825,9 @@ class Mod:
     munitions: List[Munition]
     controle_prix: List[str] = field(default_factory=list)   # NOM=PRIX (--controle-prix)
     modifier: List[str] = field(default_factory=list)        # OBJET:CHAMP=VALEUR (--modifier)
+    # fichiers propres du mod, {chemin virtuel: contenu} (construire_mod, cle "assets") : lus avant ceux du jeu
+    # (modele de cartouche fait maison...), embarques par les entites qui les declarent et ecrits dans le dropzone
+    fichiers: Dict[str, bytes] = field(default_factory=dict)
 
 
 @dataclass
@@ -896,6 +899,13 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
         raise EClone('nom present plusieurs fois dans le mod : {}'.format(', '.join(doubles)))
     single = len(mod.munitions) == 1
     produced: Dict[str, bytes] = {}
+    own_files = []
+    for v_path, data in sorted(mod.fichiers.items()):
+        v_path = v_path.replace('\\', '/')
+        if v_path in (EQUIPMENT_DATA, SPAWN_AMMO, SPAWN_WEAPON, AL.STATS_UI, SL.STRING_IDS) or v_path.endswith('.ee'):
+            raise EClone('fichier propre du mod refuse : {} (fichier que l\'outil produit lui-meme)'.format(v_path))
+        produced[v_path] = data
+        own_files.append(v_path)
 
     def read(v_path: str) -> Tuple[bytes, str]:
         if v_path in produced:
@@ -915,6 +925,10 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
     eq_bytes, eq_src = read(EQUIPMENT_DATA)
     sp_bytes, sp_src = read(SPAWN_AMMO)
     report += ['Origine : ' + eq_src, 'Origine : ' + sp_src, '']
+    if own_files:
+        report.append('Fichiers propres du mod ({}), lus avant ceux du jeu et ecrits dans le dropzone :'.format(len(own_files)))
+        report += ['  {} ({} octets)'.format(v, len(produced[v])) for v in own_files]
+        report.append('')
     eq_tree, sp_tree = W.rtpc_from_bytes(eq_bytes), W.rtpc_from_bytes(sp_bytes)
     for m in mod.munitions:
         for tree, prop, src in ((eq_tree, H_NAME, eq_src), (sp_tree, H_SPAWN_NAME, sp_src)):
@@ -1045,7 +1059,7 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
 
     report += ['', 'Verification : relus, et identiques aux originaux une fois la nouvelle munition retiree.' if single
                else 'Verification : relus, et identiques aux fichiers de depart une fois les nouvelles munitions retirees.']
-    order = [EQUIPMENT_DATA, SPAWN_AMMO] + entities + extra + icons + [AL.STATS_UI, SL.STRING_IDS]
+    order = [EQUIPMENT_DATA, SPAWN_AMMO] + entities + extra + icons + own_files + [AL.STATS_UI, SL.STRING_IDS]
     bilans = []
     step('dependances restantes')
     try:

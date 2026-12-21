@@ -50,6 +50,7 @@ FTYPE_BTC = 'btc'                # *.btc: compiled AI behaviour trees (ff_btc.py
 FTYPE_HIKCC = 'hikcc'            # *.hikcc: HumanIK character definition (ff_hikcc.py)
 FTYPE_IVF = 'ivf'                # IVF video (VP9), header and frame index (ff_video.py)
 FTYPE_WEBM = 'webm'              # WebM / Matroska video, EBML tree (ff_video.py)
+FTYPE_ABC = 'abc'                # textures/font/*.abc: bitmap font description (ff_abc.py)
 
 FTYPE_SYMLINK = 'symlink'
 
@@ -99,6 +100,7 @@ ftype_list = {
     FTYPE_HIKCC: 1 << 37,
     FTYPE_IVF: 1 << 38,
     FTYPE_WEBM: 1 << 39,
+    FTYPE_ABC: 1 << 40,
     FTYPE_EXE: 1 << 63,
     FTYPE_ANY_TYPE: 0xFFffFFffFFffFFff,
 }

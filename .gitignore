@@ -15,3 +15,31 @@ root/
 scratch/
 python/bin/digest/
 
+
+# --- Local and personal: never part of the project ---
+# local configuration of the development tools (agents, settings), personal roadmap and notes
+.claude/
+CLAUDE.md
+PLAN.md
+# secrets and machine-specific settings
+.env
+.env.*
+*.local.json
+*.local.*
+# editors and operating system
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.bak
+*.orig
+*.rej
+# DECA project output derived from the game (the repository contains no game files)
+__CACHE__/
+extracted/
+gltf2_3d/
+# mods are proofs of concept, shared elsewhere (the test14 to test19 files already tracked stay: the tests read them)
+cotw/mods/
+# patches are delivered outside the repository
+*.patch

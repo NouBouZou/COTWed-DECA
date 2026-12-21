@@ -366,12 +366,17 @@ def navmesh_and_physics() -> bytes:
 
 
 def btc_bytes(params=(('fly_preset', 7), ('flee_distance', 120)), strings=('ROAMING FAILED PATH', 'ACT_CALL'),
-              source='intermediate/ai/bts/animals/test_flee.bts') -> bytes:
+              source='intermediate/ai/bts/animals/test_flee.bts', code=None) -> bytes:
     """Arbre de comportement compile (.btc) : en-tete de 12 u32, code (chaines terminees par NUL), bloc de fin de
-    0x30 octets, table des parametres (20 octets par entree), leurs valeurs, puis le nom source (fin du fichier)."""
-    code = bytearray(b'\x01\x00\x02\x00')
-    for s in strings:
-        code += s.encode() + b'\0'
+    0x30 octets, table des parametres (20 octets par entree), leurs valeurs, puis le nom source (fin du fichier).
+
+    Par defaut le code n'a pas la disposition d'un vrai fichier (pas de flux d'instructions) ; code= donne celui de
+    btc_code() : tables, puis flux d'instructions de 8 octets."""
+    if code is None:
+        code = bytearray(b'\x01\x00\x02\x00')
+        for s in strings:
+            code += s.encode() + b'\0'
+    code = bytearray(code)
     while len(code) % 4:
         code += b'\0'
     end_block = 0x30 + len(code)
@@ -386,6 +391,29 @@ def btc_bytes(params=(('fly_preset', 7), ('flee_distance', 120)), strings=('ROAM
                          values_off if params else 0, len(params), name_off, len(name), 0xA1B2C3D4, 3, 0xFFFFFFFF)
     trailer = struct.pack('<24H', *range(24))
     return header + bytes(code) + trailer + entries + values + name + b'\0'
+
+
+def btc_code(instructions, imports=(), text='ACT_CALL', end_block=0x30) -> bytes:
+    """Code d'un .btc de la disposition des fichiers du jeu (2026-12-21) : 16 u32 de tables (decalage du flux, nombre
+    d'instructions, table des segments, table des imports), une chaine, les imports (16 octets : hash, 0, hash, 0), la
+    table des segments (decalage et taille en octets depuis le debut du flux), puis le flux d'instructions (op, a, b, c :
+    quatre u16). Un segment commence apres l'instruction 48 et va jusqu'a la fin du flux, bloc de fin de l'en-tete
+    compris (btc_bytes() l'ajoute apres le code : end_block octets)."""
+    instructions = list(instructions)
+    imps = b''.join(struct.pack('<4I', h, 0, h, 0) for h in imports)
+    i48 = [i for i, x in enumerate(instructions) if x[0] == 48]
+    body = 8 * (i48[0] + 1) if i48 else None
+    stream_len = 8 * len(instructions) + end_block
+    segs = struct.pack('<2I', body, stream_len - body) if i48 else b''
+    text = text.encode() + b'\0'
+    text += bytes(-len(text) % 8)
+    imp_at = 0x40 + len(text)
+    seg_at = imp_at + len(imps)
+    stream_at = seg_at + len(segs)
+    words = [0, stream_at, len(instructions) + end_block // 8, 0, 0, 0, 0, seg_at, 1 if i48 else 0, imp_at, len(imports), 0, 0, 0xFFFFFFFF,
+             0xFFFFFFFF, 0xFFFFFFFF]
+    return (struct.pack('<16I', *words) + text + imps + segs
+            + b''.join(struct.pack('<4H', *i) for i in instructions))
 
 
 # ---------------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """
 Ammo Workshop: add new ammunition to theHunter: Call of the Wild without overwriting anything.
 
-The window edits a mod file (.cotwmod.json, see cotw/construire_mod.py): a list of new ammunition, each copied
+The workshop edits a mod file (.cotwmod.json, see cotw/construire_mod.py): a list of new ammunition, each copied
 from an existing one, plus changes to existing objects (witness price...). "Build" rebuilds the mod's dropzone
 from the game's original files in one pass, with the same functions as the command-line tools, so the result is
 identical to `python cotw\\construire_mod.py PROJECT MOD --sortie OUTPUT`.
@@ -11,7 +11,9 @@ Every setting is the one validated in game up to test14 (research log, 2026-10-0
   empty rows of the ammo sheet, display name and description in string_ids.stringlookup, witness price.
 Ballistics (test15: changed tuning accepted by the game) and own icon (test16) are edited too: fields and animal
 classes of the .ammotunec of the own entity (cotw/ammotune.py), icon copied from another ammo or made from an image
-(cotw/icone.py). The other settings of a mod file (3D models, spawn tags...) are kept as they are when it is saved.
+(cotw/icone.py). The Model tab edits the cartridge model (test18, test19: models of another ammo or own .modelc
+files, conversion of the weapons), the spawn tags and the folder of the mod's own files ("assets"). Only entity_path
+is not editable: it is kept as it is when the mod is saved.
 
 Threads: the catalogue and the build run in background threads (string_ids takes about 40 s on the game file),
 each with its own database connection; the GUI thread never shares one with them.
@@ -257,6 +259,27 @@ def icon_problems(mod, index: int, catalogue, folder: Optional[str]) -> List[str
     return problems
 
 
+def model_problems(m, cm) -> List[str]:
+    """Cartridge model and spawn tags of an entry (the rules of Munition.valider, worded for the editor)."""
+    problems = []
+    declares = bool(m.modele_de or m.modele or m.modele_douille)
+    if declares and m.entite != cm.ENTITE_PROPRE:
+        problems.append('Model: needs "Own entity" (General tab); the model is declared in the ammo\'s own entity.')
+    if m.modele_de and (m.modele or m.modele_douille):
+        problems.append('Model: take the models of an ammo, or give own files, not both.')
+    if m.basculer_armes and not declares:
+        problems.append('Model: "Convert weapons" needs a model.')
+    if m.etiquettes is not None:
+        if not m.etiquettes:
+            problems.append('Tags: none given; tick "Same tags as the source" or type some.')
+        else:
+            try:
+                cm.check_tags(m.etiquettes, 'Tags')
+            except cm.EClone as e:
+                problems.append(str(e))
+    return problems
+
+
 def entry_problems(mod, index: int, catalogue, cm, sl, folder: Optional[str] = None) -> List[str]:
     """Problems that would make the build fail, found before building (empty list: nothing found).
     ``folder``: folder of the mod file, base of relative image paths (None: mod never saved)."""
@@ -297,6 +320,7 @@ def entry_problems(mod, index: int, catalogue, cm, sl, folder: Optional[str] = N
             problems.append('Fields: "{}" is not FIELD=VALUE.'.format(spec))
     problems += ballistics_problems(m, source_tuning(mod, index, catalogue, cm), cm)
     problems += icon_problems(mod, index, catalogue, folder)
+    problems += model_problems(m, cm)
     return problems
 
 
@@ -414,7 +438,11 @@ class TextsEditor(QWidget):
 
 
 class AmmoWorkshop(QMainWindow):
-    """Top-level window, opened from Tools > Ammo Workshop of the main window, bound to one DECA project."""
+    """
+    Sub-tab of the Rebuilder tab of the main window (Tools > Ammo Workshop goes there), bound to one DECA project.
+
+    A QMainWindow for its toolbar: the main window embeds it as a plain widget (Qt.Widget); it also works on its own.
+    """
 
     def __init__(self, project_dir: str, parent=None):
         super().__init__(parent)
@@ -599,6 +627,7 @@ class AmmoWorkshop(QMainWindow):
         self.editor_tabs.addTab(self._stats_tab(), 'Stats')
         self.editor_tabs.addTab(self._ballistics_tab(), 'Ballistics')
         self.editor_tabs.addTab(self._icon_tab(), 'Icon')
+        self.editor_tabs.addTab(self._model_tab(), 'Model')
         self.editor_tabs.addTab(self._texts_tab(), 'Texts')
         self.problems_label = QLabel()
         self.problems_label.setWordWrap(True)
@@ -855,6 +884,79 @@ class AmmoWorkshop(QMainWindow):
         self.icon_path_edit.textChanged.connect(self._editor_changed)
         return w
 
+    def _model_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.model_entity_note = QLabel()
+        self.model_entity_note.setWordWrap(True)
+        self.model_entity_note.setStyleSheet('color: #b00020')
+        self.model_none_radio = QRadioButton('No model of its own (the weapons show what they showed)')
+        self.model_from_radio = QRadioButton('Take the cartridge models of:')
+        self.model_own_radio = QRadioButton('Own model files (.modelc, virtual paths):')
+        self.model_group = QButtonGroup(self)
+        for b in (self.model_none_radio, self.model_from_radio, self.model_own_radio):
+            self.model_group.addButton(b)
+        self.model_none_radio.setChecked(True)
+        self.model_from_combo = QComboBox()
+        self.model_edit = QLineEdit()
+        self.model_edit.setPlaceholderText('Loaded cartridge, e.g. models/hp_ammunition/cotwed/<name>.modelc')
+        self.casing_edit = QLineEdit()
+        self.casing_edit.setPlaceholderText('Ejected casing (optional)')
+        self.convert_check = QCheckBox('Convert the weapons that show their own cartridge (e.g. Ranger .243)')
+        self.convert_check.setToolTip('Without it, a weapon with its own cartridge components keeps showing them and '
+                                      'the build refuses. With it, those components are moved to the ammunition side.')
+        from_row = QHBoxLayout()
+        from_row.addWidget(self.model_from_radio)
+        from_row.addWidget(self.model_from_combo, 1)
+        form = QFormLayout()
+        form.addRow('Cartridge:', self.model_edit)
+        form.addRow('Casing:', self.casing_edit)
+        note = QLabel('Declared in the new ammo\'s own entity, with the model, mesh and textures the game embeds '
+                      'for its own ammunition. Own files come from the mod\'s folder of files below '
+                      '(python cotw\\cartouche.py makes them).')
+        note.setWordWrap(True)
+        note.setStyleSheet('color: gray')
+        tags_box = QGroupBox('Spawn tags (spawn_ammunition_defs.bin)')
+        tv = QVBoxLayout(tags_box)
+        self.tags_same_check = QCheckBox('Same tags as the source')
+        self.tags_edit = QLineEdit()
+        self.tags_edit.setPlaceholderText('ammo_cal_243, ammo_type_sp, ammunition (ASCII letters, digits and _)')
+        tv.addWidget(self.tags_same_check)
+        tv.addWidget(self.tags_edit)
+        assets_box = QGroupBox('Own files of the mod (all entries)')
+        av = QVBoxLayout(assets_box)
+        self.assets_edit = QLineEdit()
+        self.assets_edit.setPlaceholderText('Folder in dropzone layout (relative paths: from the mod file\'s folder)')
+        self.assets_browse = QPushButton('Browse...')
+        self.assets_browse.clicked.connect(self.choose_assets_folder)
+        self.assets_info = QLabel()
+        self.assets_info.setWordWrap(True)
+        self.assets_info.setStyleSheet('color: gray')
+        arow = QHBoxLayout()
+        arow.addWidget(self.assets_edit, 1)
+        arow.addWidget(self.assets_browse)
+        av.addLayout(arow)
+        av.addWidget(self.assets_info)
+        v.addWidget(self.model_entity_note)
+        v.addWidget(self.model_none_radio)
+        v.addLayout(from_row)
+        v.addWidget(self.model_own_radio)
+        v.addLayout(form)
+        v.addWidget(self.convert_check)
+        v.addWidget(note)
+        v.addWidget(tags_box)
+        v.addWidget(assets_box)
+        v.addStretch(1)
+        self.model_group.buttonToggled.connect(self._model_mode_toggled)
+        self.model_from_combo.currentIndexChanged.connect(self._editor_changed)
+        self.model_edit.textChanged.connect(self._editor_changed)
+        self.casing_edit.textChanged.connect(self._editor_changed)
+        self.convert_check.toggled.connect(self._editor_changed)
+        self.tags_same_check.toggled.connect(self._editor_changed)
+        self.tags_edit.textChanged.connect(self._editor_changed)
+        self.assets_edit.textChanged.connect(self._assets_changed)
+        return w
+
     def _texts_tab(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
@@ -957,6 +1059,8 @@ class AmmoWorkshop(QMainWindow):
             self.mod_name_edit.setText(self.mf.name)
             if self.mod_notes_edit.toPlainText() != self.mf.notes:
                 self.mod_notes_edit.setPlainText(self.mf.notes)
+            self.assets_edit.setText(self.mf.assets or '')
+            self._update_assets_info()
             row = self.current_index() if select is None else select
             self.entry_list.clear()
             for i, m in enumerate(self._entries()):
@@ -1104,12 +1208,13 @@ class AmmoWorkshop(QMainWindow):
     def _fill_combos(self):
         self._loading = True
         try:
-            for combo in (self.source_combo, self.stats_template_combo, self.icon_from_combo):
+            for combo in (self.source_combo, self.stats_template_combo, self.icon_from_combo, self.model_from_combo):
                 combo.clear()
             if self.catalogue is not None:
                 for it in sorted(self.catalogue.ammo, key=lambda x: x.name):
                     label = '{}  ({})'.format(it.name, it.display_name) if it.display_name else it.name
                     self.source_combo.addItem(label, it.name)
+                    self.model_from_combo.addItem(label, it.name)
                     if it.stats is not None:
                         self.stats_template_combo.addItem(label, it.name)
                     if it.icon:
@@ -1180,6 +1285,7 @@ class AmmoWorkshop(QMainWindow):
             self.own_cells_check.setChecked(m.stats_cellules_propres)
             self._show_ballistics(m)
             self._show_icon(m)
+            self._show_model(m)
             self.name_texts.set_texts(self.cmod.specs_to_texts(m.nom_affiche))
             self.desc_texts.set_texts(self.cmod.specs_to_texts(m.description))
             self._update_text_hints(m)
@@ -1473,6 +1579,88 @@ class AmmoWorkshop(QMainWindow):
         else:
             m.icone = m.icone_de = None
 
+    # ----- cartridge model, tags, own files -----
+
+    def _show_model(self, m):
+        if m.modele_de:
+            self.model_from_radio.setChecked(True)
+        elif m.modele or m.modele_douille:
+            self.model_own_radio.setChecked(True)
+        else:
+            self.model_none_radio.setChecked(True)
+        self._combo_select(self.model_from_combo, m.modele_de, '(not a game ammo)')
+        self.model_edit.setText(m.modele or '')
+        self.casing_edit.setText(m.modele_douille or '')
+        self.convert_check.setChecked(m.basculer_armes)
+        self.tags_same_check.setChecked(m.etiquettes is None)
+        self.tags_edit.setText(', '.join(m.etiquettes or []))
+        self._update_model_enabled(m)
+
+    def _update_model_enabled(self, m):
+        own_entity = m.entite == self.cm.ENTITE_PROPRE
+        declares = bool(m.modele_de or m.modele or m.modele_douille)
+        from_mode, own_mode = self.model_from_radio.isChecked(), self.model_own_radio.isChecked()
+        self.model_entity_note.setVisible(declares and not own_entity)
+        self.model_entity_note.setText('' if own_entity or not declares else 'A model needs "Own entity" (General '
+                                       'tab): it is declared in the new ammo\'s own entity.')
+        self.model_from_combo.setEnabled(from_mode)
+        self.model_edit.setEnabled(own_mode)
+        self.casing_edit.setEnabled(own_mode)
+        self.convert_check.setEnabled(from_mode or own_mode)
+        self.tags_edit.setEnabled(not self.tags_same_check.isChecked())
+
+    def _model_mode_toggled(self, button, checked: bool):
+        if not checked or self._loading:
+            return
+        if button is self.model_from_radio and self.model_from_combo.currentIndex() < 0 and self.model_from_combo.count():
+            self.model_from_combo.setCurrentIndex(0)
+        self._editor_changed()
+
+    def _model_to_entry(self, m):
+        if self.model_from_radio.isChecked():
+            m.modele_de, m.modele, m.modele_douille = self.model_from_combo.currentData() or None, None, None
+        elif self.model_own_radio.isChecked():
+            m.modele_de = None
+            m.modele = self.model_edit.text().strip() or None
+            m.modele_douille = self.casing_edit.text().strip() or None
+        else:
+            m.modele_de = m.modele = m.modele_douille = None
+        m.basculer_armes = self.convert_check.isChecked() and bool(m.modele_de or m.modele or m.modele_douille)
+        if self.tags_same_check.isChecked():
+            m.etiquettes = None
+        else:
+            m.etiquettes = [t.strip() for t in self.tags_edit.text().split(',') if t.strip()]
+
+    def choose_assets_folder(self):
+        start = self.mf.assets or self._mod_folder() or ''
+        path = QFileDialog.getExistingDirectory(self, 'Folder of the mod\'s own files (dropzone layout)', start)
+        if path:
+            self.assets_edit.setText(path)
+
+    def _assets_changed(self, text: str):
+        if self._loading:
+            return
+        self.mf.assets = text.strip() or None
+        self._update_assets_info()
+        self._set_dirty()
+
+    def _update_assets_info(self):
+        text = self.mf.assets
+        if not text:
+            self.assets_info.setText('No folder: the mod writes only the files it generates.')
+            return
+        folder = Path(text).expanduser()
+        if not folder.is_absolute():
+            base = self._mod_folder()
+            folder = Path(base) / folder if base else None
+        if folder is None:
+            self.assets_info.setText('Relative path and the mod was never saved: save it, or choose the folder again.')
+        elif not folder.is_dir():
+            self.assets_info.setText('Folder not found: {}'.format(folder))
+        else:
+            n = sum(len(files) for _r, _d, files in os.walk(folder))
+            self.assets_info.setText('{} file{} in {}'.format(n, '' if n == 1 else 's', folder))
+
     def _stats_template_changed(self, _index):
         if self._loading:
             return
@@ -1513,6 +1701,7 @@ class AmmoWorkshop(QMainWindow):
             m.stats_de, m.stats, m.stats_cellules_propres = None, {}, False
         self._ballistics_to_entry(m)
         self._icon_to_entry(m)
+        self._model_to_entry(m)
         m.nom_affiche = self.cmod.texts_to_specs(self.name_texts.texts())
         m.description = self.cmod.texts_to_specs(self.desc_texts.texts())
 
@@ -1538,6 +1727,7 @@ class AmmoWorkshop(QMainWindow):
             w.setEnabled(m.stats_de is not None)
         self._update_ballistics_enabled(m)
         self._update_icon_view(m)
+        self._update_model_enabled(m)
         item = self.entry_list.item(self.current_index())
         if item is not None:
             item.setText(self._entry_text(self.current_index(), m))

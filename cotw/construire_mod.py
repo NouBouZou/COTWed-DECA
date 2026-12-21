@@ -12,6 +12,7 @@ Fichier de mod (JSON, cles en anglais pour pouvoir le partager) :
     {
       "format": "cotwed-mod", "version": 1,
       "name": "test14", "notes": "texte libre",
+      "assets": "modeles/ma_munition",
       "witness_prices": {"equipment_ammo_270_sp_01": 5432},
       "changes": [{"item": "equipment_ammo_243_pt_01", "field": "locked", "value": "0"}],
       "ammo": [
@@ -48,6 +49,12 @@ Fichier de mod (JSON, cles en anglais pour pouvoir le partager) :
     bascule les armes compatibles qui ont leur propre modele (voir cloner_munition.py, --basculer-armes).
   - tags : etiquettes de spawn (liste, ou texte separe par des virgules), sans le nom de la munition, qui reste en
     tete ; absent ou null : celles de la source (voir cloner_munition.py, --etiquettes).
+  - assets (cle du mod, pas d'une munition) : dossier, relatif au fichier de mod, des fichiers propres du mod, ranges
+    au format dropzone (ex. models/hp_ammunition/cotwed/ma_cartouche.modelc, son .meshc et ses textures .ddsc, faits
+    par cartouche.py). Chaque fichier y est connu par son chemin virtuel : "model" / "casing_model" peuvent alors
+    designer un modele qui n'existe pas dans le jeu ; il est embarque dans l'entite de la munition avec son maillage
+    et ses textures, et ecrit aussi dans le dropzone (comme les modeles du jeu, presents dans les archives et dans
+    les entites).
 
 Le rapport se termine par les dependances restantes (dependances.py) : ce que chaque munition doit encore a un objet
 d'origine du jeu.
@@ -86,13 +93,14 @@ MANIFEST = 'cotwmod_manifest.json'
 RAPPORT = 'rapport_mod.txt'
 LANGUES = ['en', 'fr', 'de', 'es', 'ru', 'pl', 'ja', 'pt', 'cs', 'zh']   # stringlookup.LANGUES
 ALL = 'all'
+ASSETS_IGNORES = {'thumbs.db', 'desktop.ini'}   # fichiers que Windows depose dans les dossiers (et les noms en ".")
 
 ENTITY_TO_TOOL = {'own': CM.ENTITE_PROPRE, 'source': CM.ENTITE_SOURCE, 'copy': CM.ENTITE_COPIE}
 ENTITY_FROM_TOOL = {v: k for k, v in ENTITY_TO_TOOL.items()}
 AMMO_KEYS = {'source', 'name', 'label', 'price', 'weapons', 'entity', 'entity_path', 'stats_from', 'stats',
              'stats_own_cells', 'display_name', 'description', 'fields', 'allow_unknown_weapons', 'ballistics', 'classes',
              'icon', 'icon_from', 'model_from', 'model', 'casing_model', 'convert_weapons', 'tags'}
-TOP_KEYS = {'format', 'version', 'name', 'notes', 'witness_prices', 'changes', 'ammo'}
+TOP_KEYS = {'format', 'version', 'name', 'notes', 'witness_prices', 'changes', 'ammo', 'assets'}
 
 
 class EMod(Exception):
@@ -106,6 +114,7 @@ class ModFile:
     name: str = ''
     notes: str = ''
     dossier: Optional[Path] = None   # dossier du fichier de mod : base des chemins relatifs ("icon")
+    assets: Optional[str] = None     # dossier des fichiers propres du mod (format dropzone), relatif au fichier de mod
 
 
 # ---------------------------------------------------------------------------
@@ -267,11 +276,14 @@ def from_dict(d: dict, dossier=None) -> ModFile:
              '"changes" : liste de {"item", "field", "value"} attendue')
     ammo = d.get('ammo') or []
     _require(isinstance(ammo, list), '"ammo" : liste attendue')
+    assets = d.get('assets')
+    _require(assets is None or (isinstance(assets, str) and assets.strip()),
+             '"assets" : chemin de dossier attendu (texte), ou null')
     mod = CM.Mod([munition_from_dict(a, i) for i, a in enumerate(ammo)],
                  controle_prix=['{}={}'.format(k, v) for k, v in witness.items()],
                  modifier=['{}:{}={}'.format(c['item'], c['field'], c['value']) for c in changes])
     return ModFile(mod, name=str(d.get('name') or ''), notes=str(d.get('notes') or ''),
-                   dossier=Path(dossier) if dossier is not None else None)
+                   dossier=Path(dossier) if dossier is not None else None, assets=assets)
 
 
 def to_dict(mf: ModFile) -> dict:
@@ -283,9 +295,12 @@ def to_dict(mf: ModFile) -> dict:
     for spec in mf.mod.modifier:
         item, fld, value = CM.parse_field_spec(spec, with_item=True)
         changes.append({'item': item, 'field': fld, 'value': value})
-    return {'format': FORMAT, 'version': VERSION, 'name': mf.name, 'notes': mf.notes,
-            'witness_prices': witness, 'changes': changes,
-            'ammo': [munition_to_dict(m) for m in mf.mod.munitions]}
+    d = {'format': FORMAT, 'version': VERSION, 'name': mf.name, 'notes': mf.notes}
+    if mf.assets:
+        d['assets'] = mf.assets
+    d.update({'witness_prices': witness, 'changes': changes,
+              'ammo': [munition_to_dict(m) for m in mf.mod.munitions]})
+    return d
 
 
 def load(path) -> ModFile:
@@ -405,9 +420,33 @@ def comparer(result: CM.Resultat, dossier: Path) -> List[str]:
     return lines
 
 
+def lire_assets(mf: ModFile) -> Dict[str, bytes]:
+    """Fichiers propres du mod ("assets") : {chemin virtuel: contenu}, chemins relatifs au dossier, en "/" ; {} sans
+    dossier declare. Refus : dossier absent ou vide, chemin relatif d'un mod jamais enregistre."""
+    if not mf.assets:
+        return {}
+    folder = Path(mf.assets).expanduser()
+    if not folder.is_absolute():
+        if mf.dossier is None:
+            raise EMod('dossier "assets" relatif "{}" et mod jamais enregistre : enregistre-le, ou donne un chemin '
+                       'complet'.format(mf.assets))
+        folder = mf.dossier / folder
+    if not folder.is_dir():
+        raise EMod('dossier "assets" introuvable : {}'.format(folder))
+    out = {}
+    for path in sorted(p for p in folder.rglob('*') if p.is_file()):
+        rel = path.relative_to(folder)
+        if rel.name.lower() in ASSETS_IGNORES or any(part.startswith('.') for part in rel.parts):
+            continue
+        out[rel.as_posix()] = path.read_bytes()
+    if not out:
+        raise EMod('dossier "assets" vide : {}'.format(folder))
+    return out
+
+
 def resolved(mf: ModFile) -> CM.Mod:
-    """Le mod avec ses chemins d'images absolus (relatifs au fichier de mod) ; ``mf`` n'est pas modifie (le fichier
-    garde ses chemins relatifs, qui suivent le dossier du mod)."""
+    """Le mod avec ses chemins d'images absolus (relatifs au fichier de mod) et ses fichiers propres ("assets") lus ;
+    ``mf`` n'est pas modifie (le fichier garde ses chemins relatifs, qui suivent le dossier du mod)."""
     munitions = []
     for m in mf.mod.munitions:
         if m.icone and not Path(m.icone).expanduser().is_absolute():
@@ -416,7 +455,7 @@ def resolved(mf: ModFile) -> CM.Mod:
                            'chemin complet'.format(m.nom, m.icone))
             m = dataclasses.replace(m, icone=str(mf.dossier / Path(m.icone)))
         munitions.append(m)
-    return dataclasses.replace(mf.mod, munitions=munitions)
+    return dataclasses.replace(mf.mod, munitions=munitions, fichiers=lire_assets(mf))
 
 
 def construire(vfs, mf: ModFile, etape: Optional[Callable[[str], None]] = None) -> CM.Resultat:

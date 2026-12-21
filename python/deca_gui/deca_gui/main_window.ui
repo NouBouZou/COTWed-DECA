@@ -28,445 +28,563 @@
      <number>0</number>
     </property>
     <item>
-     <widget class="QSplitter" name="splitter">
-      <property name="orientation">
-       <enum>Qt::Horizontal</enum>
+     <widget class="QTabWidget" name="tabs_main">
+      <property name="currentIndex">
+       <number>0</number>
       </property>
-      <property name="handleWidth">
-       <number>7</number>
-      </property>
-      <property name="childrenCollapsible">
-       <bool>false</bool>
-      </property>
-      <widget class="QWidget" name="layoutWidget">
-       <layout class="QVBoxLayout" name="verticalLayout" stretch="1,0,0">
+      <widget class="QWidget" name="tab_deconstructor">
+       <attribute name="title">
+        <string>Deconstructor</string>
+       </attribute>
+       <attribute name="toolTip">
+        <string>Read the game files: browse, view, extract</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_3">
+        <property name="leftMargin">
+         <number>6</number>
+        </property>
+        <property name="topMargin">
+         <number>6</number>
+        </property>
+        <property name="rightMargin">
+         <number>6</number>
+        </property>
+        <property name="bottomMargin">
+         <number>6</number>
+        </property>
         <item>
-         <widget class="QTabWidget" name="tabs_nodes">
-          <property name="currentIndex">
-           <number>-1</number>
+         <widget class="QSplitter" name="splitter">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
           </property>
-          <property name="tabsClosable">
-           <bool>true</bool>
+          <property name="handleWidth">
+           <number>7</number>
           </property>
-         </widget>
-        </item>
-        <item>
-         <layout class="QHBoxLayout" name="horizontalLayout">
-          <property name="leftMargin">
-           <number>1</number>
+          <property name="childrenCollapsible">
+           <bool>false</bool>
           </property>
-          <property name="topMargin">
-           <number>1</number>
-          </property>
-          <property name="rightMargin">
-           <number>1</number>
-          </property>
-          <property name="bottomMargin">
-           <number>1</number>
-          </property>
-          <item>
-           <widget class="QLabel" name="filter_label">
-            <property name="text">
-             <string>Filter (Python Expression Syntax)</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLineEdit" name="filter_edit">
-            <property name="text">
-             <string/>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="filter_set_bt">
-            <property name="text">
-             <string>Set</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="filter_clear_bt">
-            <property name="text">
-             <string>Clear</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <widget class="QTabWidget" name="tabs_control">
-          <property name="currentIndex">
-           <number>0</number>
-          </property>
-          <widget class="QWidget" name="tab_extract">
-           <attribute name="title">
-            <string>Extract</string>
-           </attribute>
-           <layout class="QGridLayout" name="gridLayout" rowminimumheight="28,28,28,28,28">
-            <item row="4" column="1" colspan="2">
-             <widget class="QComboBox" name="cmbbx_map_format">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
+          <widget class="QWidget" name="layoutWidget">
+           <layout class="QVBoxLayout" name="verticalLayout" stretch="1,0,0">
+            <item>
+             <widget class="QTabWidget" name="tabs_nodes">
+              <property name="currentIndex">
+               <number>-1</number>
               </property>
-              <item>
-               <property name="text">
-                <string>Full</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>Tiles</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>Full + Tiles</string>
-               </property>
-              </item>
-             </widget>
-            </item>
-            <item row="2" column="0">
-             <widget class="QCheckBox" name="chkbx_export_contents_extract">
-              <property name="text">
-               <string>Export Contents</string>
-              </property>
-             </widget>
-            </item>
-            <item row="3" column="0">
-             <widget class="QCheckBox" name="chkbx_export_text_extract">
-              <property name="text">
-               <string>Export As Text</string>
-              </property>
-             </widget>
-            </item>
-            <item row="4" column="0">
-             <widget class="QCheckBox" name="chkbx_export_map">
-              <property name="text">
-               <string>Export Map</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="0">
-             <widget class="QCheckBox" name="chkbx_export_raw_extract">
-              <property name="text">
-               <string>Export Raw Files</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="0">
-             <widget class="QCheckBox" name="chkbx_export_processed_extract">
-              <property name="text">
-               <string>Export As Processed</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2" colspan="2">
-             <widget class="QPushButton" name="bt_extract">
-              <property name="text">
-               <string>EXTRACT</string>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QPushButton" name="bt_extract_folder_show">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="4">
-             <spacer name="tab_extract_hspacer">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>0</width>
-                <height>0</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="tab_modding">
-           <attribute name="title">
-            <string>Modding</string>
-           </attribute>
-           <layout class="QGridLayout" name="gridLayout_3" rowminimumheight="28,28,28,28,28">
-            <item row="1" column="0">
-             <widget class="QCheckBox" name="chkbx_export_processed_mods">
-              <property name="text">
-               <string>Export As Processed</string>
-              </property>
-             </widget>
-            </item>
-            <item row="3" column="0">
-             <widget class="QCheckBox" name="chkbx_mod_build_subset">
-              <property name="text">
-               <string>Build Subset</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QPushButton" name="bt_mod_folder_show">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="0">
-             <widget class="QCheckBox" name="chkbx_export_raw_mods">
-              <property name="text">
-               <string>Export Raw Files</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2">
-             <widget class="QPushButton" name="bt_mod_prep">
-              <property name="text">
-               <string>Extract For Modding</string>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="2">
-             <widget class="QPushButton" name="bt_mod_build">
-              <property name="text">
-               <string>Build Modded Files</string>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="2" column="0">
-             <widget class="QCheckBox" name="chkbx_export_contents_mods">
-              <property name="text">
-               <string>Export Contents</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="1">
-             <widget class="QPushButton" name="bt_mod_build_folder_show">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="4" column="0" colspan="3">
-             <widget class="QCheckBox" name="chkbx_mod_do_not_build_archives">
-              <property name="text">
-               <string>Do Not Build Archives</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="3">
-             <spacer name="tab_modding_hspacer">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>0</width>
-                <height>0</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="tab_3d_gltf2">
-           <attribute name="title">
-            <string>3d/GLTF2</string>
-           </attribute>
-           <layout class="QGridLayout" name="gridLayout_2" rowminimumheight="28,28,28,28">
-            <item row="0" column="1">
-             <widget class="QPushButton" name="bt_extract_gltf_3d_folder_show">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="0">
-             <widget class="QCheckBox" name="chkbx_export_save_to_one_dir">
-              <property name="text">
-               <string>Save To One Directory</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="0">
-             <widget class="QCheckBox" name="chkbx_export_3d_include_skeleton">
-              <property name="text">
-               <string>Include Skeleton</string>
-              </property>
-             </widget>
-            </item>
-            <item row="3" column="0">
-             <widget class="QLabel" name="lbl_texture_format">
-              <property name="text">
-               <string>Texture Format</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2" colspan="2">
-             <widget class="QPushButton" name="bt_extract_gltf_3d">
-              <property name="text">
-               <string>EXPORT 3D/GLTF2</string>
-              </property>
-              <property name="iconSize">
-               <size>
-                <width>18</width>
-                <height>18</height>
-               </size>
-              </property>
-             </widget>
-            </item>
-            <item row="3" column="1" colspan="2">
-             <widget class="QComboBox" name="cmbbx_texture_format">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <item>
-               <property name="text">
-                <string>dds</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>ddsc</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>png</string>
-               </property>
-              </item>
-             </widget>
-            </item>
-            <item row="0" column="4">
-             <spacer name="tab_3d_hspacer">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>40</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-            <item row="2" column="4">
-             <spacer name="tab_3d_vspacer">
-              <property name="orientation">
-               <enum>Qt::Vertical</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>20</width>
-                <height>40</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="tab_utils">
-           <attribute name="title">
-            <string>Utils</string>
-           </attribute>
-           <layout class="QGridLayout" name="gridLayout_4" columnstretch="0,0,1" rowminimumheight="28,28">
-            <item row="0" column="0">
-             <widget class="QLabel" name="vhash_to_vpath_label">
-              <property name="text">
-               <string>VHash -&gt; VPath</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QLineEdit" name="vhash_to_vpath_in_edit">
-              <property name="text">
-               <string>0</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2">
-             <widget class="QLineEdit" name="vhash_to_vpath_out_edit">
-              <property name="readOnly">
+              <property name="tabsClosable">
                <bool>true</bool>
               </property>
              </widget>
             </item>
-            <item row="1" column="2">
-             <spacer name="tab_utils_vspacer">
-              <property name="orientation">
-               <enum>Qt::Vertical</enum>
+            <item>
+             <layout class="QHBoxLayout" name="horizontalLayout">
+              <property name="leftMargin">
+               <number>1</number>
               </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>20</width>
-                <height>40</height>
-               </size>
+              <property name="topMargin">
+               <number>1</number>
               </property>
-             </spacer>
+              <property name="rightMargin">
+               <number>1</number>
+              </property>
+              <property name="bottomMargin">
+               <number>1</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="filter_label">
+                <property name="text">
+                 <string>Filter (Python Expression Syntax)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="filter_edit">
+                <property name="text">
+                 <string/>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="filter_set_bt">
+                <property name="text">
+                 <string>Set</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="filter_clear_bt">
+                <property name="text">
+                 <string>Clear</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QTabWidget" name="tabs_control">
+              <property name="currentIndex">
+               <number>0</number>
+              </property>
+              <widget class="QWidget" name="tab_extract">
+               <attribute name="title">
+                <string>Extract</string>
+               </attribute>
+               <layout class="QGridLayout" name="gridLayout" rowminimumheight="28,28,28,28,28">
+                <item row="4" column="1" colspan="2">
+                 <widget class="QComboBox" name="cmbbx_map_format">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <item>
+                   <property name="text">
+                    <string>Full</string>
+                   </property>
+                  </item>
+                  <item>
+                   <property name="text">
+                    <string>Tiles</string>
+                   </property>
+                  </item>
+                  <item>
+                   <property name="text">
+                    <string>Full + Tiles</string>
+                   </property>
+                  </item>
+                 </widget>
+                </item>
+                <item row="2" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_contents_extract">
+                  <property name="text">
+                   <string>Export Contents</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="3" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_text_extract">
+                  <property name="text">
+                   <string>Export As Text</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="4" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_map">
+                  <property name="text">
+                   <string>Export Map</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_raw_extract">
+                  <property name="text">
+                   <string>Export Raw Files</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_processed_extract">
+                  <property name="text">
+                   <string>Export As Processed</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="2" colspan="2">
+                 <widget class="QPushButton" name="bt_extract">
+                  <property name="text">
+                   <string>EXTRACT</string>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="1">
+                 <widget class="QPushButton" name="bt_extract_folder_show">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="4">
+                 <spacer name="tab_extract_hspacer">
+                  <property name="orientation">
+                   <enum>Qt::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>0</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="tab_modding">
+               <attribute name="title">
+                <string>Modding</string>
+               </attribute>
+               <layout class="QGridLayout" name="gridLayout_3" rowminimumheight="28,28,28,28,28">
+                <item row="1" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_processed_mods">
+                  <property name="text">
+                   <string>Export As Processed</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="3" column="0">
+                 <widget class="QCheckBox" name="chkbx_mod_build_subset">
+                  <property name="text">
+                   <string>Build Subset</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="1">
+                 <widget class="QPushButton" name="bt_mod_folder_show">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_raw_mods">
+                  <property name="text">
+                   <string>Export Raw Files</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="2">
+                 <widget class="QPushButton" name="bt_mod_prep">
+                  <property name="text">
+                   <string>Extract For Modding</string>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="2">
+                 <widget class="QPushButton" name="bt_mod_build">
+                  <property name="text">
+                   <string>Build Modded Files</string>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="2" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_contents_mods">
+                  <property name="text">
+                   <string>Export Contents</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="1">
+                 <widget class="QPushButton" name="bt_mod_build_folder_show">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="4" column="0" colspan="3">
+                 <widget class="QCheckBox" name="chkbx_mod_do_not_build_archives">
+                  <property name="text">
+                   <string>Do Not Build Archives</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="3">
+                 <spacer name="tab_modding_hspacer">
+                  <property name="orientation">
+                   <enum>Qt::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>0</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="tab_3d_gltf2">
+               <attribute name="title">
+                <string>3d/GLTF2</string>
+               </attribute>
+               <layout class="QGridLayout" name="gridLayout_2" rowminimumheight="28,28,28,28">
+                <item row="0" column="1">
+                 <widget class="QPushButton" name="bt_extract_gltf_3d_folder_show">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_save_to_one_dir">
+                  <property name="text">
+                   <string>Save To One Directory</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="0">
+                 <widget class="QCheckBox" name="chkbx_export_3d_include_skeleton">
+                  <property name="text">
+                   <string>Include Skeleton</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="3" column="0">
+                 <widget class="QLabel" name="lbl_texture_format">
+                  <property name="text">
+                   <string>Texture Format</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="2" colspan="2">
+                 <widget class="QPushButton" name="bt_extract_gltf_3d">
+                  <property name="text">
+                   <string>EXPORT 3D/GLTF2</string>
+                  </property>
+                  <property name="iconSize">
+                   <size>
+                    <width>18</width>
+                    <height>18</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+                <item row="3" column="1" colspan="2">
+                 <widget class="QComboBox" name="cmbbx_texture_format">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <item>
+                   <property name="text">
+                    <string>dds</string>
+                   </property>
+                  </item>
+                  <item>
+                   <property name="text">
+                    <string>ddsc</string>
+                   </property>
+                  </item>
+                  <item>
+                   <property name="text">
+                    <string>png</string>
+                   </property>
+                  </item>
+                 </widget>
+                </item>
+                <item row="0" column="4">
+                 <spacer name="tab_3d_hspacer">
+                  <property name="orientation">
+                   <enum>Qt::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item row="2" column="4">
+                 <spacer name="tab_3d_vspacer">
+                  <property name="orientation">
+                   <enum>Qt::Vertical</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>40</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="tab_utils">
+               <attribute name="title">
+                <string>Utils</string>
+               </attribute>
+               <layout class="QGridLayout" name="gridLayout_4" columnstretch="0,0,1" rowminimumheight="28,28">
+                <item row="0" column="0">
+                 <widget class="QLabel" name="vhash_to_vpath_label">
+                  <property name="text">
+                   <string>VHash -&gt; VPath</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="1">
+                 <widget class="QLineEdit" name="vhash_to_vpath_in_edit">
+                  <property name="text">
+                   <string>0</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="0" column="2">
+                 <widget class="QLineEdit" name="vhash_to_vpath_out_edit">
+                  <property name="readOnly">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item row="1" column="2">
+                 <spacer name="tab_utils_vspacer">
+                  <property name="orientation">
+                   <enum>Qt::Vertical</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>40</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+               </layout>
+              </widget>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+          <widget class="DataViewWidget" name="data_view" native="true"/>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="tab_rebuilder">
+       <attribute name="title">
+        <string>Rebuilder</string>
+       </attribute>
+       <attribute name="toolTip">
+        <string>Modding: build new content from the game files</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_4">
+        <property name="leftMargin">
+         <number>6</number>
+        </property>
+        <property name="topMargin">
+         <number>6</number>
+        </property>
+        <property name="rightMargin">
+         <number>6</number>
+        </property>
+        <property name="bottomMargin">
+         <number>6</number>
+        </property>
+        <item>
+         <widget class="QTabWidget" name="tabs_rebuilder">
+          <property name="currentIndex">
+           <number>0</number>
+          </property>
+          <widget class="QWidget" name="tab_ammo_workshop">
+           <attribute name="title">
+            <string>Ammo Workshop</string>
+           </attribute>
+           <layout class="QVBoxLayout" name="verticalLayout_5">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QScrollArea" name="ammo_workshop_scroll">
+              <property name="frameShape">
+               <enum>QFrame::NoFrame</enum>
+              </property>
+              <property name="widgetResizable">
+               <bool>true</bool>
+              </property>
+              <widget class="QWidget" name="ammo_workshop_page">
+               <layout class="QVBoxLayout" name="verticalLayout_6">
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="ammo_workshop_placeholder">
+                  <property name="text">
+                   <string>The Ammo Workshop works on the open project.
+Open or create one (File &gt; Open Project... or File &gt; New Project...): it appears here once the project is loaded.</string>
+                  </property>
+                  <property name="alignment">
+                   <set>Qt::AlignCenter</set>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </widget>
             </item>
            </layout>
           </widget>
@@ -474,7 +592,6 @@
         </item>
        </layout>
       </widget>
-      <widget class="DataViewWidget" name="data_view" native="true"/>
      </widget>
     </item>
    </layout>
@@ -494,7 +611,6 @@
     </property>
     <addaction name="action_project_new"/>
     <addaction name="action_project_open"/>
-    <addaction name="action_file_gz_open"/>
     <addaction name="action_external_add"/>
     <addaction name="action_exit"/>
    </widget>
@@ -502,7 +618,6 @@
     <property name="title">
      <string>&amp;Tools</string>
     </property>
-    <addaction name="action_make_web_map"/>
    </widget>
    <addaction name="menu_File"/>
    <addaction name="menu_Tools"/>
@@ -529,16 +644,6 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+Q</string>
-   </property>
-  </action>
-  <action name="action_make_web_map">
-   <property name="text">
-    <string>Make &amp;Web Map...</string>
-   </property>
-  </action>
-  <action name="action_file_gz_open">
-   <property name="text">
-    <string>Open GenZero File...</string>
    </property>
   </action>
  </widget>

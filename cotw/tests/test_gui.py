@@ -422,6 +422,23 @@ class TestWindow(GuiTestCase):
         self.assertFalse(self.window.task_running())
         self.assertTrue(self.errors and 'not found' in self.errors[0])
 
+    def test_menus_and_main_tabs(self):
+        w = self.window
+        texts = [a.text().replace('&', '') for a in w.ui.menu_File.actions() + w.ui.menu_Tools.actions()]
+        self.assertNotIn('Open GenZero File...', texts)   # retires le 2026-12-20
+        self.assertNotIn('Make Web Map...', texts)
+        self.assertIn('Ammo Workshop', texts)
+        tabs = w.ui.tabs_main
+        self.assertEqual([tabs.tabText(i) for i in range(tabs.count())], ['Deconstructor', 'Rebuilder'])
+        self.assertIs(tabs.currentWidget(), w.ui.tab_deconstructor)   # la liseuse au demarrage
+        for widget in (w.ui.tabs_nodes, w.ui.filter_edit, w.ui.tabs_control, w.ui.data_view):
+            self.assertTrue(w.ui.tab_deconstructor.isAncestorOf(widget))
+        tabs.setCurrentWidget(w.ui.tab_rebuilder)   # sans projet : un message, pas d'atelier
+        APP.processEvents()
+        self.assertIsNone(w.ammo_workshop)
+        self.assertTrue(w.ui.ammo_workshop_placeholder.isVisible())
+        self.assertFalse(w.action_ammo_workshop.isEnabled())
+
 
 class TestBackgroundScan(GuiTestCase):
     def test_scan_keeps_window_responsive(self):

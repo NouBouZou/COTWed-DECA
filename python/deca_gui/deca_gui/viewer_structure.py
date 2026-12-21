@@ -6,7 +6,7 @@ from .viewer_text import DataViewerText
 from .viewer import VfsNode, VfsProcessor
 from .reading import fmod_names_for, node_bytes, noms_for
 from deca.ff_types import FTYPE_BINK_BIK, FTYPE_BTC, FTYPE_FMOD_GUIDS, FTYPE_FSB5C, FTYPE_GFX, FTYPE_HIKCC, FTYPE_MDI, \
-    FTYPE_RIFF, FTYPE_TTF, FTYPE_IVF, FTYPE_WEBM
+    FTYPE_RIFF, FTYPE_TTF, FTYPE_IVF, FTYPE_WEBM, FTYPE_ABC
 
 
 def structure_lines(file_type: str, data: bytes, noms=None, fmod_names: Optional[Dict] = None) -> List[str]:
@@ -21,8 +21,9 @@ def structure_lines(file_type: str, data: bytes, noms=None, fmod_names: Optional
         btc = Btc(data)
         names = {}
         if noms is not None:
-            noms.prefetch([p['hash'] for p in btc.params])
-            names = {p['hash']: noms.get(p['hash']) for p in btc.params}
+            hashes = btc.hashes()
+            noms.prefetch(hashes)
+            names = {h: noms.get(h) for h in hashes}
         return btc.dump_lines(names)
     if file_type == FTYPE_RIFF:
         from deca.ff_fmod_bank import dump_lines
@@ -41,6 +42,9 @@ def structure_lines(file_type: str, data: bytes, noms=None, fmod_names: Optional
         return dump_lines(data)
     if file_type == FTYPE_HIKCC:
         from deca.ff_hikcc import dump_lines
+        return dump_lines(data)
+    if file_type == FTYPE_ABC:
+        from deca.ff_abc import dump_lines
         return dump_lines(data)
     if file_type in (FTYPE_IVF, FTYPE_WEBM):
         from deca.ff_video import dump_lines

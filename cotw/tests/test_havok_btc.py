@@ -13,6 +13,7 @@ Usage, depuis la racine du depot, environnement virtuel active :
 """
 import io
 import os
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -207,8 +208,135 @@ class TestBtc(unittest.TestCase):
         self.assertEqual(noms.asked, [h32('fly_preset'), h32('flee_distance')])
         self.assertIn('flee_distance', lines[4])
         self.assertIn(' ? ', lines[3])
-        self.assertEqual(structure_lines('btc', HF.btc_bytes())[1].split(';')[0], 'code: {} bytes (bytecode, not '
-                         'decoded)'.format(len(Btc(HF.btc_bytes()).code)))
+        self.assertEqual(structure_lines('btc', HF.btc_bytes())[1].split(';')[0],
+                         'code: {} bytes'.format(len(Btc(HF.btc_bytes()).code)))
+
+
+PROGRAM = [(7, 15, 1, 0), (7, 7, 2, 4), (28, 8, 0, 12), (35, 13, 0xA06E, 0), (48, 0, 0, 0), (25, 0, 11, 8),
+           (45, 0, 0, 0)]
+
+
+class TestBtcStream(unittest.TestCase):
+    """Flux d'instructions de 8 octets et tables du code (2026-12-21) : disposition relevee sur les 127 fichiers."""
+    IMPORTS = (h32('Sleep'), h32('SetLocomotionType'))
+
+    def build(self, program=PROGRAM, imports=IMPORTS, **kw):
+        return HF.btc_bytes(code=HF.btc_code(program, imports), **kw)
+
+    def test_instructions(self):
+        data = self.build()
+        b = Btc(data)
+        ins = b.instructions()
+        # the program, then the 0x30-byte block of the header (6 instructions) that ends the stream
+        self.assertEqual(len(ins), len(PROGRAM) + 6)
+        self.assertEqual([(x.op, x.a, x.b, x.c) for x in ins[:len(PROGRAM)]], PROGRAM)
+        self.assertEqual(ins[0].offset, b.stream_start)
+        self.assertEqual(ins[1].offset, b.stream_start + 8)
+        self.assertEqual(b.stream_start + 8 * len(ins), b.stream_end)
+        self.assertEqual(data[ins[-1].offset:ins[-1].offset + 8], struct.pack('<4H', 20, 21, 22, 23))
+        self.assertEqual([x.index for x in ins], list(range(len(ins))))
+        self.assertEqual(ins[3].immediate, None)
+        self.assertEqual(ins[2].immediate, 12)
+
+    def test_tables(self):
+        b = Btc(self.build())
+        self.assertEqual(b.instruction_count, len(PROGRAM) + 6)
+        self.assertEqual(b.imports, list(self.IMPORTS))
+        # one body, from the instruction after the 48 to the end of the stream
+        self.assertEqual(b.segments, [(8 * 5, 8 * (len(PROGRAM) + 6) - 8 * 5)])
+        self.assertEqual(b.hashes()[:4], [h32('fly_preset'), h32('flee_distance')] + list(self.IMPORTS))
+
+    def test_tables_refused_when_they_do_not_fit(self):
+        code = bytearray(HF.btc_code(PROGRAM, self.IMPORTS))
+        words = list(struct.unpack_from('<16I', code, 0))
+        for name, index, value in (('segment table past the stream', 7, 0x4000), ('import table past the stream', 9, 0x4000),
+                                   ('count not the stream length', 2, 3)):
+            w = list(words)
+            w[index] = value
+            data = bytearray(code)
+            struct.pack_into('<16I', data, 0, *w)
+            b = Btc(HF.btc_bytes(code=bytes(data)))
+            with self.subTest(name):
+                self.assertEqual(len(b.instructions()), len(PROGRAM) + 6)        # the stream itself is still read
+                if index == 7:
+                    self.assertEqual(b.segments, [])
+                elif index == 9:
+                    self.assertEqual(b.imports, [])
+                else:
+                    self.assertIsNone(b.instruction_count)
+        # imports that are not (hash, 0, hash, 0): the second copy of the hash differs
+        broken = bytearray(code)
+        struct.pack_into('<I', broken, words[9] + 8, 0x12345678)
+        self.assertEqual(Btc(HF.btc_bytes(code=bytes(broken))).imports, [])
+        # segments that do not tile the stream: the size is one instruction short
+        gap = bytearray(code)
+        struct.pack_into('<I', gap, words[7] + 4, 8 * 3)
+        self.assertEqual(Btc(HF.btc_bytes(code=bytes(gap))).segments, [(8 * 5, 8 * 3)])    # one body: nothing to tile with
+
+    def test_stream_ends_at_the_name_without_parameters(self):
+        b = Btc(self.build(params=()))
+        self.assertEqual(len(b.instructions()), len(PROGRAM) + 6)
+        self.assertEqual(b.stream_end, b.header[7])
+
+    def test_dump_lists_tables_and_instructions(self):
+        b = Btc(self.build())
+        names = {h32('Sleep'): 'Sleep', 0x8 << 16: 'x'}
+        lines = b.dump_lines(names)
+        self.assertIn('code: {} bytes ({} instructions);'.format(len(b.code), len(PROGRAM) + 6), lines[1])
+        self.assertIn('imports (native functions called): 2', lines)
+        self.assertIn('  [0] 0x{:08x} Sleep'.format(h32('Sleep')), lines)
+        self.assertIn('  [1] 0x{:08x} ?'.format(h32('SetLocomotionType')), lines)
+        self.assertIn('bodies: 1 ({} instructions after the prologue)'.format(len(PROGRAM) + 6 - 5), lines)
+        at = lines.index('') + 1
+        self.assertIn('{} instructions of 8 bytes at 0x{:x}'.format(len(PROGRAM) + 6, b.stream_start), lines[at])
+        self.assertEqual(lines[at + 1].split(';')[0].split()[2:], ['op7', '000f', '0001', '0000'])
+        self.assertNotIn(';', lines[at + 1])                                     # no note for an opcode nothing is known of
+        self.assertTrue(any('op28' in x and '; r8 = 12' in x for x in lines))
+        self.assertTrue(any('; body 0: ' in x for x in lines))
+        self.assertTrue(any('hypothesis: return' in x for x in lines))
+        self.assertNotIn('instruction stream', '\n'.join(b.dump_lines(disassemble=False)))
+
+    def test_hash_loads_are_named(self):
+        hsh = h32('threat_level')
+        program = [(7, 15, 1, 0), (28, 0, hsh >> 16, hsh & 0xFFFF), (28, 1, 0, 4), (47, 0, 1, 2), (48, 0, 0, 0), (45, 0, 0, 0)]
+        b = Btc(self.build(program=program))
+        self.assertEqual(b.instructions()[1].immediate, hsh)
+        self.assertIn(hsh, b.hashes())
+        self.assertNotIn(4, b.hashes())                                          # a small integer is not a hash
+        text = '\n'.join(b.dump_lines({hsh: 'threat_level'}))
+        self.assertIn('; r0 = 0x{:08x} threat_level'.format(hsh), text)
+        self.assertIn('; r1 = 4', text)
+        self.assertIn('follows a hash load into r0', text)
+        self.assertIn('; r0 = 0x{:08x}\n'.format(hsh), '\n'.join(b.dump_lines()) + '\n')   # unknown name: no trailing space
+
+    def test_calls_and_node_markers_are_noted(self):
+        program = [(7, 15, 1, 0), (46, 0x51, 0, 5), (46, 0x41, 0, 0), (1, 1, 14, 7), (46, 0x81, 0, 0), (1, 9, 14, 7),
+                   (46, 0x91, 0, 5), (48, 0, 0, 0), (45, 0, 0, 0)]
+        b = Btc(self.build(program=program))
+        text = '\n'.join(b.disassembly_lines({h32('SetLocomotionType'): 'SetLocomotionType'}))
+        for note in ('enters node 5 (depth 1)', 'enters node 0 (depth 2)', 'calls import [1] SetLocomotionType',
+                     'leaves node 0 (depth 2)', 'leaves node 5 (depth 1)'):
+            self.assertIn('; ' + note, text)
+        self.assertEqual(text.count('calls import'), 1)                         # import 9 does not exist: no note
+        self.assertIn('calls import [0] 0x{:08x}'.format(h32('Sleep')),
+                      '\n'.join(Btc(self.build(program=[(7, 15, 1, 0), (1, 0, 14, 7), (48, 0, 0, 0)])).disassembly_lines()))
+
+    def test_padding_instruction(self):
+        b = Btc(self.build(program=PROGRAM + [(0xFFFF,) * 4]))
+        self.assertTrue(any('padding' in x for x in b.disassembly_lines()))
+
+    def test_not_a_game_layout(self):
+        # the default fabricated code (and any file whose second code word is not a stream offset) has no stream
+        b = Btc(HF.btc_bytes())
+        self.assertEqual((b.instructions(), b.stream_start, b.stream_end), ([], None, None))
+        self.assertEqual((b.segments, b.imports, b.instruction_count), ([], [], None))
+        self.assertIn('not recognised', b.disassembly_lines()[0])
+        code = bytearray(HF.btc_code(PROGRAM))
+        for name, patch in (('offset past the end', 0x4000), ('offset in the header', 0), ('stream not a multiple of 8', 0x44)):
+            data = bytearray(code)
+            struct.pack_into('<I', data, 4, patch)
+            with self.subTest(name):
+                self.assertEqual(Btc(HF.btc_bytes(code=bytes(data))).instructions(), [])
 
 
 if __name__ == '__main__':

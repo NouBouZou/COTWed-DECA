@@ -7,6 +7,7 @@ Ces pages reprennent le détail de l'ancien README du dépôt (état au 2026-10-
 
 | Page | Contenu |
 |---|---|
+| [La liseuse (1.0)](liseuse.md) | onglets et formats lus, exports, noms, arbres de comportement `.btc`, limites |
 | [Ajouter une munition](munitions.md) | ce qui marche en jeu, fichiers écrits dans `dropzone`, balistique, icône, modèle de cartouche, dépendances restantes |
 | [Lire et nommer les fichiers du jeu](lecture-et-nommage.md) | visionneuses, formats lus, nommage des fichiers et des hashes internes, ajouts depuis le 2026-10-11 |
 | [Contenu du fork](contenu.md) | modifications du cœur DECA, de l'interface, et liste des outils de `cotw/` |

@@ -93,7 +93,7 @@ LECTEURS = {
     'obc': 'OBC',                                      # versions 4 (DECA) et 1 (COTW, 2026-10-09)
     'rawc': 'Image',                                   # tableaux bruts du terrain (disposition devinee)
     'fmodguids': 'Structure', 'ttf': 'Structure',      # GUID d'evenements FMOD, police TrueType
-    'btc': 'Structure',                                # arbres de comportement : en-tete, parametres (code opaque)
+    'btc': 'Structure',                                # arbres de comportement : en-tete, parametres, imports, flux d'instructions (2026-12-21)
     'riff': 'Structure',                               # banques FMOD : chunks ; noms FMOD de la banque de chaines
     'h2014': 'Havok',                                  # packfiles Havok 2014 : objets et membres (2026-10-09)
     'pfx': 'Havok',                                    # .pfxc / .pfs : en-tete PFX + packfile Havok (2026-10-10)
@@ -101,6 +101,7 @@ LECTEURS = {
     'mdi': 'Structure',                                # .nl.mdic / .fl.mdic : instances de modeles (2026-10-10)
     'gfx': 'Structure',                                # Scaleform GFx : en-tete, balises, images externes
     'bik': 'Structure',                                # Bink 1 : en-tete et index des images (pas de decodage)
+    'abc': 'Structure',                                # police en bitmap : rectangle de chaque glyphe (2026-12-21)
     'hikcc': 'Structure',                              # HumanIK : noeuds utilises et pose de reference (2026-10-10)
     'ivf': 'Structure', 'webm': 'Structure',           # videos VP9 : en-tete, images / arbre EBML (2026-10-11)
 }

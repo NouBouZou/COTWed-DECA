@@ -387,6 +387,58 @@ class TestClone(unittest.TestCase):
         self.assertNotIn('convert_weapons', d['ammo'][1])
         self.assertEqual(CMOD.to_dict(CMOD.from_dict(d)), d)
 
+    def test_own_model_files(self):
+        """Cle "assets" du mod : un modele absent du jeu, fourni par le mod (modele, maillage, textures), est embarque
+        dans l'entite et ecrit aussi dans le dropzone ; les fichiers que Windows depose dans les dossiers sont ignores."""
+        CMOD = self.CMOD
+        own = 'models/hp_ammunition/cotwed/essai.modelc'
+        mesh = 'models/hp_ammunition/cotwed/essai.meshc'
+        textures = ['models/hp_ammunition/cotwed/textures/essai_dif.ddsc',
+                    'models/hp_ammunition/cotwed/textures/essai_nrm.ddsc']
+        files = {own: adf_fabrique.modelc(mesh, textures), mesh: b'MESH' * 10, textures[0]: b'DIF' * 10,
+                 textures[1]: b'NRM' * 10}
+        folder = self.tmp / 'mod' / 'modeles'
+        for v_path, data in files.items():
+            (folder / v_path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / v_path).write_bytes(data)
+        (folder / 'Thumbs.db').write_bytes(b'x')
+        mod = self.tmp / 'mod' / 'maison.cotwmod.json'
+        d = {'format': CMOD.FORMAT, 'version': CMOD.VERSION, 'name': 'maison', 'notes': '', 'assets': 'modeles',
+             'witness_prices': {}, 'changes': [],
+             'ammo': [{'source': SP, 'name': NEW, 'entity': 'own', 'model': own, 'convert_weapons': True}]}
+        mod.write_text(json.dumps(d), encoding='utf-8')
+        mf = CMOD.load(mod)
+        result = CMOD.construire(self.vfs, mf)
+        self.assert_models_embedded(result)
+        got = embedded(self.entity(result))
+        out = dict(result.fichiers)
+        for v_path, data in files.items():
+            with self.subTest(v_path=v_path):
+                self.assertEqual(got[v_path], data)
+                self.assertEqual(out[v_path], data)
+        self.assertFalse(any('thumbs' in v.lower() for v in out))
+        self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': own})
+        report = '\n'.join(result.rapport)
+        self.assertIn('Fichiers propres du mod (4)', report)
+        self.assertIn('essai.modelc ({} octets, mod : {})'.format(len(files[own]), own), report)
+        # la cle suit le fichier : relue, reecrite a l'identique
+        self.assertEqual(CMOD.to_dict(mf)['assets'], 'modeles')
+        self.assertEqual(CMOD.to_dict(CMOD.from_dict(CMOD.to_dict(mf), mod.parent)), CMOD.to_dict(mf))
+        self.assertNotIn('assets', CMOD.to_dict(CMOD.ModFile(mf.mod, name='x')))
+        # sans la cle : modele introuvable ; dossier absent ou vide ; fichier que l'outil produit lui-meme
+        for assets, message, error in ((None, 'introuvable', self.CM.EClone), ('absent', 'introuvable', CMOD.EMod),
+                                       ('vide', 'vide', CMOD.EMod)):
+            with self.subTest(assets=assets):
+                (self.tmp / 'mod' / 'vide').mkdir(exist_ok=True)
+                with self.assertRaises(error) as ctx:
+                    CMOD.construire(self.vfs, CMOD.from_dict(dict(d, assets=assets), mod.parent))
+                self.assertIn(message, str(ctx.exception))
+        (folder / 'settings' / 'hp_settings').mkdir(parents=True)
+        (folder / 'settings' / 'hp_settings' / 'equipment_data.bin').write_bytes(b'x')
+        with self.assertRaises(self.CM.EClone) as ctx:
+            CMOD.construire(self.vfs, CMOD.load(mod))
+        self.assertIn('fichier propre du mod refuse', str(ctx.exception))
+
     def test_command_line_reader(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
