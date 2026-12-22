@@ -108,6 +108,15 @@ def changer_maillage(data: bytes, chemin_meshc: str) -> bytes:
 def deplacer_os(data: bytes, nom: str, delta: float, axe: int = 2) -> bytes:
     """.bsk dont l'os ``nom`` a sa translation de reference deplacee de ``delta`` sur l'axe ``axe``. Rien d'autre ne
     change (relu pour le verifier)."""
+    return _modifier_os(data, nom, axe, lambda avant: avant + delta)
+
+
+def placer_os(data: bytes, nom: str, valeur: float, axe: int = 2) -> bytes:
+    """.bsk dont l'os ``nom`` a pour translation de reference ``valeur`` (metres) sur l'axe ``axe``."""
+    return _modifier_os(data, nom, axe, lambda avant: valeur)
+
+
+def _modifier_os(data: bytes, nom: str, axe: int, nouvelle) -> bytes:
     if axe not in (0, 1, 2):
         raise EModeleMaillage('axe {} : 0, 1 ou 2 attendu'.format(axe))
     pf = H.Packfile(data)
@@ -123,7 +132,7 @@ def deplacer_os(data: bytes, nom: str, delta: float, axe: int = 2) -> bytes:
         raise EModeleMaillage('le squelette n\'a pas de pose de reference pour l\'os "{}"'.format(nom))
     place = pf.data_section.start + poses + 48 * i + 4 * axe
     out = bytearray(data)
-    struct.pack_into('<f', out, place, avant[i]['translation'][axe] + delta)
+    struct.pack_into('<f', out, place, nouvelle(avant[i]['translation'][axe]))
     out = bytes(out)
     apres = H.skeletons(out)[0]['bones']
     diff = [x['name'] for x, y in zip(avant, apres) if x != y]
