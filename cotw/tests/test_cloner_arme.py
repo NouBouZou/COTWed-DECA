@@ -121,6 +121,104 @@ class TestEquipment(unittest.TestCase):
             CA.verifier_equipment(self.orig, out, item.name_hash, NEW, n + 1)
 
 
+def equipment_with_sights():
+    """Fixture de munitions et d'armes, plus une categorie sights dont la liste de compatibilite est faite de
+    proprietes texte compatibility_<i> = nom de l'arme (forme observee dans le jeu)."""
+    r = W.rtpc_from_bytes(T.equipment_tree())
+
+    def sight(name, weapons):
+        props = [W.make_prop(CM.H_NAME, k_type_str, name.encode())]
+        compat = T.raw_node(CM.H_COMPAT, [W.make_prop(CM.compat_key(i), k_type_str, w.encode())
+                                          for i, w in enumerate(weapons)] + [T.none_prop()])
+        return T.raw_node(W.name_hash(name), props, [compat])
+
+    sights = T.raw_node(W.name_hash('sights'), [], sorted(
+        [sight('equipment_sight_a', [WEAPON, 'equipment_weapon_ba_rifle_308_01']),
+         sight('equipment_sight_b', ['equipment_weapon_ba_rifle_308_01'])], key=lambda c: c.name_hash))
+    root = r.root_node
+    root.child_table = sorted(root.child_table + [sights], key=lambda c: c.name_hash)
+    root.child_map = {c.name_hash: c for c in root.child_table}
+    root.child_count = len(root.child_table)
+    return W.rtpc_to_binary(r)
+
+
+class TestSights(unittest.TestCase):
+    def setUp(self):
+        self.orig = equipment_with_sights()
+        self.tree = W.rtpc_from_bytes(self.orig)
+
+    def compat_props(self, name):
+        _, item = CM.find_item(self.tree.root_node, name, CM.H_NAME)
+        compat = W.node_get_child(item, CM.H_COMPAT)
+        return [bytes(p.data).decode() for p in compat.prop_table if p.type == k_type_str]
+
+    def test_sight_that_lists_the_source_gets_the_new_weapon(self):
+        _, item, _ = CA.clone_equipment_arme(self.tree, WEAPON, NEW)
+        n, lines = CA.ajouter_compatibilite(self.tree, WEAPON, NEW)
+        self.assertEqual(n, 2)   # la munition 243_sp et la lunette a
+        self.assertIn(NEW, self.compat_props('equipment_sight_a'))
+        self.assertNotIn(NEW, self.compat_props('equipment_sight_b'))
+        self.assertEqual(self.compat_props('equipment_sight_a')[:2], [WEAPON, 'equipment_weapon_ba_rifle_308_01'])
+        CA.verifier_equipment(self.orig, W.rtpc_to_binary(self.tree), item.name_hash, NEW, n)
+
+    def test_twice_refused(self):
+        CA.ajouter_compatibilite(self.tree, WEAPON, NEW)
+        with self.assertRaises(CA.EClone):
+            CA.ajouter_compatibilite(self.tree, WEAPON, NEW)
+
+    def test_restricted_to_a_sight(self):
+        n, _ = CA.ajouter_compatibilite(self.tree, WEAPON, NEW, ['equipment_sight_a'])
+        self.assertEqual(n, 1)
+        self.assertNotIn(NEW, [CA._name_of(e) for e in CM.compat_entries(
+            CM.find_item(self.tree.root_node, T.SRC, CM.H_NAME)[1])[1]])
+
+
+def attach_rows(data: bytes):
+    adf = AR.AT.decode(data)
+    ed = CA.AR.AE.InstanceEditor(adf, data, 0)
+    return CA._weapon_rows(ed, adf.table_instance_full_values[0].value['Weapons'])[0]
+
+
+class TestAttache(unittest.TestCase):
+    def test_new_weapon_row_is_a_copy_of_the_source_row_with_its_own_key(self):
+        data = F.attachtune()
+        out, lines = CA.ajouter_attache(data, WEAPON, NEW)
+        old, new = attach_rows(data), attach_rows(out)
+        self.assertEqual(len(new), len(old) + 1)
+        self.assertEqual(new[:len(old)], old)
+        added = new[-1]
+        self.assertEqual(added[4:], old[0][4:])   # decalages et os de la source
+        self.assertEqual(int.from_bytes(added[:4], 'little'), W.name_hash(NEW))
+
+    def test_refusals(self):
+        data = F.attachtune()
+        with self.assertRaises(CA.EClone):
+            CA.ajouter_attache(data, 'equipment_weapon_inconnue', NEW)
+        out, _ = CA.ajouter_attache(data, WEAPON, NEW)
+        with self.assertRaises(CA.EClone):
+            CA.ajouter_attache(out, WEAPON, NEW)
+
+    def test_scope_entity_only_changes_its_attachtunec(self):
+        S = CA.E.S
+        path = 'editor/entities/hp_weapons/sights/rifle_red_dot_01/equipment_sight_rifle_red_dot_01.attachtunec'
+        entries = [S.Entry(path, F.attachtune(), 0), S.Entry('models/x.modelc', b'MODEL' * 5, 0),
+                   S.Entry('effects/textures/t.ddsc', None, 777)]
+        entries = [S.Entry(e.path, e.data, len(e.data) if e.data is not None else e.length) for e in entries]
+        ee, _ = S.build(S.Sarc(2, entries))
+        out, lines = CA.attacher_lunette(ee, WEAPON, NEW)
+        a, b = S.parse(ee).entries, S.parse(out).entries
+        self.assertEqual([e.path for e in a], [e.path for e in b])
+        self.assertEqual(b[1].data, b'MODEL' * 5)
+        self.assertTrue(b[2].is_link)
+        self.assertEqual(len(attach_rows(b[0].data)), len(attach_rows(a[0].data)) + 1)
+
+    def test_scope_without_attachtunec_refused(self):
+        S = CA.E.S
+        ee, _ = S.build(S.Sarc(2, [S.Entry('models/x.modelc', b'MODEL', 5)]))
+        with self.assertRaises(CA.EClone):
+            CA.attacher_lunette(ee, WEAPON, NEW)
+
+
 class TestEntite(unittest.TestCase):
     def test_own_tuning_renamed_and_epe_points_to_it(self):
         src = entity_bytes()
@@ -171,7 +269,7 @@ class TestConstruire(unittest.TestCase):
             for v, data in ((CM.EQUIPMENT_DATA, T.equipment_tree()), (CM.SPAWN_WEAPON, spawn_weapons()), (EE, entity_bytes())):
                 (base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
                 (base / Path(v)).write_bytes(data)
-            res = CA.construire(None, CA.Arme(WEAPON, NEW, reglages={DAMAGE: '300'}), base)
+            res = CA.construire(None, CA.Arme(WEAPON, NEW, reglages={DAMAGE: '300'}, stats=False, rail=False), base)
             self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW)])
             sp = W.rtpc_from_bytes(dict(res.fichiers)[CM.SPAWN_WEAPON])
             _, item = CM.find_item(sp.root_node, NEW, CM.H_SPAWN_NAME)
@@ -179,7 +277,7 @@ class TestConstruire(unittest.TestCase):
             with self.assertRaises(CA.EClone):   # deuxieme passage sur le meme nom
                 for v, data in res.fichiers[:2]:
                     (base / Path(v)).write_bytes(data)
-                CA.construire(None, CA.Arme(WEAPON, NEW), base)
+                CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, rail=False), base)
 
     def test_name_checks(self):
         with self.assertRaises(CA.EClone):

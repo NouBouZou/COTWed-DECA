@@ -554,6 +554,38 @@ def armetune(instance_name: str = '0', damage: float = 130.0, velocity: float = 
 
 
 # ---------------------------------------------------------------------------
+# Placement d'une lunette (.attachtunec, ADF AttachData) : une entree WeaponAttachData par arme (cle = hash32 du nom
+# de l'arme, decalages de la lunette, du rail et de l'adaptateur, os d'attache). Types et disposition releves sur
+# equipment_sight_rifle_red_dot_01 le 2026-12-22 (instance de 16 + 44 octets par arme, le tableau finit l'instance) ;
+# les valeurs de decalage sont inventees.
+# ---------------------------------------------------------------------------
+T_ATTACH, A_WATT, T_WATT, T_SH_ATT, T_XFORM = 0xdacf55f4, 0xca5bd3a0, 0x634936e1, 0xc03f64bf, 0xb5bb6b1c
+
+
+def attachtune(weapons=('equipment_weapon_ba_rifle_243_01', 'equipment_weapon_ba_rifle_308_01'),
+               instance_name: str = 'equipment_sight_rifle_red_dot_0') -> bytes:
+    from deca.ff_adf import typedef_f32 as F32
+    t = Types()
+    t.struct('AttachData', T_ATTACH, 16, 8, [('Weapons', A_WATT, 8, 0)])
+    t.array('A[WeaponAttachData]', A_WATT, T_WATT)
+    t.struct('WeaponAttachData', T_WATT, 44, 4, [
+        ('WeaponKey', T_SH_ATT, 4, 0), ('ScopeOffset', T_XFORM, 4, 4), ('RailOffset', T_XFORM, 4, 16),
+        ('ScopeAdapterOffset', T_XFORM, 4, 28), ('ScopeAttachementBone', T_SH_ATT, 4, 40)])
+    t.stringhash('StringHash_48c5294d_4', T_SH_ATT)
+    t.struct('ScopeOffsetTransform', T_XFORM, 12, 4, [('X', F32, 4, 0), ('Y', F32, 4, 4), ('Z', F32, 4, 8)])
+    bone = int(hash32_func(b'offset'))
+    rows = b''.join(struct.pack('<I9fI', int(hash32_func(w.encode())), 0.0, 0.1 + 0.01 * k, -0.12 - 0.01 * k, 0.0,
+                                -1.5e-07, 0.00024, 0.0, -1.5e-07, 0.00024, bone) for k, w in enumerate(weapons))
+    b = Blob(16)
+    b.pointer(0, b.alloc(rows, 8))
+    b.put(8, '<II', len(weapons), 0)
+    b.link()
+    return build(t, [(instance_name, T_ATTACH, bytes(b.b))],
+                 stringhashes=[(n.encode(), int(hash32_func(n.encode()))) for n in list(weapons) + ['offset']],
+                 order='tables_avant', comment=b'AttachTuningSettings_adf.adf in THP')
+
+
+# ---------------------------------------------------------------------------
 # Modele 3D (.modelc) : seule la table des chaines hachees compte pour les outils (fichiers que charge le modele)
 # ---------------------------------------------------------------------------
 T_AMF_MODEL = 0xf7c20a69

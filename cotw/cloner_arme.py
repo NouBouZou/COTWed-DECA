@@ -19,6 +19,7 @@ Usage, depuis la racine du depot, environnement virtuel active :
         --nom-affiche "RANGER .243 TEST" --reglage damage=260 --sortie D:\\dev\\mods\\essai_arme
 """
 import argparse
+import struct
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,7 @@ from deca.ff_rtpc import k_type_str  # noqa: E402
 EClone = CM.EClone
 EQUIPMENT_DATA = CM.EQUIPMENT_DATA
 SPAWN_WEAPON = CM.SPAWN_WEAPON
+SPAWN_SIGHT = 'settings/spawn_sight_defs.bin'   # lunettes et rails ; l'arme a une entree <arme>_rail_01 (tags equipment,rail)
 H_TUNING_FILE = W.name_hash('tuning_file')   # 0xaa7096c9, chemin du reglage (.wtune) dans le RTPC .epe
 
 
@@ -50,6 +52,12 @@ class Arme:
     reglages: Dict[str, str] = field(default_factory=dict)   # champ du .wtunec -> valeur (voir armetune.py)
     compatibles: Optional[List[str]] = None       # objets (munitions, lunettes) qui recoivent l'arme ; defaut : tous ceux qui listent la source
     etiquettes: Optional[List[str]] = None
+    stats: bool = True                            # ligne de equipment_stats_ui.bin (precision, recul... affiches au magasin)
+    stats_de: Optional[str] = None                # ligne copiee ; defaut : celle de la source
+    stats_valeurs: Dict[str, str] = field(default_factory=dict)   # COLONNE -> valeur (voir adf_ajouter_ligne.py)
+    stats_cellules_propres: bool = False
+    lunettes: bool = True                         # placer l'arme sur les lunettes compatibles (.attachtunec de chaque lunette)
+    rail: bool = True                             # copier aussi l'entree <arme>_rail_01 de spawn_sight_defs.bin (hypothese : monte les lunettes)
 
     def valider(self):
         if not self.nom or not self.nom.isascii() or not self.nom.replace('_', '').isalnum():
@@ -128,6 +136,18 @@ def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Seque
                     compat.child_map = {c.name_hash: c for c in compat.child_table}
                     compat.child_count = len(compat.child_table)
                     lines.append('  {} : compatibility_{} -> {}'.format(item_name, i, new))
+                # lunettes (categorie sights) : la liste est faite de proprietes texte compatibility_<i> = nom de l'arme
+                texts = [p for p in compat.prop_table if p.type == k_type_str]
+                if any(bytes(p.data).decode('utf-8', 'replace') == source for p in texts) and (
+                        wanted is None or item_name in wanted):
+                    if any(bytes(p.data).decode('utf-8', 'replace') == new for p in texts):
+                        raise EClone('{} nomme deja "{}"'.format(item_name, new))
+                    used = {p.name_hash for p in compat.prop_table} | {c.name_hash for c in compat.child_table}
+                    i = 0
+                    while CM.compat_key(i) in used:
+                        i += 1
+                    W.node_add_prop(compat, W.make_prop(CM.compat_key(i), k_type_str, new.encode('utf-8')))
+                    lines.append('  {} : compatibility_{} (texte) -> {}'.format(item_name, i, new))
             walk(item)
 
     walk(tree.root_node)
@@ -160,6 +180,10 @@ def verifier_equipment(original: bytes, produced: bytes, new_hash: int, new: str
         if compat is not None:
             for e in [c for c in compat.child_table if _name_of(c) == new]:
                 CM.remove_child(compat, e)
+                removed[0] += 1
+            for p in [p for p in compat.prop_table
+                      if p.type == k_type_str and bytes(p.data).decode('utf-8', 'replace') == new]:
+                W.node_remove_prop(compat, p.name_hash)
                 removed[0] += 1
         for c in node.child_table:
             strip(c)
@@ -269,6 +293,95 @@ def verifier_entite(before: bytes, after: bytes, epe_path: str, old_tuning: str,
 
 
 # ---------------------------------------------------------------------------
+# Placement des lunettes (.attachtunec embarque dans l'entite de chaque lunette)
+# ---------------------------------------------------------------------------
+
+H_SIGHTS = W.name_hash('sights')   # 0x71b61a34, categorie des lunettes d'equipment_data
+
+
+def sights_compatibles(tree, new: str) -> List[str]:
+    """Noms des lunettes dont la liste de compatibilite (proprietes texte) nomme ``new``."""
+    cat = W.node_get_child(tree.root_node, H_SIGHTS)
+    out = []
+    for item in (cat.child_table if cat is not None else []):
+        compat = W.node_get_child(item, CM.H_COMPAT)
+        if compat is not None and any(p.type == k_type_str and bytes(p.data).decode('utf-8', 'replace') == new
+                                      for p in compat.prop_table):
+            p = W.node_get_prop(item, CM.H_NAME)
+            out.append(bytes(p.data).decode('utf-8', 'replace') if p is not None else '0x{:08x}'.format(item.name_hash))
+    return out
+
+
+def _weapon_rows(ed, weapons):
+    header, elem_type, size, _a = ed.array(weapons)
+    offset, count = ed.array_state(header)
+    rows = [bytes(ed.buf[offset + k * size:offset + (k + 1) * size]) for k in range(count)]
+    member = ed.member(elem_type, 'WeaponKey')
+    return rows, member.offset
+
+
+def ajouter_attache(data: bytes, source: str, new: str) -> Tuple[bytes, List[str]]:
+    """Ajoute au .attachtunec d'une lunette (ADF AttachData : tableau Weapons de WeaponAttachData, un element par arme)
+    l'element de ``new``, copie de celui de ``source`` avec sa WeaponKey (hash32 du nom) changee : decalage de la
+    lunette, du rail et de l'adaptateur identiques. Renvoie (octets, rapport). Le tableau grandit d'un element ; la
+    table de chaines hachees du fichier (noms en clair, pour les outils) n'est pas completee."""
+    try:
+        adf = AR.AT.decode(data)
+        ed = AR.AE.InstanceEditor(adf, data, 0)
+        weapons = adf.table_instance_full_values[0].value['Weapons']
+        rows, key_pos = _weapon_rows(ed, weapons)
+        keys = [struct.unpack_from('<I', r, key_pos)[0] for r in rows]
+        hs, hn = W.name_hash(source), W.name_hash(new)
+        if hn in keys:
+            raise EClone('attachtunec : "{}" y figure deja'.format(new))
+        if hs not in keys:
+            raise EClone('attachtunec : pas d\'entree pour "{}" (0x{:08x}), {} armes'.format(source, hs, len(keys)))
+        row = bytearray(rows[keys.index(hs)])
+        struct.pack_into('<I', row, key_pos, hn)
+        ed.grow(weapons, [bytes(row)])
+        out = ed.result()
+        adf2 = AR.AT.decode(out)
+        ed2 = AR.AE.InstanceEditor(adf2, out, 0)
+        rows2, _p = _weapon_rows(ed2, adf2.table_instance_full_values[0].value['Weapons'])
+        if rows2 != rows + [bytes(row)]:
+            raise EClone('verification : le tableau relu n\'est pas l\'original plus la nouvelle entree')
+        if len(adf2.table_instance) != len(adf.table_instance) or len(adf2.table_typedef) != len(adf.table_typedef):
+            raise EClone('verification : instances ou types differents')
+        head = AR.AE.verify_chain(adf, data, 0)
+        AR.AE.verify_chain(adf2, out, 0, head[0] if head else None)
+    except AR.AE.EAdfEcriture as e:
+        raise EClone('attachtunec : {}'.format(e))
+    return out, ['entree WeaponAttachData copiee de {} (0x{:08x} -> 0x{:08x}), {} -> {} armes'.format(
+        source, hs, hn, len(rows), len(rows) + 1)]
+
+
+def attacher_lunette(ee: bytes, source: str, new: str) -> Tuple[bytes, List[str]]:
+    """Entite d'une lunette avec son .attachtunec complete ; le reste de l'archive est recopie tel quel."""
+    try:
+        s = E.S.parse(ee)
+    except E.S.ESarc as e:
+        raise EClone('entite de lunette : {}'.format(e))
+    att = [e for e in s.entries if not e.is_link and e.path.endswith('.attachtunec')]
+    if len(att) != 1:
+        raise EClone('entite de lunette : {} entree(s) .attachtunec, 1 attendue'.format(len(att)))
+    new_att, lines = ajouter_attache(att[0].data, source, new)
+    entries = []
+    for e in s.entries:
+        if e.is_link:
+            entries.append(E.S.Entry(e.path, None, e.length))
+        else:
+            data = new_att if e is att[0] else e.data
+            entries.append(E.S.Entry(e.path, data, len(data)))
+    built, _offsets = E.S.build(E.S.Sarc(s.version, entries))
+    a, b = s.entries, E.S.parse(built).entries
+    if len(a) != len(b) or any(x.path != y.path or x.is_link != y.is_link for x, y in zip(a, b)):
+        raise EClone('verification : entrees de la lunette changees')
+    if any(not x.is_link and x.path != att[0].path and x.data != y.data for x, y in zip(a, b)):
+        raise EClone('verification : une entree autre que le .attachtunec a change')
+    return built, lines
+
+
+# ---------------------------------------------------------------------------
 # Construction
 # ---------------------------------------------------------------------------
 
@@ -323,13 +436,69 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     _, sp_item, lines = CM.clone_spawn(sp_tree, arme.source, arme.nom, entity_path, arme.etiquettes)
     report += lines
 
+    rail_files: List[str] = []
+    scope_files: List[str] = []
+    sight_names = sights_compatibles(eq_tree, arme.nom) if arme.lunettes else []
+    if arme.rail or sight_names:
+        sg_bytes, sg_src = CM.load(vfs, base, SPAWN_SIGHT)
+        sg_tree = W.rtpc_from_bytes(sg_bytes)
+    if sight_names:
+        step('lunettes : placement de l\'arme')
+        report += ['', 'Lunettes : entree d\'arme ajoutee au .attachtunec de {} lunette(s) (leur entite est '
+                   'recopiee dans le mod) :'.format(len(sight_names))]
+        for name in sight_names:
+            path = CM.entity_path_of(sg_tree, name)
+            ee, _src = CM.load(vfs, base, path)
+            produced[path], lines = attacher_lunette(ee, arme.source, arme.nom)
+            scope_files.append(path)
+            report += ['  {} ({}) : {}'.format(name, path, l) for l in lines]
+    if arme.rail:
+        step('rail de lunettes')
+        rail_src, rail_new = arme.source + '_rail_01', arme.nom + '_rail_01'
+        if not CM.item_matches(sg_tree.root_node, rail_src, CM.H_SPAWN_NAME):
+            report += ['', 'Rail : "{}" absent de {} : pas de rail copie'.format(rail_src, sg_src)]
+        else:
+            if CM.item_matches(sg_tree.root_node, rail_new, CM.H_SPAWN_NAME):
+                raise EClone('"{}" existe deja dans {}'.format(rail_new, sg_src))
+            rail_entity = CM.entity_path_of(sg_tree, rail_src)
+            if rail_src not in rail_entity:
+                raise EClone('le chemin de l\'entite du rail ne contient pas son nom : {}'.format(rail_entity))
+            rail_entity_new = rail_entity.replace(rail_src, rail_new)
+            rail_ee, rail_ee_src = CM.load(vfs, base, rail_entity)
+            try:
+                rail_out, _renames, rail_lines = E.clone_entity(rail_ee, rail_src, rail_new)
+            except (E.EEntite, E.S.ESarc) as e:
+                raise EClone('rail : entite : {}'.format(e))
+            _, sg_item, lines = CM.clone_spawn(sg_tree, rail_src, rail_new, rail_entity_new, None)
+            sg_out = W.rtpc_to_binary(sg_tree)
+            CM.verify_addition(sg_bytes, sg_out, sg_item.name_hash)
+            report += ['', 'Rail : {} copie sous {}'.format(rail_src, rail_new), 'Origine : ' + sg_src] + lines
+            report += ['Origine : ' + rail_ee_src] + rail_lines
+            produced[SPAWN_SIGHT], produced[rail_entity_new] = sg_out, rail_out
+            rail_files = [SPAWN_SIGHT, rail_entity_new]
+
     step('verification equipment_data, spawn_weapon_defs')
     eq_out, sp_out = W.rtpc_to_binary(eq_tree), W.rtpc_to_binary(sp_tree)
     verifier_equipment(eq_bytes, eq_out, eq_item.name_hash, arme.nom, added)
     CM.verify_addition(sp_bytes, sp_out, sp_item.name_hash)
     produced[EQUIPMENT_DATA], produced[SPAWN_WEAPON] = eq_out, sp_out
 
-    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path]
+    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files
+    if arme.stats:
+        import adf_ajouter_ligne as AL
+        import resoudre_hashes as RH
+        step('equipment_stats_ui')
+        st_bytes, st_src = CM.load(vfs, base, AL.STATS_UI)
+        try:
+            st_out, lines = AL.add_rows(AL.decoder(RH.FileReader(vfs)), st_bytes,
+                                        [(arme.stats_de or arme.source, arme.nom)], values=dict(arme.stats_valeurs),
+                                        own_cells=arme.stats_cellules_propres)
+        except (AL.X.EXls, AL.AE.EAdfEcriture) as e:
+            raise EClone('equipment_stats_ui : {}'.format(e))
+        report += ['Origine : ' + st_src, 'equipment_stats_ui : ligne ajoutee, relue par DECA (original plus cette '
+                   'ligne, rien d\'autre)'] + lines
+        produced[AL.STATS_UI] = st_out
+        order.append(AL.STATS_UI)
     if text_entries:
         step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(text_entries)))
         si_bytes, si_src = CM.load(vfs, base, SL.STRING_IDS)
@@ -373,17 +542,33 @@ def main(argv=None):
     ap.add_argument('--compatibles', metavar='A,B,C',
                     help='objets (munitions, lunettes) qui recoivent la nouvelle arme (defaut : tous ceux qui listent la source)')
     ap.add_argument('--etiquettes', metavar='A,B,C', help='etiquettes de spawn, a la place de celles de la source')
+    ap.add_argument('--sans-lunettes', action='store_true',
+                    help='ne pas ajouter l\'arme au .attachtunec des lunettes compatibles (sans cela, une lunette '
+                         'montee sur le clone n\'a pas de position et n\'apparait pas)')
+    ap.add_argument('--sans-rail', action='store_true',
+                    help='ne pas copier le rail <arme>_rail_01 de spawn_sight_defs.bin (par defaut : copie)')
+    ap.add_argument('--sans-stats', action='store_true',
+                    help='ne pas ajouter de ligne a equipment_stats_ui.bin (par defaut : copie de celle de la source)')
+    ap.add_argument('--stats-de', metavar='OBJET', help='ligne de stats copiee de celle d\'OBJET (defaut : la source)')
+    ap.add_argument('--stat', action='append', default=[], metavar='COLONNE=VALEUR',
+                    help='valeur d\'une colonne de la ligne de stats (option repetable), ex : "Accuracy=80"')
+    ap.add_argument('--stats-cellules-propres', action='store_true',
+                    help='chaque case de la ligne de stats a sa propre cellule')
     ap.add_argument('--sortie', required=True, help='dossier de sortie ; les fichiers sont ecrits dans SORTIE\\dropzone')
     ap.add_argument('--base', help='dossier au format dropzone dont partir, s\'il contient deja ces fichiers')
     ap.add_argument('--ecraser', action='store_true', help='remplacer des fichiers deja presents dans la sortie')
     args = ap.parse_args(argv)
+    if args.sans_stats and (args.stats_de or args.stat or args.stats_cellules_propres):
+        raise SystemExit('ERREUR : --sans-stats est incompatible avec --stats-de, --stat et --stats-cellules-propres')
+    import adf_ajouter_ligne as AL
     try:
         reglages = CM.parse_assignments(args.reglage, '--reglage')
     except EClone as e:
         raise SystemExit('ERREUR : {}'.format(e))
     arme = Arme(source=args.source, nom=args.nom, libelle=args.libelle, prix=args.prix,
                 nom_affiche=list(args.nom_affiche), description=list(args.description), champs=list(args.champ),
-                reglages=reglages,
+                reglages=reglages, lunettes=not args.sans_lunettes, rail=not args.sans_rail, stats=not args.sans_stats, stats_de=args.stats_de,
+                stats_valeurs=AL.parse_values(args.stat), stats_cellules_propres=args.stats_cellules_propres,
                 compatibles=[c.strip() for c in args.compatibles.split(',') if c.strip()] if args.compatibles else None,
                 etiquettes=[t.strip() for t in args.etiquettes.split(',') if t.strip()] if args.etiquettes is not None else None)
     out_root = Path(args.sortie).expanduser().resolve() / 'dropzone'
