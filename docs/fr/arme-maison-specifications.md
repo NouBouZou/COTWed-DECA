@@ -79,15 +79,16 @@ Sait faire (testé) :
 
 **Validé en jeu (2026-12-22)** : Ranger .243 à canon allongé de 150 mm (346 sommets sur 2 057 déplacés de -0,15 m, os `pipe` déplacé dans le squelette) : le jeu l'accepte et il fonctionne parfaitement. Les fichiers que produit `deformer_arme.py` sont identiques à l'octet à ceux de ce mod (`D:\dev\mods\essai_maillage_os`). C'est une déformation du maillage existant : mêmes sommets en nombre, mêmes os, mêmes textures, mêmes poids de peau.
 
-**Manque pour votre modèle d'arme** :
-1. **Un import de maillage** : ni OBJ, ni FBX, ni glTF n'est lu. Le pipeline de la cartouche génère sa géométrie par révolution.
-2. **L'écriture d'un maillage skinné neuf** : on sait réécrire un `.meshc` skinné et en déplacer des sommets, pas en fabriquer un avec un autre nombre de sommets, d'autres poids de peau ou d'autres os (`cartouche.py` écrit `IsSkinnedMesh = 0`, un sous-maillage, un matériau, deux flux fixes).
-3. **L'écriture d'un squelette `.bsk` neuf** (Havok) : on modifie un flottant sur place ; un autre nombre d'os, une autre hiérarchie ou de nouvelles animations (`.ban`) ne s'écrivent pas.
-4. **Un `.modelc` d'arme neuf** : on sait changer le chemin du maillage d'un `.modelc` existant ; fabriquer un modèle avec ses propres matériaux et textures demande un gabarit d'arme (`amf_ecriture.py` ne connaît que le schéma de la cartouche pour fabriquer).
-5. **Un format de sortie de votre côté** : à décider avec vous (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages).
+**Arme maison complète, validée en jeu (2026-12-22)** : la Mossberg Patriot .243, modèle neuf (9 087 + 6 021 sommets, textures de 4096 px), indépendante de la Ranger sauf pour le son. Outils : `cotw/arme_maison.py` (fiche JSON), `cotw/corps_arme.py` (maillage à os, `.modelc`, `.bsk`, entité), `cotw/texture_arme.py` (PNG vers `.ddsc` et `.hmddsc`), `cloner_arme.py` (arme, icône, textes, stats). Depuis le projet DECA, ils redonnent les 35 fichiers du mod à l'octet près. Mode d'emploi : [armes.md](armes.md).
 
-Jalon suivant : le plus petit pas au-delà de la déformation est un maillage skinné de même squelette mais d'un autre nombre de sommets (par exemple, le même canon, remaillé), pour prouver que le jeu accepte un `.meshc` dont le nombre de sommets change, avant d'y mettre votre modèle.
+**Ce qui est fait en dehors de DECA** : la géométrie, le dépliage des UV et la peinture des textures (Blender, scripts dans `D:\dev\scripts_agent_opus`). DECA lit la géométrie d'un `.npz` ; il ne lit ni OBJ, ni FBX, ni glTF.
+
+**Manque encore** :
+1. **Un import de maillage standard** (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages) à la place du `.npz` propre à la chaîne Blender.
+2. **Un squelette autre que celui de la Ranger** : le corps ne prend que les os de la Ranger (un os par pièce, poids de 100 %). Un autre nombre d'os, une autre hiérarchie ou de nouvelles animations (`.ban`) ne s'écrivent pas (`.bsk` : un seul flottant modifié sur place).
+3. **Un gabarit de `.modelc` autre que celui de la Ranger** : deux matériaux (métal, crosse).
+4. **Le son propre à l'arme.**
 
 ## 10. Non vérifié
 
-Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec un maillage skinné dont le nombre de sommets ou les poids de peau changent (seule la déformation de sommets existants est validée en jeu), rôle exact de l'os `pipe` dans le jeu (son déplacement accompagne l'allongement du canon ; non comparé à la variante sans déplacement d'os).
+Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec des poids de peau sur plusieurs os (la Patriot n'a qu'un os par pièce), rôle exact de l'os `pipe` dans le jeu (son déplacement accompagne l'allongement du canon ; non comparé à la variante sans déplacement d'os).
