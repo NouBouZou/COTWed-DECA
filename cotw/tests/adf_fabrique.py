@@ -462,6 +462,98 @@ def ammotune(instance_name: str, levels=(2, 3, 4, 5, 6), mass: float = 0.00616) 
 
 
 # ---------------------------------------------------------------------------
+# Reglage de tir (.wtunec) : types, hash, tailles et offsets releves dans weapon_rifles_243.wtunec du jeu
+# (2026-12-21) : instance de 552 octets, trois tableaux chaines (1, 3 et 8 elements). Les valeurs de degats, recul,
+# dispersion, trace et zeroing sont celles de la .243 ; tracer_time_to_live et les decalages de lunette sont
+# plausibles mais inventes.
+# ---------------------------------------------------------------------------
+T_WTUNE, A_BULLETW, T_BULLETW, T_BULLET = 0xdb5ed513, 0x4af64f3b, 0xc098a4b4, 0x8ab0dc0d
+T_WBASE, T_RECOIL, T_SCATTER, T_RUMBLE, T_BBASE = 0xecd411a9, 0x581e3d51, 0x55b2d4d2, 0xab9e7ab6, 0x80b04843
+T_IA_FLOAT, T_UI = 0xa40b1faa, 0xd67f3cfe
+A_ZERO, T_ZERO, A_ZOVR, T_ZOVR, A_ZSCOPE, T_ZSCOPE = 0x90d0833d, 0xdd1c2925, 0x2bf09fbf, 0xdcd38cfb, 0xcdf1e86f, 0xb533ba71
+A_SCOPEOFF, T_SCOPEOFF = 0x35c7dc4f, 0x274f7625
+ZEROING_243 = [(75.0, 0.043), (150.0, 0.081), (300.0, 0.1533)]
+SCOPES_243 = ['iron_sights', 'red_dot', 'scope_2x', 'scope_4x', 'scope_6x', 'scope_9x', 'scope_12x', 'scope_16x']
+
+
+def armetune(instance_name: str = '0', damage: float = 130.0, velocity: float = 600.0) -> bytes:
+    """Reglage de tir (WeaponTuning, 96 octets + tableaux) avec les types et la disposition de la .243."""
+    from deca.ff_adf import typedef_f32 as F32, typedef_u8 as U8, typedef_s8 as S8
+    t = Types()
+    f4 = lambda *names_offsets: [(n, F32, 4, o) for n, o in names_offsets]          # noqa: E731
+    t.struct('WeaponTuning', T_WTUNE, 96, 8, [
+        ('bullet_weapon', A_BULLETW, 8, 0), ('kinetic_energy', F32, 4, 16), ('trigger_sensitivity', T_IA_FLOAT, 4, 20),
+        ('weapon_wobble_modifier', F32, 4, 28), ('weapon_recoil_penalty', F32, 4, 32), ('ZeroingIndex', S8, 1, 36),
+        ('ZeroingSettings', A_ZERO, 8, 40), ('HorizontalOffset', F32, 4, 56), ('VerticalOffset', F32, 4, 60),
+        ('DepthOffset', F32, 4, 64), ('DefaultWeaponPitch', F32, 4, 68), ('ScopeOffsetSettings', A_SCOPEOFF, 8, 72),
+        ('UISettings', T_UI, 4, 88), ('unlimited_ammo', U8, 1, 92)])
+    t.array('A[BulletWeaponTunings]', A_BULLETW, T_BULLETW)
+    t.struct('BulletWeaponTunings', T_BULLETW, 144, 4, [('tuning', T_BULLET, 4, 0)])
+    t.struct('BulletWeaponTuning', T_BULLET, 144, 4, [
+        ('base_tuning', T_WBASE, 4, 0), ('bullet_base_tuning', T_BBASE, 4, 108), ('bullet_is_explosive', U8, 1, 140)])
+    t.struct('WeaponTuningBase', T_WBASE, 108, 4, f4(
+        ('impulse', 0), ('vehicle_damage_factor', 4), ('vehicle_impulse_factor', 8), ('object_damage_factor', 12),
+        ('object_impulse_factor', 16), ('damage', 20)) + [
+        ('recoil', T_RECOIL, 4, 24), ('scatter', T_SCATTER, 4, 56), ('rumble', T_RUMBLE, 4, 100)])
+    t.inline_array('IA[float]', T_IA_FLOAT, F32, 2, 4)
+    t.struct('RecoilSettings', T_RECOIL, 32, 4, [('recoil_yaw', T_IA_FLOAT, 4, 0), ('recoil_pitch', T_IA_FLOAT, 4, 8)] + f4(
+        ('recoil_first_shot_multiplier', 16), ('recoil_recover_percentage', 20), ('recoil_recover_speed', 24),
+        ('recoil_apply_speed', 28)))
+    t.struct('ScatterSettings', T_SCATTER, 44, 4, f4(
+        ('scatter_minimum', 0), ('scatter_maximum', 4), ('scatter_per_shot', 8), ('scatter_multiplier_movement', 12),
+        ('scatter_multiplier_aiming', 16), ('scatter_recover_rate', 20), ('scatter_reset_time', 24)) + [
+        ('scatter_clamp_horizontal', T_IA_FLOAT, 4, 28), ('scatter_clamp_vertical', T_IA_FLOAT, 4, 36)])
+    t.struct('RumbleSettings', T_RUMBLE, 8, 4, f4(('rumble_time', 0), ('rumble_strength', 4)))
+    t.struct('BulletWeaponTuningBase', T_BBASE, 32, 4, f4(
+        ('tracer_fire_velocity', 0), ('tracer_fire_length', 4), ('tracer_fire_width', 8), ('tracer_expand_width', 12),
+        ('tracer_time_to_live', 16), ('smoke_trail_tile_size', 20)) + [
+        ('tracer_per_smoke_trail', U8, 1, 24), ('bullets_per_tracer', U8, 1, 25), ('tracer_texture_type', U8, 1, 26),
+        ('gravity_on', U8, 1, 27), ('gravity_strength', F32, 4, 28)])
+    t.array('A[ZeroingSettings]', A_ZERO, T_ZERO)
+    t.struct('ZeroingSettings', T_ZERO, 48, 8, f4(('zero_distance', 0), ('angle', 4), ('horizontal_angle', 8)) + [
+        ('BulletOverrides', A_ZOVR, 8, 16), ('ScopeModifiers', A_ZSCOPE, 8, 32)])
+    t.array('A[ZeroingSettingBulletOverride]', A_ZOVR, T_ZOVR)
+    t.struct('ZeroingSettingBulletOverride', T_ZOVR, 12, 4, [('BulletName', T_SH_TUNE, 4, 0)] + f4(
+        ('Angle', 4), ('HorizontalAngle', 8)))
+    t.stringhash('StringHash_48c5294d_4', T_SH_TUNE)
+    t.array('A[ZeroingSettingScopeModifier]', A_ZSCOPE, T_ZSCOPE)
+    t.struct('ZeroingSettingScopeModifier', T_ZSCOPE, 12, 4, [('ScopeName', T_SH_TUNE, 4, 0)] + f4(
+        ('AngleModifier', 4), ('HorizontalAngleModifier', 8)))
+    t.array('A[ScopeOffsetSettings]', A_SCOPEOFF, T_SCOPEOFF)
+    t.struct('ScopeOffsetSettings', T_SCOPEOFF, 20, 4, [('ScopeNameHash', T_SH_TUNE, 4, 0)] + f4(
+        ('HorizontalOffset', 4), ('VerticalOffset', 8), ('DepthOffset', 12), ('WeaponPitch', 16)))
+    t.struct('UISettings', T_UI, 4, 4, f4(('reticle_offset_in_fov_fraction', 0)))
+
+    b = Blob(96)
+    # un seul BulletWeaponTuning : base_tuning @0, bullet_base_tuning @108, bullet_is_explosive @140
+    bullet = bytearray(144)
+    struct.pack_into('<6f', bullet, 0, 150.0, 0.0, 0.075, 1.75, 15.0, damage)
+    struct.pack_into('<2f2f4f', bullet, 24, -0.075, 0.075, 0.1, 0.15, 1.0, 0.7, 0.19, 2.0)
+    struct.pack_into('<7f2f2f', bullet, 56, 0.75, 1.125, 0.5, 2.0, 0.0, 0.1, 2.0, -1.0, 1.0, -1.0, 1.0)
+    struct.pack_into('<2f', bullet, 100, 0.2, 1.0)
+    struct.pack_into('<6f4Bf', bullet, 108, velocity, 5.0, 0.03, 2.0, 0.0, 5.0, 1, 0, 0, 1, 9.82)
+    b.pointer(0, b.alloc(bytes(bullet), 8))
+    b.put(8, '<II', 1, 0)
+    zero = bytearray(48 * len(ZEROING_243))
+    for k, (dist, angle) in enumerate(ZEROING_243):
+        struct.pack_into('<3f', zero, 48 * k, dist, angle, 0.0)
+    b.pointer(40, b.alloc(bytes(zero), 8))
+    b.put(48, '<II', len(ZEROING_243), 0)
+    scope = bytearray(20 * len(SCOPES_243))
+    for k, name in enumerate(SCOPES_243):
+        struct.pack_into('<I4f', scope, 20 * k, int(hash32_func(name.encode())), 0.0, -0.001 * k, 0.185, 0.0)
+    b.pointer(72, b.alloc(bytes(scope), 8))
+    b.put(80, '<II', len(SCOPES_243), 0)
+    b.put(20, '<2f', 0.9, 0.3)                       # trigger_sensitivity
+    b.put(28, '<f', 0.9)                             # weapon_wobble_modifier
+    b.put(60, '<f', -0.00015)                        # VerticalOffset
+    b.link()
+    return build(t, [(instance_name, T_WTUNE, bytes(b.b))],
+                 stringhashes=[(n.encode(), int(hash32_func(n.encode()))) for n in SCOPES_243],
+                 order='noms_a_la_fin', comment=b'WeaponTuning_adf.adf in THP')
+
+
+# ---------------------------------------------------------------------------
 # Modele 3D (.modelc) : seule la table des chaines hachees compte pour les outils (fichiers que charge le modele)
 # ---------------------------------------------------------------------------
 T_AMF_MODEL = 0xf7c20a69
