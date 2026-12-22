@@ -74,17 +74,20 @@ Drapeaux de lunette de la Ranger : `weapon_has_scope` = 0 et `weapon_has_special
 
 Sait faire (testé) :
 - cloner une arme entière avec son propre réglage de tir (`cotw/cloner_arme.py`), ses stats, ses lunettes et son rail ;
-- écrire un modèle de cartouche (`cartouche.py`, `amf_ecriture.py`, `modele_munition.py`) avec relecture par DECA.
+- écrire un modèle de cartouche (`cartouche.py`, `amf_ecriture.py`, `modele_munition.py`) avec relecture par DECA ;
+- **déformer le modèle d'une arme clonée** (`cotw/deformer_arme.py`, `cotw/modele_maillage.py`, tests dans `cotw/tests/test_deformer_arme.py`) : déplacer des sommets de son `.meshc` skinné (positions décodées, déplacées, re-quantifiées ; boîtes englobantes recalculées), rediriger son `.modelc` vers ce nouveau maillage, déplacer un os de son squelette `.bsk` (un seul nombre changé sur place) et réécrire l'entité `.ee` pour désigner ces trois fichiers. Les fichiers produits sont relus à l'octet près (`amf_ecriture.verifier_aller_retour`).
+
+**Validé en jeu (2026-12-22)** : Ranger .243 à canon allongé de 150 mm (346 sommets sur 2 057 déplacés de -0,15 m, os `pipe` déplacé dans le squelette) : le jeu l'accepte et il fonctionne parfaitement. Les fichiers que produit `deformer_arme.py` sont identiques à l'octet à ceux de ce mod (`D:\dev\mods\essai_maillage_os`). C'est une déformation du maillage existant : mêmes sommets en nombre, mêmes os, mêmes textures, mêmes poids de peau.
 
 **Manque pour votre modèle d'arme** :
-1. **Un import de maillage** : le pipeline de la cartouche génère sa géométrie par révolution, il ne lit ni OBJ, ni FBX, ni glTF.
-2. **L'écriture d'un maillage skinné** : `cartouche.py` écrit `IsSkinnedMesh = 0` et n'a ni poids ni indices d'os ; il n'écrit qu'un sous-maillage, un matériau, deux flux fixes.
-3. **L'écriture du squelette `.bsk`** (Havok) : DECA le lit, mais ne l'écrit pas.
-4. **Un gabarit de `.modelc` d'arme** : `amf_ecriture.py` ne connaît que le schéma de la cartouche.
+1. **Un import de maillage** : ni OBJ, ni FBX, ni glTF n'est lu. Le pipeline de la cartouche génère sa géométrie par révolution.
+2. **L'écriture d'un maillage skinné neuf** : on sait réécrire un `.meshc` skinné et en déplacer des sommets, pas en fabriquer un avec un autre nombre de sommets, d'autres poids de peau ou d'autres os (`cartouche.py` écrit `IsSkinnedMesh = 0`, un sous-maillage, un matériau, deux flux fixes).
+3. **L'écriture d'un squelette `.bsk` neuf** (Havok) : on modifie un flottant sur place ; un autre nombre d'os, une autre hiérarchie ou de nouvelles animations (`.ban`) ne s'écrivent pas.
+4. **Un `.modelc` d'arme neuf** : on sait changer le chemin du maillage d'un `.modelc` existant ; fabriquer un modèle avec ses propres matériaux et textures demande un gabarit d'arme (`amf_ecriture.py` ne connaît que le schéma de la cartouche pour fabriquer).
 5. **Un format de sortie de votre côté** : à décider avec vous (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages).
 
-Premier jalon proposé, sans modèle neuf : refabriquer la Ranger à l'identique (relire son `.meshc`, le réécrire octet pour octet, puis changer un sommet) pour prouver que l'écriture d'un maillage skinné marche, avant d'y mettre votre modèle.
+Jalon suivant : le plus petit pas au-delà de la déformation est un maillage skinné de même squelette mais d'un autre nombre de sommets (par exemple, le même canon, remaillé), pour prouver que le jeu accepte un `.meshc` dont le nombre de sommets change, avant d'y mettre votre modèle.
 
 ## 10. Non vérifié
 
-Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec un maillage skinné fabriqué.
+Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec un maillage skinné dont le nombre de sommets ou les poids de peau changent (seule la déformation de sommets existants est validée en jeu), rôle exact de l'os `pipe` dans le jeu (son déplacement accompagne l'allongement du canon ; non comparé à la variante sans déplacement d'os).
