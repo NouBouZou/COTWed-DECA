@@ -9,7 +9,9 @@ Une arme du jeu vit en quatre endroits :
   * settings/spawn_weapon_defs.bin : nom de l'objet, etiquettes, chemin de l'entite .ee ;
   * l'entite .ee (archive SARC) : modele, sons, effets, et le reglage de l'arme (.wtunec, ADF WeaponTuning) que
     le RTPC .epe designe par un chemin texte (propriete tuning_file, extension .wtune) ;
-  * string_ids.stringlookup : nom et description affiches.
+  * string_ids.stringlookup : nom et description affiches ;
+  * l'icone (display_icon, textures/ui/items/weapons/<nom>_alpha.ddsc) : --icone la fabrique depuis une image,
+    --icone-de copie celle d'un autre objet (comme pour une munition).
 
 La copie reçoit sa propre entite et son propre .wtunec (renomme <nom>.wtunec, tuning_file corrige) : ses valeurs
 (degats, dispersion, recul, vitesse de la balle, zero des lunettes...) se changent sans toucher la source.
@@ -57,9 +59,13 @@ class Arme:
     stats_valeurs: Dict[str, str] = field(default_factory=dict)   # COLONNE -> valeur (voir adf_ajouter_ligne.py)
     stats_cellules_propres: bool = False
     lunettes: bool = True                         # placer l'arme sur les lunettes compatibles (.attachtunec de chaque lunette)
-    rail: bool = True                             # copier aussi l'entree <arme>_rail_01 de spawn_sight_defs.bin (hypothese : monte les lunettes)
+    rail: bool = True                             # copier aussi l'entree <arme>_rail_01 de spawn_sight_defs.bin (necessaire : valide en jeu)
+    icone: Optional[str] = None                   # image (PNG...) dont fabriquer l'icone de l'arme (icone.py)
+    icone_de: Optional[str] = None                # objet dont copier l'icone
 
     def valider(self):
+        if self.icone and self.icone_de:
+            raise EClone('--icone et --icone-de sont incompatibles')
         if not self.nom or not self.nom.isascii() or not self.nom.replace('_', '').isalnum():
             raise EClone('nom "{}" refuse : lettres ASCII, chiffres et _ seulement'.format(self.nom))
         if self.nom == self.source:
@@ -420,6 +426,13 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
         report.append('  champ {} : {} -> {}'.format(fld, old, new))
     text_entries, lines = CM.display_keys(eq_item, arme.nom, arme.nom_affiche, arme.description)
     report += lines
+    icones: List[str] = []
+    if arme.icone or arme.icone_de:
+        step('icone')
+        v_icon, icon_bytes, lines = CM.own_icon(vfs, eq_tree, eq_item, arme, lambda v: CM.load(vfs, base, v))
+        report += lines
+        produced[v_icon] = icon_bytes
+        icones.append(v_icon)
     added, lines = ajouter_compatibilite(eq_tree, arme.source, arme.nom, arme.compatibles)
     report += ['  compatibilite : {} objet(s) nomment aussi la nouvelle arme'.format(added)] + lines
 
@@ -483,7 +496,7 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     CM.verify_addition(sp_bytes, sp_out, sp_item.name_hash)
     produced[EQUIPMENT_DATA], produced[SPAWN_WEAPON] = eq_out, sp_out
 
-    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files
+    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files + icones
     if arme.stats:
         import adf_ajouter_ligne as AL
         import resoudre_hashes as RH
@@ -539,6 +552,10 @@ def main(argv=None):
     ap.add_argument('--reglage', action='append', default=[], metavar='CHAMP=VALEUR',
                     help='change un champ du reglage .wtunec de la nouvelle arme (option repetable), ex : damage=260 ; '
                          'champs : python cotw\\armetune.py PROJET CHEMIN.wtunec')
+    ap.add_argument('--icone', metavar='IMAGE',
+                    help='icone de la nouvelle arme, fabriquee depuis cette image (voir icone.py ; l\'en-tete est celui de '
+                         'l\'icone de la source)')
+    ap.add_argument('--icone-de', metavar='OBJET', help='copie l\'icone d\'un autre objet du jeu')
     ap.add_argument('--compatibles', metavar='A,B,C',
                     help='objets (munitions, lunettes) qui recoivent la nouvelle arme (defaut : tous ceux qui listent la source)')
     ap.add_argument('--etiquettes', metavar='A,B,C', help='etiquettes de spawn, a la place de celles de la source')
@@ -565,7 +582,8 @@ def main(argv=None):
         reglages = CM.parse_assignments(args.reglage, '--reglage')
     except EClone as e:
         raise SystemExit('ERREUR : {}'.format(e))
-    arme = Arme(source=args.source, nom=args.nom, libelle=args.libelle, prix=args.prix,
+    arme = Arme(source=args.source, nom=args.nom, libelle=args.libelle, prix=args.prix, icone=args.icone,
+                icone_de=args.icone_de,
                 nom_affiche=list(args.nom_affiche), description=list(args.description), champs=list(args.champ),
                 reglages=reglages, lunettes=not args.sans_lunettes, rail=not args.sans_rail, stats=not args.sans_stats, stats_de=args.stats_de,
                 stats_valeurs=AL.parse_values(args.stat), stats_cellules_propres=args.stats_cellules_propres,

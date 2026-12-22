@@ -20,6 +20,7 @@ import armetune as AR  # noqa: E402
 import cloner_arme as CA  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import test_cloner_munition as T  # noqa: E402
+import texture_fabrique as TF  # noqa: E402
 import deca.ff_rtpc_write as W  # noqa: E402
 from deca.ff_rtpc import Rtpc, k_type_str  # noqa: E402
 
@@ -284,6 +285,72 @@ class TestConstruire(unittest.TestCase):
             CA.Arme(WEAPON, WEAPON).valider()
         with self.assertRaises(CA.EClone):
             CA.Arme(WEAPON, 'nom avec espace').valider()
+
+
+ICON_OLD = 'textures/ui/items/weapons/' + WEAPON + '_alpha.ddsc'
+ICON_NEW = 'textures/ui/items/weapons/' + NEW + '_alpha.ddsc'
+
+
+def equipment_with_icon() -> bytes:
+    tree = W.rtpc_from_bytes(T.equipment_tree())
+    _, item = CM.find_item(tree.root_node, WEAPON, CM.H_NAME)
+    item.prop_table.append(W.make_prop('display_icon', k_type_str, ICON_OLD.replace('/', '\\').encode()))
+    item.prop_table.sort(key=lambda p: p.name_hash)
+    return W.rtpc_to_binary(tree)
+
+
+class TestIcone(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.modele = TF.icone_ddsc()
+        for v, data in ((CM.EQUIPMENT_DATA, equipment_with_icon()), (CM.SPAWN_WEAPON, spawn_weapons()),
+                        (EE, entity_bytes()), (ICON_OLD, self.modele)):
+            (self.base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / Path(v)).write_bytes(data)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def arme(self, **kw):
+        return CA.Arme(WEAPON, NEW, stats=False, rail=False, **kw)
+
+    def display_icon(self, res):
+        tree = W.rtpc_from_bytes(dict(res.fichiers)[CM.EQUIPMENT_DATA])
+        out = {}
+        for name in (WEAPON, NEW):
+            _, item = CM.find_item(tree.root_node, name, CM.H_NAME)
+            out[name] = bytes(W.node_get_prop(item, CM.H_DISPLAY_ICON).data).decode()
+        return out
+
+    def test_icon_made_from_an_image(self):
+        from PIL import Image
+        png = self.base / 'arme.png'
+        Image.fromarray(TF.cartouches(128, 64), 'RGBA').save(str(png))
+        res = CA.construire(None, self.arme(icone=str(png)), self.base)
+        self.assertIn(ICON_NEW, res.chemins())
+        icons = self.display_icon(res)
+        self.assertEqual(icons[NEW], ICON_NEW.replace('/', '\\'))
+        self.assertEqual(icons[WEAPON], ICON_OLD.replace('/', '\\'))      # la source garde la sienne
+        data = dict(res.fichiers)[ICON_NEW]
+        self.assertEqual(data[:128], self.modele[:128])
+        self.assertEqual(len(data), len(self.modele))
+
+    def test_icon_copied_from_another_item(self):
+        res = CA.construire(None, self.arme(icone_de=WEAPON), self.base)
+        self.assertEqual(dict(res.fichiers)[ICON_NEW], self.modele)
+        self.assertEqual(self.display_icon(res)[NEW], ICON_NEW.replace('/', '\\'))
+
+    def test_without_option_the_icon_is_kept(self):
+        res = CA.construire(None, self.arme(), self.base)
+        self.assertNotIn(ICON_NEW, res.chemins())
+        self.assertEqual(self.display_icon(res)[NEW], ICON_OLD.replace('/', '\\'))
+
+    def test_refusals(self):
+        with self.assertRaises(CA.EClone):
+            self.arme(icone='a.png', icone_de=WEAPON).valider()
+        with self.assertRaises(CA.EClone):
+            CA.construire(None, self.arme(icone=str(self.base / 'absente.png')), self.base)
 
 
 if __name__ == '__main__':
