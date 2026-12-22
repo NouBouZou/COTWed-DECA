@@ -259,6 +259,10 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
     for p in (RANGER + '.meshc', RANGER + '.modelc', RANGER_OS_BSK + '.bsk'):
         if donnees.get(p) is None:
             raise ECorps('l\'entite ne contient pas {} (entite d\'une arme clonee de la Ranger .243 attendue)'.format(p))
+    ecarts = TA.controler_entetes([(s, donnees[v]) for _, s, v in textures_ranger() if donnees.get(v) is not None])
+    if ecarts:
+        raise ECorps('en-tete des textures : ' + '; '.join(ecarts))
+    log.append('  en-tetes : les textures de la Ranger sont redonnees a l\'octet pres')
     neuf: Dict[str, bytes] = {}
     chemins = {RANGER + '.meshc': corps.modele + '.meshc', RANGER + '.modelc': corps.modele + '.modelc',
                RANGER_OS_BSK + '.bsk': corps.squelette + '.bsk'}
@@ -307,6 +311,44 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
 # Ligne de commande
 # ---------------------------------------------------------------------------
 
+def _convertir(tache):
+    from PIL import Image
+    png, suffixe = tache
+    return TA.convertir(np.asarray(Image.open(png)), suffixe)
+
+
+def convertir_textures(corps: Corps, dossier_png: Path) -> Dict[str, bytes]:
+    """Les 8 PNG ``<prefixe>_<matiere>_<suffixe>.png`` du dossier -> {chemin du jeu: octets} des 8 .ddsc et des 8
+    .hmddsc (4 processus ; une texture de 4096 px demande une a deux minutes)."""
+    taches = [(str(Path(dossier_png) / '{}_{}_{}.png'.format(corps.prefixe, m, s)), s) for m, s, _ in textures_ranger()]
+    manquants = [t[0] for t in taches if not Path(t[0]).is_file()]
+    if manquants:
+        raise ECorps('images introuvables : ' + ', '.join(manquants))
+    textures: Dict[str, bytes] = {}
+    sorties = [corps.texture(m, s) for m, s, _ in textures_ranger()]
+    try:
+        with ProcessPoolExecutor(4) as ex:
+            for chemin, (petit, grand) in zip(sorties, ex.map(_convertir, taches, chunksize=1)):
+                textures[chemin] = petit
+                textures[chemin[:-len('.ddsc')] + '.hmddsc'] = grand
+    except TA.ETextureArme as e:
+        raise ECorps(str(e))
+    return textures
+
+
+def lire_textures(corps: Corps, dropzone: Path) -> Dict[str, bytes]:
+    """Textures deja converties : les .ddsc et .hmddsc du corps dans un dossier au format dropzone."""
+    textures: Dict[str, bytes] = {}
+    for m, s, _ in textures_ranger():
+        for ext in ('.ddsc', '.hmddsc'):
+            p = corps.texture(m, s)[:-len('.ddsc')] + ext
+            f = Path(dropzone) / p
+            if not f.is_file():
+                raise ECorps('texture introuvable : {}'.format(f))
+            textures[p] = f.read_bytes()
+    return textures
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Corps d\'une arme maison (geometrie et textures) -> fichiers du jeu.')
     ap.add_argument('--entite', required=True, help='entite .ee d\'une arme clonee de la Ranger .243')
@@ -323,24 +365,8 @@ def main(argv=None):
     fichier = Path(args.entite)
     try:
         corps.valider()
-        racine_png = Path(args.textures)
-        taches = [(str(racine_png / '{}_{}_{}.png'.format(corps.prefixe, m, s)), s, None) for m, s, _ in textures_ranger()]
-        manquants = [t[0] for t in taches if not Path(t[0]).is_file()]
-        if manquants:
-            raise ECorps('images introuvables : ' + ', '.join(manquants))
-        textures: Dict[str, bytes] = {}
-        sorties = [corps.texture(m, s) for m, s, _ in textures_ranger()]
-        with ProcessPoolExecutor(4) as ex:
-            for chemin, (petit, grand) in zip(sorties, ex.map(_convertir, [(t[0], t[1]) for t in taches], chunksize=1)):
-                textures[chemin] = petit
-                textures[chemin[:-len('.ddsc')] + '.hmddsc'] = grand
+        textures = convertir_textures(corps, Path(args.textures))
         log: List[str] = []
-        anciennes = {e.path: e.data for e in S.parse(fichier.read_bytes()).entries}
-        ecarts = TA.controler_entetes([(s, anciennes[vieux]) for _, s, vieux in textures_ranger()
-                                       if anciennes.get(vieux) is not None])
-        if ecarts:
-            raise ECorps('en-tete des textures : ' + '; '.join(ecarts))
-        log.append('  en-tetes : les textures de la Ranger sont redonnees a l\'octet pres')
         fichiers = assembler(fichier.read_bytes(), args.chemin_ee or DA._chemin_ee(fichier), np.load(args.geo), corps,
                              textures, log)
     except (ECorps, DA.EDeformer, S.ESarc, OSError) as e:
@@ -354,12 +380,6 @@ def main(argv=None):
     print('\n'.join(log))
     print('{} fichiers ecrits sous {}'.format(len(fichiers), racine))
     return 0
-
-
-def _convertir(tache):
-    from PIL import Image
-    png, suffixe = tache
-    return TA.convertir(np.asarray(Image.open(png)), suffixe)
 
 
 if __name__ == '__main__':
