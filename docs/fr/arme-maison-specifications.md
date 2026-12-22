@@ -1,0 +1,90 @@
+# Arme maison : spécifications du modèle 3D
+
+Relevé du 2026-12-22 sur la Ranger .243 (`equipment_weapon_ba_rifle_243_01`), build 3413561. Tout ce qui est marqué **vérifié** a été relu dans les fichiers du jeu avec les outils de DECA. Ce qui est marqué **hypothèse** n'a pas été testé en jeu. Un modèle d'arme maison est une première : rien ci-dessous n'a encore été essayé avec un modèle fabriqué.
+
+## 1. Ce qu'il faut fournir
+
+Pour une arme de type fusil à verrou, comme la Ranger :
+
+- **un maillage du corps de l'arme** (crosse, fût, canon, culasse), en deux sous-maillages comme l'original : « detail » (métal) et « stock » (crosse) ;
+- **un squelette** de 21 os, aux noms et dans l'ordre de la section 3 (le même que la Ranger, pour réutiliser ses animations) ;
+- **des textures** : diffuse, normale et matière pour chaque partie ;
+- éventuellement **un rail** (petit maillage séparé) si l'arme porte des lunettes.
+
+Le jeu n'a ni matériau externe ni LOD pour ces modèles : le matériau est dans le `.modelc`, et il y a un seul niveau de détail.
+
+## 2. Fichiers du jeu à remplacer (Ranger)
+
+Dossier `models/hp_weapons/rifle_bolt_action_01/` :
+
+- `w_carbon_rifle_body.modelc` (3,7 Ko, ADF `AmfModel`) : désigne le maillage, un matériau par sous-maillage, les textures ;
+- `w_carbon_rifle_body.meshc` (134 Ko, ADF `AmfMeshHeader`) : sommets et indices ;
+- `w_carbon_rifle_rail.modelc` / `.meshc` (3 Ko / 8 Ko) : le rail, 48 sommets, 42 triangles ;
+- squelette : `animations/skeletons/hp_weapons/w_carbon_bolt_action_01.bsk` (2,9 Ko, Havok, pas un ADF).
+
+Textures du corps, toutes en `.ddsc` sous `textures/` : `rifle_bolt_action_stock_01_dif/nrm/mpm`, `rifle_bolt_action_detail_01_dif/nrm/mpm`, `rifle_w_carbon_bolt_action_stock_rgb` et `..._detail_rgb`. Les `dummy_*` (`textures/dummies/`) sont des textures neutres du moteur, déjà dans le jeu : on les référence, on ne les fournit pas.
+
+## 3. Squelette (vérifié)
+
+21 os, nom et ordre à respecter (indice entre parenthèses). Seules les translations de référence comptent, les rotations sont quasi nulles. Les unités sont supposées en mètres (hypothèse).
+
+`Reference` (-1) puis, tous enfants de l'indice 1 sauf indication : `weapon_handle` (0), `scope_attach` (1, position 0 ; 0,1149 ; -0,1638), `weapon_camera_position`, `mag_release_button`, `shoulder`, `pipe` (position 0 ; 0,0753 ; -0,7751 : l'extrémité du canon, qui pointe vers -Z), `bolt`, `trigger`, `left_hand_default_IKT`, `bolt_back`, `bolt_button`, `magazine_worldParent` (rotation de 180° autour de Y), `magazine` (enfant de `magazine_worldParent`), `ammo_used_worldParent`, `ammo_used` (enfant du précédent), `ammo_reload_worldParent`, `ammo_reload`, `right_hand_reload_IKT`, `left_hand_reload_IKT`, `right_hand_default_IKT`.
+
+Rôles d'après les noms (hypothèse) : `pipe` bouche du canon, `bolt` culasse, `trigger` gâchette, `magazine` chargeur, `ammo_used` / `ammo_reload` cartouche éjectée / chargée, `*_IKT` cibles des mains, `scope_attach` point d'attache des lunettes, `weapon_camera_position` caméra de visée.
+
+**Animations réutilisables** : les 9 fichiers `.ban` de la Ranger (`animations/hp_weapons/rifle_ba_243_01/` : rechargements `perk01` à `perk04` en vue à la première et à la troisième personne, plus `reload_cycle_01`) ont leurs pistes dans le même ordre que ce squelette (vérifié). Un modèle qui garde ces 21 noms dans cet ordre, avec les mêmes positions de référence, peut les réutiliser tels quels : conclusion probable, non testée. Si les noms ou l'ordre changent, il faut re-cibler les animations. Aucune animation de tir ni de visée n'est dans ce fichier : elles viennent d'ailleurs (non trouvé).
+
+## 4. Maillage (vérifié, sauf mention)
+
+- Type `SkinnedWireMesh` : maillage **skinné** (poids et indices d'os), 2 sous-maillages, 1 LOD.
+  - `detail` : 2 057 sommets, 2 102 triangles ;
+  - `stock` : 914 sommets, 1 301 triangles ;
+  - rail : 48 sommets, 42 triangles.
+- Indices en `u16` (moins de 65 536 sommets par maillage).
+- Deux flux de sommets :
+  - flux 0, 16 octets : position `R16G16B16_SNORM`, `WireRadius` `R16_SNORM`, poids d'os `R8G8B8A8_UNORM`, indices d'os `R8G8B8A8_UINT` ;
+  - flux 1, 20 octets : UV0 et UV1 `R16G16_SNORM`, normale et tangente `R32_UNIT_VEC_AS_FLOAT`, couleur `R32_R8G8B8A8_UNORM_AS_FLOAT`.
+- Boîte englobante du corps (mètres, hypothèse) : X de -0,022 à 0,048, Y de -0,063 à 0,098, Z de -0,784 à 0,256, soit **1,04 m sur Z**. Z est l'axe long (crosse vers -Z), Y est le haut : déduit, pas mesuré. La longueur du canon n'a pas été mesurée.
+- Non établi : quel os porte quels sommets, le sens de `WireRadius`, le décodage exact des positions (échelle `PackingData`).
+
+## 5. Matériaux et textures
+
+- Un `AmfMaterial` par sous-maillage, `RenderBlockId` « WeaponCamo », avec des constantes `WeaponCamoConstants` (tuilage, rotation de plan, couleurs). 14 emplacements de texture par matériau : 3 réels (diffuse, normale, matière) plus une texture « rgb », le reste en `dummy_*`. L'ordre des emplacements n'est pas vérifié : le plus sûr est de repartir du `.modelc` de la Ranger et de ne remplacer que les chemins.
+- Formats des textures (vérifié dans l'en-tête) : diffuse BC1 2048×2048, normale BC5 2048×2048, matière BC3 2048×2048, « rgb » de la crosse BC1 1024×1024. Chaîne de mips : 9 niveaux (hypothèse). Le pipeline de la cartouche écrit des BC1 1024×512 en 11 niveaux, groupe 8 : c'est une base, pas la même taille.
+
+## 6. Entité de l'arme (`.ee`, RTPC `.epe`)
+
+Classe `CBulletWeaponBase`. Propriétés qui désignent le modèle : `base_model` (chemin du `.modelc` du corps), `model_skeleton` (chemin du squelette, écrit en `.skeleton` dans l'`.epe` alors que le `.ee` embarque un `.bsk`).
+
+Composants `CModelAttachementWeaponComponent` : `model.bullet_used` (os `ammo_used`), `model.bullet_new` (os `ammo_reload`), `model.rail` (le rail), `model.picatinny.long` (rail picatinny, position 0 ; 0,088 ; -0,099). Point de tir `SWeaponPoint` « FirePosition » (type 2, hypothèse : la bouche).
+
+Drapeaux de lunette de la Ranger : `weapon_has_scope` = 0 et `weapon_has_special_sight` = 0. Le clone fonctionne avec ces valeurs, donc ces drapeaux ne sont pas la clé.
+
+## 7. Lunettes
+
+- La position d'une lunette sur l'arme est donnée par le `.attachtunec` de chaque lunette (entrée `WeaponAttachData` par arme : décalages de la lunette, du rail et de l'adaptateur) et par `ScopeOffsetSettings` dans le `.wtunec` de l'arme. `cloner_arme.py` copie ces entrées de la source pour une arme clonée.
+- Pour que ces décalages tombent juste sur une arme maison, il faut **garder `scope_attach` à la même position** que la Ranger (0 ; 0,115 ; -0,164) et la hauteur du rail alignée sur lui. Les décalages de lunette sont de l'ordre de 0,02 à 0,04 m en hauteur et de 0 à 0,19 m en profondeur selon la lunette : c'est ce que les lunettes de la Ranger attendent.
+- Si le modèle maison a une autre géométrie, les décalages se règlent dans le `.wtunec` de l'arme (`ScopeOffsetSettings`) et dans l'entrée d'arme des `.attachtunec`.
+
+## 8. Mains
+
+`default_rifle.wtunec` : deux points de prise, (0 ; -1,6 ; 0,25) pour `GripHand` 0 et (0 ; 0 ; 0) pour `GripHand` 1. `weapon_rifles_attach_settings.wtunec` : décalage de l'arme dans la main du joueur (-1 ; 0 ; -20) et de l'IA (0 ; 0 ; 12) avec rotation (180 ; 0 ; 180). Unités et sens non vérifiés.
+
+## 9. Ce que DECA sait faire aujourd'hui, et ce qui manque
+
+Sait faire (testé) :
+- cloner une arme entière avec son propre réglage de tir (`cotw/cloner_arme.py`), ses stats, ses lunettes et son rail ;
+- écrire un modèle de cartouche (`cartouche.py`, `amf_ecriture.py`, `modele_munition.py`) avec relecture par DECA.
+
+**Manque pour votre modèle d'arme** :
+1. **Un import de maillage** : le pipeline de la cartouche génère sa géométrie par révolution, il ne lit ni OBJ, ni FBX, ni glTF.
+2. **L'écriture d'un maillage skinné** : `cartouche.py` écrit `IsSkinnedMesh = 0` et n'a ni poids ni indices d'os ; il n'écrit qu'un sous-maillage, un matériau, deux flux fixes.
+3. **L'écriture du squelette `.bsk`** (Havok) : DECA le lit, mais ne l'écrit pas.
+4. **Un gabarit de `.modelc` d'arme** : `amf_ecriture.py` ne connaît que le schéma de la cartouche.
+5. **Un format de sortie de votre côté** : à décider avec vous (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages).
+
+Premier jalon proposé, sans modèle neuf : refabriquer la Ranger à l'identique (relire son `.meshc`, le réécrire octet pour octet, puis changer un sommet) pour prouver que l'écriture d'un maillage skinné marche, avant d'y mettre votre modèle.
+
+## 10. Non vérifié
+
+Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec un maillage skinné fabriqué.

@@ -41,5 +41,6 @@ extracted/
 gltf2_3d/
 # mods are proofs of concept, shared elsewhere (the test14 to test19 files already tracked stay: the tests read them)
 cotw/mods/
+adf/
 # patches are delivered outside the repository
 *.patch
