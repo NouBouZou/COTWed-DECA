@@ -276,7 +276,7 @@ def cloner_entite(data: bytes, source: str, new: str, reglages: Dict[str, str]) 
             entries.append(E.S.Entry(e.path, None, e.length))
         else:
             entries.append(E.S.Entry(e.path, e.data, len(e.data)))
-    built, _offsets = E.S.build(E.S.Sarc(s.version, entries))
+    built = E.S.reecrire(s.version, entries, EClone)
     verifier_entite(out, built, epe[0].path, tun[0].path, new_entry)
     return built, report
 
@@ -378,13 +378,7 @@ def attacher_lunette(ee: bytes, source: str, new: str) -> Tuple[bytes, List[str]
         else:
             data = new_att if e is att[0] else e.data
             entries.append(E.S.Entry(e.path, data, len(data)))
-    built, _offsets = E.S.build(E.S.Sarc(s.version, entries))
-    a, b = s.entries, E.S.parse(built).entries
-    if len(a) != len(b) or any(x.path != y.path or x.is_link != y.is_link for x, y in zip(a, b)):
-        raise EClone('verification : entrees de la lunette changees')
-    if any(not x.is_link and x.path != att[0].path and x.data != y.data for x, y in zip(a, b)):
-        raise EClone('verification : une entree autre que le .attachtunec a change')
-    return built, lines
+    return E.S.reecrire(s.version, entries, EClone), lines
 
 
 # ---------------------------------------------------------------------------
@@ -499,15 +493,11 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files + icones
     if arme.stats:
         import adf_ajouter_ligne as AL
-        import resoudre_hashes as RH
+        from lecteur import FileReader
         step('equipment_stats_ui')
         st_bytes, st_src = CM.load(vfs, base, AL.STATS_UI)
-        try:
-            st_out, lines = AL.add_rows(AL.decoder(RH.FileReader(vfs)), st_bytes,
-                                        [(arme.stats_de or arme.source, arme.nom)], values=dict(arme.stats_valeurs),
-                                        own_cells=arme.stats_cellules_propres)
-        except (AL.X.EXls, AL.AE.EAdfEcriture) as e:
-            raise EClone('equipment_stats_ui : {}'.format(e))
+        st_out, lines = CM.ajouter_stats(AL.decoder(FileReader(vfs)), st_bytes, arme.stats_de or arme.source,
+                                         arme.nom, arme.stats_valeurs, arme.stats_cellules_propres)
         report += ['Origine : ' + st_src, 'equipment_stats_ui : ligne ajoutee, relue par DECA (original plus cette '
                    'ligne, rien d\'autre)'] + lines
         produced[AL.STATS_UI] = st_out
@@ -515,15 +505,11 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     if text_entries:
         step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(text_entries)))
         si_bytes, si_src = CM.load(vfs, base, SL.STRING_IDS)
-        try:
-            strings_out, plan = SL.add(SL.decode, si_bytes, text_entries)
-            SL.verify(SL.decode, si_bytes, strings_out, plan)
-        except (SL.EStringLookup, SL.AE.EAdfEcriture) as e:
-            raise EClone('string_ids : {}'.format(e))
+        strings_out, _plan = CM.ajouter_textes(si_bytes, text_entries)
         report += ['Origine : ' + si_src, 'string_ids : cles ajoutees dans les {} langues, relues'.format(len(SL.LANGUES))]
         for e in text_entries:
             report.append('  {} :'.format(e.cle))
-            report += ['    {} : {}'.format(code, t) for code, t in zip(SL.LANGUES, e.textes)]
+            report += CM.detail_textes(e)
         produced[SL.STRING_IDS] = strings_out
         order.append(SL.STRING_IDS)
     report += ['', 'Verification : relus, et identiques aux originaux une fois la nouvelle arme retiree.']

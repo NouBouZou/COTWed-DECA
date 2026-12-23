@@ -44,16 +44,13 @@ if not sys.platform.startswith('win'):
 import deca.ff_rtpc_write as W
 from deca.ff_rtpc import k_type_str
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _projet import SilentLogger  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Sources de fichiers
 # ---------------------------------------------------------------------------
-
-class SilentLogger:
-    """Journal muet : on ne veut pas ecrire dans le journal du projet DECA."""
-    def log(self, *a, **k): pass
-    trace = debug = warning = error = log
-
 
 def iter_project_files(project_dir, limit=None):
     """Tous les RTPC d'un projet DECA, un par v_hash (DECA stocke plusieurs copies d'un meme fichier)."""

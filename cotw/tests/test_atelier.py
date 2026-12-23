@@ -21,7 +21,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -489,15 +488,7 @@ class TestBallisticsAndIconLogic(unittest.TestCase):
         self.assertEqual(mod.munitions[0].icone, 'icones/a.png')
 
 
-def wait_until(predicate, timeout=120.0):
-    end = time.time() + timeout
-    while time.time() < end:
-        APP.processEvents()
-        if predicate():
-            return True
-        time.sleep(0.01)
-    APP.processEvents()
-    return predicate()
+from aide_qt import wait_until  # noqa: E402
 
 
 class TestWorkshopWindow(Tmp):

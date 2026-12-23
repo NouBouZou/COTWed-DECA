@@ -303,16 +303,7 @@ def modifier_entite(ee: bytes, valeurs: Dict[str, str], classes=None) -> Tuple[b
     entries = [S.Entry(e.path, None, e.length) if e.is_link else
                S.Entry(e.path, new_tune if j == k else e.data, len(new_tune) if j == k else len(e.data))
                for j, e in enumerate(s.entries)]
-    out, _offsets = S.build(S.Sarc(s.version, entries))
-    t = S.parse(out)
-    if [(e.path, e.is_link) for e in t.entries] != [(e.path, e.is_link) for e in s.entries]:
-        raise EAmmotune('verification : entrees de l\'entite changees')
-    for j, (x, y) in enumerate(zip(s.entries, t.entries)):
-        if x.is_link:
-            if x.length != y.length:
-                raise EAmmotune('verification : lien {} modifie'.format(x.path))
-        elif y.data != (new_tune if j == k else x.data):
-            raise EAmmotune('verification : entree {} modifiee'.format(x.path))
+    out = S.reecrire(s.version, entries, EAmmotune)
     return out, ['{} : {}'.format(s.entries[k].path, line) for line in lines]
 
 
@@ -337,7 +328,7 @@ def main(argv=None):
     ap.add_argument('--base', help='dossier au format dropzone (mod construit) ou lire d\'abord les fichiers')
     args = ap.parse_args(argv)
     import _projet
-    import cloner_munition as C
+    import objets as C
     import deca.ff_rtpc_write as W
     vfs = _projet.open_project(args.projet)
     base = _projet.base_dir(args.base)

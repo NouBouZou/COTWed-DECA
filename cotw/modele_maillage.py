@@ -26,6 +26,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
 import amf_ecriture as AW  # noqa: E402
+import blocs as B  # noqa: E402
 import deca.ff_havok as H  # noqa: E402
 
 
@@ -34,7 +35,7 @@ class EModeleMaillage(Exception):
 
 
 # Flux 0 d'un maillage skinne (16 octets par sommet) : position snorm16 x3, un snorm16, 4 poids u8, 4 os u8.
-SOMMET = np.dtype([('p', '<i2', 3), ('r', '<i2'), ('w', 'u1', 4), ('i', 'u1', 4)])
+SOMMET = B.SOMMET
 USAGE_POSITION, FORMAT_POSITION = 1, 14
 
 

@@ -35,6 +35,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
 import amf_ecriture as AW  # noqa: E402
+import blocs as B  # noqa: E402
 import cartouche as C  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import deformer_arme as DA  # noqa: E402
@@ -50,7 +51,6 @@ MATIERES = ('metal', 'crosse')
 # Os de la Ranger, avec leur numero dans le squelette (les valeurs de NOM.os de la geometrie)
 OS_RANGER = {'Reference': 0, 'mag_release_button': 4, 'pipe': 6, 'bolt': 7, 'trigger': 8, 'bolt_back': 10,
              'bolt_button': 11, 'magazine_worldParent': 12}
-FLUX0 = np.dtype([('p', '<i2', 3), ('r', '<i2'), ('w', 'u1', 4), ('i', 'u1', 4)])      # position, poids, os
 FLUX1 = np.dtype([('uv', '<i2', 2), ('uv1', '<i2', 2), ('n', '<f4'), ('t', '<f4'), ('c', '<f4')])
 
 
@@ -183,13 +183,13 @@ def maillage(gabarit: bytes, z: Mapping, corps: Corps, journal: Optional[List[st
         if absent:
             raise ECorps('{} : os {} absents de la table d\'os du maillage de la Ranger'.format(mat, absent))
         n = len(a['p'])
-        s0, s1 = np.zeros(n, FLUX0), np.zeros(n, FLUX1)
-        s0['p'], s0['r'] = C._snorm(a['p'], ech), 32767
+        s0, s1 = np.zeros(n, B.SOMMET), np.zeros(n, FLUX1)
+        s0['p'], s0['r'] = B.snorm(a['p'], ech), 32767
         s0['w'][:, 0] = 255
         s0['i'][:, 0] = [table.index(k) for k in a['os']]
         euv = np.abs(a['uv']).max(0).astype(np.float32)
-        s1['uv'] = C._snorm(a['uv'], euv.astype(float))
-        s1['n'], s1['t'], s1['c'] = C._vec_float(a['n']), C._vec_float(a['t']), C.COULEUR_SOMMET
+        s1['uv'] = B.snorm(a['uv'], euv.astype(float))
+        s1['n'], s1['t'], s1['c'] = B.vec_float(a['n']), B.vec_float(a['t']), C.COULEUR_SOMMET
         q = (s0['p'].astype(np.float64) / 32767 * ech).astype(np.float32)
         boite = {'Min': [float(v) for v in q.min(0)], 'Max': [float(v) for v in q.max(0)]}
         o0 = len(vb)
@@ -301,12 +301,7 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
                 raise ECorps('{} : {} remplacement(s) au lieu de {}'.format(chemin, len(faits), len(changes)))
             log.extend('  entite : {}'.format(f) for f in faits)
         entrees.append(S.Entry(chemin, data, e.length if data is None else len(data)))
-    sortie, _ = S.build(S.Sarc(s.version, entrees))
-    relu = S.parse(sortie)
-    if [x.path for x in relu.entries] != [x.path for x in entrees] or \
-            any(x.data != y.data for x, y in zip(relu.entries, entrees)):
-        raise ECorps('l\'entite reecrite ne se relit pas a l\'identique')
-    neuf[chemin_ee] = sortie
+    neuf[chemin_ee] = S.reecrire(s.version, entrees, ECorps)
     return neuf
 
 

@@ -57,6 +57,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
 import amf_ecriture as AW  # noqa: E402
+import blocs as B  # noqa: E402
 
 GABARIT_MODELE = 'models/hp_ammunition/ammo_bullet_243_soft.modelc'
 GABARIT_MAILLAGE = 'models/hp_ammunition/ammo_bullet_243_soft.meshc'
@@ -448,15 +449,6 @@ def controler_conventions(m: Maillage):
 # Flux de sommets, valeurs AMF
 # ---------------------------------------------------------------------------
 
-def _vec_float(v: np.ndarray) -> np.ndarray:
-    c = np.clip(np.rint((v + 1.0) * 127.0), 0, 254)
-    return (c[:, 0] / 256.0 + c[:, 1] + 256.0 * c[:, 2]).astype(np.float32)
-
-
-def _snorm(v: np.ndarray, scale) -> np.ndarray:
-    return np.clip(np.rint(v / scale * 32767.0), -32767, 32767).astype('<i2')
-
-
 @dataclass
 class Tampons:
     sommets: bytes
@@ -477,14 +469,14 @@ def tampons(m: Maillage) -> Tampons:
     su = float(np.abs(m.uv[:, 0]).max())
     sv = float(np.abs(m.uv[:, 1]).max())
     s0 = np.zeros((n, 4), dtype='<i2')
-    s0[:, 0:3] = _snorm(m.pos, sp)
+    s0[:, 0:3] = B.snorm(m.pos, sp)
     s0[:, 3] = 32767
     s1 = np.zeros(n, dtype=[('u', '<i2'), ('v', '<i2'), ('u1', '<i2'), ('v1', '<i2'), ('n', '<f4'), ('t', '<f4'),
                             ('c', '<f4')])
-    s1['u'] = _snorm(m.uv[:, 0], su)
-    s1['v'] = _snorm(m.uv[:, 1], sv)
-    s1['n'] = _vec_float(m.nrm)
-    s1['t'] = _vec_float(m.tan)
+    s1['u'] = B.snorm(m.uv[:, 0], su)
+    s1['v'] = B.snorm(m.uv[:, 1], sv)
+    s1['n'] = B.vec_float(m.nrm)
+    s1['t'] = B.vec_float(m.tan)
     s1['c'] = COULEUR_SOMMET
     q = s0[:, 0:3].astype(np.float64) / 32767.0 * sp
     q = q.astype(np.float32).astype(np.float64)
@@ -794,22 +786,20 @@ def niveaux(img: np.ndarray, normales: bool = False) -> List[np.ndarray]:
 
 
 def encoder_bc1(rgb: np.ndarray) -> bytes:
-    import icone as I
     rgba = np.concatenate([rgb[..., :3], np.full(rgb.shape[:2] + (1,), 255, np.uint8)], axis=2)
-    blocs = I._blocs(rgba)
+    blocs = B.decouper_blocs(rgba)
     nby, nbx = blocs.shape[:2]
     flat = blocs.reshape(nby * nbx, 16, 4)
-    return I._couleur_bloc(flat[:, :, :3], np.ones(flat.shape[:2], np.float32)).tobytes()
+    return B.couleur_bloc(flat[:, :, :3], np.ones(flat.shape[:2], np.float32)).tobytes()
 
 
 def decoder_bc1(body: bytes, w: int, h: int) -> np.ndarray:
     """Decodage de reference d'un niveau BC1 (4 couleurs si couleur0 > couleur1, sinon 3 + noir)."""
-    import icone as I
     nbx, nby = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
     blk = np.frombuffer(body, dtype=np.uint8, count=8 * nbx * nby).reshape(nbx * nby, 8)
     c0 = blk[:, 0].astype(np.uint32) | (blk[:, 1].astype(np.uint32) << 8)
     c1 = blk[:, 2].astype(np.uint32) | (blk[:, 3].astype(np.uint32) << 8)
-    p0, p1 = I._565_rgb(c0), I._565_rgb(c1)
+    p0, p1 = B.rgb_565(c0), B.rgb_565(c1)
     four = np.stack([p0, p1, (2 * p0 + p1) / 3, (p0 + 2 * p1) / 3], 1)
     three = np.stack([p0, p1, (p0 + p1) / 2, np.zeros_like(p0)], 1)
     pal = np.where((c0 > c1)[:, None, None], four, three)

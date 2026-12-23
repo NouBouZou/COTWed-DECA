@@ -226,7 +226,7 @@ def clone_entity(data: bytes, source: str, new: str) -> Tuple[bytes, Dict[str, s
             kind = 'RTPC' if payload[:4] == W.RTPC_MAGIC else ('ADF' if is_adf(payload) else 'format non modifiable')
             report.append('  ATTENTION : {} cite encore la source ({}) : {}'.format(path, kind, ', '.join(left)))
         entries.append(S.Entry(path, payload, len(payload)))
-    out, _offsets = S.build(S.Sarc(s.version, entries))
+    out = S.reecrire(s.version, entries, EEntite)
     verify(data, out, renames)
     return out, renames, report
 

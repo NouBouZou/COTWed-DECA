@@ -21,7 +21,6 @@ import sqlite3
 import struct
 import sys
 import tempfile
-import time
 import unittest
 import uuid
 from pathlib import Path
@@ -337,17 +336,10 @@ class TestRetyper(unittest.TestCase):
         self.assertEqual(types_of(self.project)['textures/qui/test_font.ttfc'], 'ttf')
 
 
-def wait_until(cond, timeout=180):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        APP.processEvents()
-        if cond():
-            return True
-        time.sleep(0.05)
-    return False
+from aide_qt import OuvreProjet  # noqa: E402
 
 
-class TestViewers(unittest.TestCase):
+class TestViewers(OuvreProjet, unittest.TestCase):
     """Panneau de droite : onglet choisi et contenu pour chaque nouveau type."""
 
     @classmethod
@@ -363,26 +355,6 @@ class TestViewers(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp.name, ignore_errors=True)
-
-    def setUp(self):
-        from deca_gui.main import MainWindow
-        self.errors = []
-        self.window = MainWindow()
-        self.window.error_dialog = self.errors.append
-        self.window.show()
-        self.window.project_open_path(str(Path(self.project) / 'project.json'))
-        self.assertTrue(wait_until(lambda: not self.window.task_running() and self.window.vfs is not None),
-                        'ouverture non terminee : {}'.format(self.errors))
-        self.dv = self.window.ui.data_view
-
-    def tearDown(self):
-        wait_until(lambda: not self.window.task_running(), 120)
-        if self.window.vfs is not None:
-            self.window.tabs_nodes_clear()
-            self.window.vfs.db_conn.close()
-        self.window.close()
-        self.window.deleteLater()
-        APP.processEvents()
 
     def show(self, path):
         uid = _projet.nodes_by_path(self.window.vfs, path)[0].uid

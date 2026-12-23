@@ -15,7 +15,6 @@ import shutil
 import struct
 import sys
 import tempfile
-import time
 import unittest
 import zlib
 from pathlib import Path
@@ -269,15 +268,7 @@ class TestRapport(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def wait_until(predicate, timeout=120.0):
-    end = time.time() + timeout
-    while time.time() < end:
-        APP.processEvents()
-        if predicate():
-            return True
-        time.sleep(0.01)
-    APP.processEvents()
-    return predicate()
+from aide_qt import wait_until  # noqa: E402
 
 
 class TestSaveViewer(unittest.TestCase):

@@ -36,6 +36,14 @@ def to_text(value) -> Optional[str]:
     return str(value)
 
 
+def extension_of(path: str) -> str:
+    """Extension complete a partir du premier point du nom de fichier (ex: .nl.mdic)."""
+    name = path.replace('\\', '/').rsplit('/', 1)[-1]
+    if '.' not in name:
+        return '(sans extension)'
+    return '.' + name.split('.', 1)[1].lower()
+
+
 def is_project_dir(path: Path) -> bool:
     return (path / 'db' / 'core.db').is_file() and (path / 'project.json').is_file()
 

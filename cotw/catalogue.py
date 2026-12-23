@@ -219,11 +219,11 @@ def _ballistics(vfs, ammo: List[Item], warnings: List[str]):
 
 def _stats(vfs, cat: Catalogue):
     import adf_ajouter_ligne as AL
-    import resoudre_hashes as RH
+    from lecteur import FileReader
     import xlsbook as X
     try:
         data = _projet.read_by_path(vfs, AL.STATS_UI)
-        values = AL.decoder(RH.FileReader(vfs))(data)
+        values = AL.decoder(FileReader(vfs))(data)
     except SystemExit as e:
         cat.warnings.append('equipment_stats_ui indisponible : {}'.format(e))
         return

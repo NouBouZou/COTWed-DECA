@@ -28,12 +28,7 @@ EFFECTIF_MINIMAL = 1
 SANS_TYPE = None
 
 
-def to_text(value) -> Optional[str]:
-    if value is None:
-        return None
-    if isinstance(value, bytes):
-        return value.decode('utf-8', 'replace')
-    return str(value)
+from _projet import to_text  # noqa: E402,F401
 
 
 def extension_complete(path: str) -> str:

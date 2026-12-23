@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402
 import citations as CI  # noqa: E402
-import resoudre_hashes as RH  # noqa: E402
+from lecteur import FileReader  # noqa: E402
 
 MAX_COLLECT = 300000
 
@@ -202,7 +202,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     vfs = _projet.open_project(args.projet)
-    kind, adf = RH.FileReader(vfs).decode(args.fichier)
+    kind, adf = FileReader(vfs).decode(args.fichier)
     if kind != 'adf':
         raise SystemExit('ERREUR : {} : {}'.format(args.fichier, 'fichier RTPC : utiliser rtpc_dump.py' if kind == 'rtpc' else adf))
     names = _projet.resolve_hash32(vfs, collect_ints(adf))

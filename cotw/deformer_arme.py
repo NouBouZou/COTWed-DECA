@@ -116,12 +116,8 @@ def deformer(ee: bytes, chemin_ee: str, d: Deformation, journal: Optional[List[s
         except (MM.EModeleMaillage, AW.EAmfEcriture) as ex:
             raise EDeformer('{} : {}'.format(e.path, ex))
         entrees.append(S.Entry(chemin, data, e.length if data is None else len(data)))
-    sortie, _ = S.build(S.Sarc(s.version, entrees))
-    relu = S.parse(sortie)
-    if [x.path for x in relu.entries] != [x.path for x in entrees] or \
-            any(x.data != y.data for x, y in zip(relu.entries, entrees)):
-        raise EDeformer('l\'entite reecrite ne se relit pas a l\'identique')
-    modifiees = sum(1 for x, y in zip(s.entries, relu.entries) if x.path != y.path or x.data != y.data)
+    sortie = S.reecrire(s.version, entrees, EDeformer)
+    modifiees = sum(1 for x, y in zip(s.entries, entrees) if x.path != y.path or x.data != y.data)
     log.append('{} : {} entrees, {} changees'.format(chemin_ee, len(entrees), modifiees))
     propres[chemin_ee] = sortie
     return propres

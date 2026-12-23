@@ -34,6 +34,7 @@ from typing import List, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402
+from _projet import extension_of  # noqa: E402
 
 MAX_DEFAULT = 200
 
@@ -49,14 +50,6 @@ def kind_of(data: bytes) -> str:
 
 
 SUFFIX = {'ADF': '.adf', 'RTPC': '.rtpc', 'SARC': '.sarc'}
-
-
-def extension_of(path: str) -> str:
-    """Extension complete a partir du premier point du nom de fichier (meme regle que deca_audit.py)."""
-    name = path.replace('\\', '/').rsplit('/', 1)[-1]
-    if '.' not in name:
-        return '(sans extension)'
-    return '.' + name.split('.', 1)[1].lower()
 
 
 def candidates(vfs, like: str) -> List[Tuple[str, int]]:

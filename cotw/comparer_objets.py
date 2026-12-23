@@ -46,8 +46,8 @@ REFERENCE_FILES = [
 
 def reference_rows(vfs, base, files, items) -> List[List[str]]:
     """Une ligne par fichier de reference : nombre de citations de chaque objet et premier champ concerne."""
-    import resoudre_hashes as RH
-    reader = RH.FileReader(vfs)
+    from lecteur import FileReader
+    reader = FileReader(vfs)
     rows = []
     for v_path in files:
         local = base / Path(v_path) if base is not None else None

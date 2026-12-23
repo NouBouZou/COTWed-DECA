@@ -209,17 +209,7 @@ def _rebuild(s, k: int, payload: bytes) -> bytes:
     entries = [S.Entry(e.path, None, e.length) if e.is_link else
                S.Entry(e.path, payload if j == k else e.data, len(payload) if j == k else len(e.data))
                for j, e in enumerate(s.entries)]
-    out, _offsets = S.build(S.Sarc(s.version, entries))
-    t = S.parse(out)
-    if [(e.path, e.is_link) for e in t.entries] != [(e.path, e.is_link) for e in s.entries]:
-        raise EModele('verification : entrees de l\'entite changees')
-    for j, (x, y) in enumerate(zip(s.entries, t.entries)):
-        if x.is_link:
-            if x.length != y.length:
-                raise EModele('verification : lien {} modifie'.format(x.path))
-        elif y.data != (payload if j == k else x.data):
-            raise EModele('verification : entree {} modifiee'.format(x.path))
-    return out
+    return S.reecrire(s.version, entries, EModele)
 
 
 def lire_epe(epe: bytes) -> List[Composant]:
@@ -351,14 +341,7 @@ def embarquer(ee: bytes, fichiers: Sequence[Tuple[str, bytes]],
     at = min([k] + [j for j, e in enumerate(s.entries) if e.path.endswith('.ammotunec')])
     old = [S.Entry(e.path, None, e.length) if e.is_link else S.Entry(e.path, e.data, len(e.data)) for e in s.entries]
     added = [S.Entry(path, data, len(data)) for path, data in new]
-    out, _offsets = S.build(S.Sarc(s.version, old[:at] + added + old[at:]))
-    t = S.parse(out)
-    expected = old[:at] + added + old[at:]
-    if [(e.path, e.is_link) for e in t.entries] != [(e.path, e.is_link) for e in expected]:
-        raise EModele('verification : entrees de l\'entite inattendues apres ajout des fichiers du modele')
-    for x, y in zip(expected, t.entries):
-        if (x.length != y.length) if x.is_link else (y.data != x.data):
-            raise EModele('verification : entree {} modifiee'.format(x.path))
+    out = S.reecrire(s.version, old[:at] + added + old[at:], EModele)
     return out, ['fichiers du modele embarques dans l\'entite ({}), comme les munitions du jeu qui declarent '
                  'base_model :'.format(len(new))] + [
         '  {} ({} octets{})'.format(path, len(data), ', ' + origines[path] if origines and path in origines else '')
@@ -377,7 +360,7 @@ def main(argv=None):
     ap.add_argument('objet', help='munition, ex : equipment_ammo_223_pt_01')
     ap.add_argument('--base', help='dossier au format dropzone (mod construit) ou lire d\'abord les fichiers')
     args = ap.parse_args(argv)
-    import cloner_munition as C
+    import objets as C
     vfs = _projet.open_project(args.projet)
     base = _projet.base_dir(args.base)
     try:

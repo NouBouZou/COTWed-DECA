@@ -29,9 +29,10 @@ from typing import List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402
+import adf_ecriture as AE  # noqa: E402
 import citations as CI  # noqa: E402
-import cloner_munition as C  # noqa: E402
-import resoudre_hashes as RH  # noqa: E402
+import objets as C  # noqa: E402
+from lecteur import FileReader  # noqa: E402
 
 
 class EPatch(Exception):
@@ -40,14 +41,13 @@ class EPatch(Exception):
 
 def adf_base(data: bytes) -> int:
     """Position de l'en-tete ' FDA' : 0, ou 5 pour les ADF precedes d'un petit en-tete (adf5)."""
-    if data[:4] == b' FDA':
-        return 0
-    if data[5:9] == b' FDA':
-        return 5
-    raise EPatch('pas un fichier ADF (en-tete " FDA" absent)')
+    try:
+        return AE.adf_base(data)
+    except AE.EAdfEcriture as e:
+        raise EPatch(str(e))
 
 
-def decode(reader: RH.FileReader, data: bytes):
+def decode(reader: FileReader, data: bytes):
     base = adf_base(data)
     adf = reader.adf_db._load_adf(data[base:])
     if adf is None:
@@ -149,7 +149,7 @@ def main(argv=None):
     vfs = _projet.open_project(args.projet)
     base = Path(args.base).expanduser().resolve() if args.base else None
     data, src = C.load(vfs, base, args.fichier)
-    reader = RH.FileReader(vfs)
+    reader = FileReader(vfs)
     try:
         adf, offset = decode(reader, data)
         plans = plan_replacements(adf, data, offset, pairs)

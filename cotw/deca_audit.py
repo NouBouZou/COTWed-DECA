@@ -49,6 +49,9 @@ from array import array
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _projet import extension_of, to_text  # noqa: E402
+
 # ---------------------------------------------------------------------------
 # Constantes DECA
 # ---------------------------------------------------------------------------
@@ -206,23 +209,6 @@ def magic_short(magic):
     if asc and sum(1 for c in asc if c.isalnum()) >= 3 and not set(asc) & set('|`'):
         return asc.strip()
     return hx
-
-
-def to_text(value):
-    """v_path et p_path sont ecrits en bytes par DECA (colonne TEXT, stockage BLOB)."""
-    if value is None:
-        return None
-    if isinstance(value, bytes):
-        return value.decode('utf-8', errors='replace')
-    return str(value)
-
-
-def extension_of(path):
-    """Extension complete a partir du premier point du nom de fichier (ex: .nl.mdic)."""
-    name = path.replace('\\', '/').rsplit('/', 1)[-1]
-    if '.' not in name:
-        return '(sans extension)'
-    return '.' + name.split('.', 1)[1].lower()
 
 
 def archive_label(p_path):

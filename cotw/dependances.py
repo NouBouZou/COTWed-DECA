@@ -168,7 +168,7 @@ class Contexte:
     def existe_dans_le_jeu(self, v_path: str) -> bool:
         if self.vfs is None:
             return self.depart(v_path) is not None
-        import cloner_munition as CM
+        import objets as CM
         try:
             return CM.game_file_exists(self.vfs, norm(v_path))
         except Exception:
@@ -227,8 +227,8 @@ class Contexte:
         if data is None:
             return None
         if self.vfs is not None:
-            import resoudre_hashes as RH
-            adf = AL.decoder(RH.FileReader(self.vfs))(data)
+            from lecteur import FileReader
+            adf = AL.decoder(FileReader(self.vfs))(data)
         else:   # fichier qui porte ses types (celui du jeu les porte)
             from deca.ff_adf import Adf
             from deca.file import ArchiveFile
@@ -370,7 +370,7 @@ def _section(b: Bilan, rubrique: str, func, *args):
 
 
 def _objet(ctx: Contexte, b: Bilan, node, ref):
-    import cloner_munition as CM
+    import objets as CM
     skip = {CM.H_NAME, CM.H_DISPLAY_NAME, CM.H_DISPLAY_DESC, CM.H_DISPLAY_ICON}
     ctx.nommer([p.name_hash for p in node.prop_table + ref.prop_table] +
                [c.name_hash for c in node.child_table + ref.child_table])
@@ -422,7 +422,7 @@ def _objet(ctx: Contexte, b: Bilan, node, ref):
 
 
 def _armes(compat) -> List[str]:
-    import cloner_munition as CM
+    import objets as CM
     out = []
     for e in compat.child_table:
         name = _str(e, CM.H_EQUIPMENT_NAME)
@@ -432,7 +432,7 @@ def _armes(compat) -> List[str]:
 
 
 def _textes(ctx: Contexte, b: Bilan, node, ref, anc_nodes):
-    import cloner_munition as CM
+    import objets as CM
     for h, rubrique in ((CM.H_DISPLAY_NAME, 'nom affiche'), (CM.H_DISPLAY_DESC, 'description')):
         mine, theirs = _str(node, h), _str(ref, h)
         if mine is None:
@@ -458,7 +458,7 @@ def _textes(ctx: Contexte, b: Bilan, node, ref, anc_nodes):
 
 
 def _icone(ctx: Contexte, b: Bilan, m, node, ref, eq_depart, anc_nodes):
-    import cloner_munition as CM
+    import objets as CM
     mine, theirs = _str(node, CM.H_DISPLAY_ICON), _str(ref, CM.H_DISPLAY_ICON)
     if mine is None:
         b.ajouter('icone', ABSENT, 'pas de display_icon')
@@ -494,7 +494,7 @@ def _icone(ctx: Contexte, b: Bilan, m, node, ref, eq_depart, anc_nodes):
 
 def _proprietaire(tree, prop_hash: int, v_path: str) -> Optional[str]:
     """Nom (propriete name ou desc) du premier objet dont la propriete ``prop_hash`` designe ``v_path``."""
-    import cloner_munition as CM
+    import objets as CM
     if tree is None:
         return None
     for n in _walk(tree.root_node, []):
@@ -505,7 +505,7 @@ def _proprietaire(tree, prop_hash: int, v_path: str) -> Optional[str]:
 
 
 def _etiquettes(b: Bilan, spawn, spawn_ref, nom: str, ref_nom: str):
-    import cloner_munition as CM
+    import objets as CM
     mine = [t for t in (_str(spawn, CM.H_TAGS) or '').split(',') if t and t != nom]
     theirs = [t for t in (_str(spawn_ref, CM.H_TAGS) or '').split(',') if t and t != ref_nom]
     if mine == theirs:
@@ -670,7 +670,7 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
 
 def _modeles(ctx: Contexte, b: Bilan, entity: bytes, ref_entity: Optional[bytes], weapons: Sequence[str]):
     """Modele de cartouche et de douille affiche avec chaque arme compatible (regle de test17)."""
-    import cloner_munition as CM
+    import objets as CM
     import modele_munition as MM
     points = [(c.point, c.nom, c.modele) for c in MM.lire(entity) if c.nom in MM.COMPOSANTS]
     if not points:
@@ -797,7 +797,7 @@ def _stats(ctx: Contexte, b: Bilan, m, munitions, levels: Optional[List[int]]):
 
 
 def analyser_munition(ctx: Contexte, m, munitions: Sequence) -> Bilan:
-    import cloner_munition as CM
+    import objets as CM
     root = racine(munitions, m.nom) or m.source
     chain = ancetres(munitions, m.nom)
     b = Bilan(m.nom, m.source, root, list(chain))
@@ -919,7 +919,7 @@ def main(argv=None):
     ap.add_argument('--json', metavar='FICHIER', help='ecrit aussi les bilans en JSON')
     args = ap.parse_args(argv)
     import construire_mod as CMOD
-    import cloner_munition as CM
+    import objets as CM
     try:
         mf = CMOD.load(args.mod)
         vfs = _projet.open_project(args.projet)

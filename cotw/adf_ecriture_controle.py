@@ -214,9 +214,9 @@ def main(argv=None):
     ap.add_argument('--out', help='rapport markdown (sinon : affichage a l\'ecran)')
     args = ap.parse_args(argv)
 
-    import resoudre_hashes as RH
+    from lecteur import FileReader
     vfs = _projet.open_project(args.projet)
-    decode = AL.decoder(RH.FileReader(vfs))
+    decode = AL.decoder(FileReader(vfs))
     selected = select_nodes(vfs, args.fichier, args.motif, args.tous, args.limite)
     print('{} fichier(s) ADF a controler'.format(len(selected)))
     results = collections.Counter()

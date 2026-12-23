@@ -21,7 +21,7 @@ a l'octet pres sur tous les SARC d'un projet avant qu'on s'en serve pour produir
 import io
 import sys
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Type
 
 if not sys.platform.startswith('win'):
     import ctypes
@@ -96,6 +96,27 @@ def build(sarc: Sarc) -> Tuple[bytes, List[int]]:
             buf += b'\0' * (es.offset - len(buf))
         buf[es.offset:es.offset + len(e.data)] = e.data
     return bytes(buf), [es.offset for es in raw.entries]
+
+
+def reecrire(version: int, entries: List[Entry], erreur: Type[Exception] = ESarc) -> bytes:
+    """Octets de l'archive faite de ``entries``, relue avant d'etre renvoyee : meme version, memes entrees dans le
+    meme ordre (chemin, lien ou non), tailles des liens et contenu des autres identiques. Leve ``erreur``."""
+    out, _offsets = build(Sarc(version, entries))
+    try:
+        relu = parse(out)
+    except ESarc as e:
+        raise erreur('verification : entite reecrite illisible ({})'.format(e))
+    if relu.version != version or len(relu.entries) != len(entries):
+        raise erreur('verification : nombre d\'entrees ou version de l\'entite differents')
+    for x, y in zip(entries, relu.entries):
+        if x.path != y.path or x.is_link != y.is_link:
+            raise erreur('verification : entree {} devenue {}'.format(x.path, y.path))
+        if x.is_link:
+            if x.length != y.length:
+                raise erreur('verification : taille du lien {} modifiee'.format(x.path))
+        elif x.data != y.data:
+            raise erreur('verification : entree {} modifiee'.format(x.path))
+    return out
 
 
 @dataclass

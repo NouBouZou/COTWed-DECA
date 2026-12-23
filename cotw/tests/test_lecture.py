@@ -14,7 +14,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -432,18 +431,10 @@ class TestWidgetsOffscreen(unittest.TestCase):
         self.assertEqual(v.note.text(), '{} rows, no empty row.'.format(len(demo_projet.WEAPONS)))
 
 
-def wait_until(predicate, timeout=120.0):
-    end = time.time() + timeout
-    while time.time() < end:
-        APP.processEvents()
-        if predicate():
-            return True
-        time.sleep(0.01)
-    APP.processEvents()
-    return predicate()
+from aide_qt import FermeFenetre, wait_until  # noqa: E402
 
 
-class TestRouting(unittest.TestCase):
+class TestRouting(FermeFenetre, unittest.TestCase):
     """Panneau de droite sur le projet demo : onglet choisi, onglets differes, erreurs rapportees."""
     root = None
     project_file = None
@@ -468,15 +459,6 @@ class TestRouting(unittest.TestCase):
         self.assertTrue(wait_until(lambda: not self.window.task_running() and self.window.vfs is not None),
                         'ouverture non terminee : {}'.format(self.errors))
         self.dv = self.window.ui.data_view
-
-    def tearDown(self):
-        wait_until(lambda: not self.window.task_running(), 120)
-        if self.window.vfs is not None:
-            self.window.tabs_nodes_clear()
-            self.window.vfs.db_conn.close()
-        self.window.close()
-        self.window.deleteLater()
-        APP.processEvents()
 
     def uid(self, path):
         return _projet.nodes_by_path(self.window.vfs, path)[0].uid

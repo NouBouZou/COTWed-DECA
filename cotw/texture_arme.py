@@ -28,6 +28,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
+import blocs as B  # noqa: E402
 import cartouche as C  # noqa: E402
 import icone as I  # noqa: E402
 
@@ -62,7 +63,7 @@ def bc1_gris(im: np.ndarray) -> bytes:
         uni = (q == q[:, :1]).all((1, 2))                            # masques : aplats et leurs bords
         cle, inv = np.unique(q.reshape(len(q), -1), axis=0, return_inverse=True) if uni.mean() > .5 \
             else (q.reshape(len(q), -1), None)
-        r = np.frombuffer(I._couleur_bloc(cle.reshape(-1, 16, 3), np.ones((len(cle), 16), np.float32)).tobytes(),
+        r = np.frombuffer(B.couleur_bloc(cle.reshape(-1, 16, 3), np.ones((len(cle), 16), np.float32)).tobytes(),
                           np.uint8).reshape(-1, 8)
         out[~gris] = r if inv is None else r[inv.reshape(-1)]
     v = c[gris].mean(-1)
@@ -91,7 +92,7 @@ def coder(fmt: int, im: np.ndarray) -> bytes:
         return I.encoder_bc3(im)
     if fmt == 83:
         c = [_blocs(im[..., k]) for k in (0, 1)]
-        return b''.join(np.concatenate([I._alpha_bloc(v[k:k + 65536]) for v in c], axis=1).tobytes()
+        return b''.join(np.concatenate([B.alpha_bloc(v[k:k + 65536]) for v in c], axis=1).tobytes()
                         for k in range(0, len(c[0]), 65536))
     raise ETextureArme('format DXGI {} non gere'.format(fmt))
 

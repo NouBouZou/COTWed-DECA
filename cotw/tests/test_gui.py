@@ -52,16 +52,7 @@ EXTRA_PATHS = [
 ]
 
 
-def wait_until(predicate, timeout=120.0):
-    """Traite les evenements Qt jusqu'a ce que predicate() soit vrai ; False si le delai expire."""
-    end = time.time() + timeout
-    while time.time() < end:
-        APP.processEvents()
-        if predicate():
-            return True
-        time.sleep(0.01)
-    APP.processEvents()
-    return predicate()
+from aide_qt import FermeFenetre, wait_until  # noqa: E402
 
 
 def add_extra_paths(project_dir: Path):
@@ -241,7 +232,7 @@ class TestViewEquivalence(unittest.TestCase):
         self.assertIn('index_core_nodes_parent_id', plan)
 
 
-class GuiTestCase(unittest.TestCase):
+class GuiTestCase(FermeFenetre, unittest.TestCase):
     def setUp(self):
         from deca_gui.main import MainWindow
         self.errors = []
@@ -249,15 +240,6 @@ class GuiTestCase(unittest.TestCase):
         self.window.error_dialog = self.errors.append   # pas de boite modale pendant les tests
         self.window.resize(1400, 850)
         self.window.show()
-        APP.processEvents()
-
-    def tearDown(self):
-        wait_until(lambda: not self.window.task_running(), 120)
-        if self.window.vfs is not None:
-            self.window.tabs_nodes_clear()
-            self.window.vfs.db_conn.close()
-        self.window.close()
-        self.window.deleteLater()
         APP.processEvents()
 
     def open_demo(self):

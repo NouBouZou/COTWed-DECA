@@ -82,60 +82,12 @@ import rtpc_dump as D  # noqa: E402
 
 import deca.ff_rtpc_write as W  # noqa: E402
 from deca.ff_rtpc import Rtpc, RtpcNode, k_type_f32, k_type_str, k_type_u32  # noqa: E402
-
-EQUIPMENT_DATA = 'settings/hp_settings/equipment_data.bin'
-SPAWN_AMMO = 'settings/spawn_ammunition_defs.bin'
-SPAWN_WEAPON = 'settings/spawn_weapon_defs.bin'   # meme structure : desc (nom de l'arme), tags, entity
-
-H_NAME = W.name_hash('name')                    # 0xd31ab684
-H_NOTE = W.name_hash('note')                    # 0x2314c9ea, libelle anglais
-H_PRICE = 0x33df3b2f                            # prix (d'apres cotw-mod-builder)
-H_COMPAT = W.name_hash('compatibilities')        # 0x77c2b3ba, liste des armes compatibles
-H_EQUIPMENT_NAME = W.name_hash('equipment_name')  # 0x36642277, nom d'une arme dans la liste
-H_WEAPONS = W.name_hash('weapons')              # 0xc04b7961, categorie des armes
-H_SPAWN_NAME = 0xf71c2a21                       # nom de l'objet dans spawn_ammunition_defs
-H_TAGS = W.name_hash('tags')                    # 0x54697e8f
-H_ENTITY = W.name_hash('entity')                # 0x399ed0ed
-H_DISPLAY_NAME = W.name_hash('display_name')    # 0x94142e13, cle de traduction du nom affiche
-H_DISPLAY_DESC = W.name_hash('display_description')  # 0x041df969, cle de traduction de la description
-H_DISPLAY_ICON = W.name_hash('display_icon')    # 0x31e9a4e0, chemin de l'icone (.ddsc), seul champ d'icone des munitions
-
-
-class EClone(Exception):
-    """Operation impossible : le message explique pourquoi."""
-
-
-# ---------------------------------------------------------------------------
-# Outils sur l'arbre
-# ---------------------------------------------------------------------------
-
-def item_matches(root: RtpcNode, name: str, name_prop: int) -> List[Tuple[RtpcNode, RtpcNode]]:
-    """[(parent, noeud)] des objets ``name`` : hash du noeud = hash32(name) ET propriete ``name_prop`` egale a
-    ``name``. La double condition evite de confondre avec un autre noeud de meme hash."""
-    h = W.name_hash(name)
-    target = name.encode('utf-8')
-    found = []
-
-    def walk(node):
-        for child in node.child_table:
-            if child.name_hash == h:
-                p = W.node_get_prop(child, name_prop)
-                if p is not None and p.type == k_type_str and bytes(p.data) == target:
-                    found.append((node, child))
-            walk(child)
-
-    walk(root)
-    return found
-
-
-def find_item(root: RtpcNode, name: str, name_prop: int) -> Tuple[RtpcNode, RtpcNode]:
-    """(parent, noeud) de l'unique objet ``name`` (voir item_matches)."""
-    found = item_matches(root, name, name_prop)
-    if not found:
-        raise EClone('objet "{}" introuvable'.format(name))
-    if len(found) > 1:
-        raise EClone('objet "{}" trouve {} fois : cas non prevu'.format(name, len(found)))
-    return found[0]
+from lecteur import FileReader  # noqa: E402
+# base commune : les noms restent accessibles ici pour les outils de clonage et l'interface
+from objets import (EQUIPMENT_DATA, SPAWN_AMMO, SPAWN_WEAPON, H_NAME, H_NOTE, H_PRICE, H_COMPAT,  # noqa: E402,F401
+                    H_EQUIPMENT_NAME, H_WEAPONS, H_SPAWN_NAME, H_TAGS, H_ENTITY, H_DISPLAY_NAME, H_DISPLAY_DESC,
+                    H_DISPLAY_ICON, EClone, item_matches, find_item, entity_path_of, load, entite_de,
+                    game_file_exists, ecrire_fichiers, verifier_absents)
 
 
 def set_str(node: RtpcNode, prop_hash: int, value: str, what: str):
@@ -470,31 +422,6 @@ def new_icon_path(source_icon: str, new: str) -> str:
         raise EClone('chemin d\'icone sans extension : "{}"'.format(source_icon))
     name = new + ('_alpha' if stem.endswith('_alpha') else '') + '.' + ext
     return (folder + '/' + name if folder else name).replace('/', sep)
-
-
-def entity_path_of(sp_tree: Rtpc, name: str) -> str:
-    """Chemin virtuel (avec des '/') de l'entite d'un objet, d'apres spawn_ammunition_defs."""
-    _, spawn = find_item(sp_tree.root_node, name, H_SPAWN_NAME)
-    prop = W.node_get_prop(spawn, H_ENTITY)
-    if prop is None or prop.type != k_type_str:
-        raise EClone('{} : pas d\'entite dans spawn_ammunition_defs'.format(name))
-    return bytes(prop.data).decode('utf-8').replace('\\', '/')
-
-
-def entite_de(vfs, base: Optional[Path], name: str) -> Tuple[str, bytes, str]:
-    """(chemin, octets, origine) de l'entite d'une munition du jeu, ou de la base (dropzone) si elle y est."""
-    sp_bytes, _ = load(vfs, base, SPAWN_AMMO)
-    path = entity_path_of(W.rtpc_from_bytes(sp_bytes), name)
-    data, origin = load(vfs, base, path)
-    return path, data, origin
-
-
-def game_file_exists(vfs, v_path: str) -> bool:
-    """Fichier present dans les archives du jeu, par son chemin ou par son hash (nom inconnu de DECA)."""
-    from deca.hashes import hash32_func
-    v_path = v_path.replace('\\', '/')
-    nodes = list(_projet.nodes_by_path(vfs, v_path)) + list(vfs.nodes_where_match(v_hash=hash32_func(v_path.encode())))
-    return any(n.offset is not None for n in nodes)
 
 
 def own_models(vfs, sp_tree: Rtpc, m: 'Munition', entity: bytes, read, produced) -> Tuple[bytes, List[str]]:
@@ -840,14 +767,6 @@ class Resultat:
         return [v for v, _ in self.fichiers]
 
 
-def load(vfs, base: Optional[Path], v_path: str) -> Tuple[bytes, str]:
-    if base is not None:
-        local = base / Path(v_path)
-        if local.is_file():
-            return local.read_bytes(), str(local)
-    return _projet.read_by_path(vfs, v_path), 'jeu : ' + v_path
-
-
 def fichiers_vises(munitions: Sequence[Munition]) -> List[str]:
     """Chemins virtuels fixes que la construction ecrira (sans les entites, connues seulement en cours de route)."""
     import adf_ajouter_ligne as AL
@@ -873,6 +792,33 @@ def _chain_models(entries):
             model = by_key[model].modele
         out.append(e if model == e.modele else SL.Entree(e.cle, e.textes, model))
     return out
+
+
+def ajouter_stats(decode, st_bytes: bytes, source: str, nom: str, valeurs, cellules_propres,
+                  prefixe: str = '') -> Tuple[bytes, List[str]]:
+    """equipment_stats_ui avec la ligne de ``nom``, copiee de celle de ``source`` : (octets, rapport)."""
+    import adf_ajouter_ligne as AL
+    try:
+        return AL.add_rows(decode, st_bytes, [(source, nom)], values=dict(valeurs), own_cells=cellules_propres)
+    except (AL.X.EXls, AL.AE.EAdfEcriture) as e:
+        raise EClone('equipment_stats_ui : {}{}'.format(prefixe, e))
+
+
+def ajouter_textes(si_bytes: bytes, entrees):
+    """string_ids avec les cles ``entrees``, relu et verifie : (octets, plan)."""
+    import stringlookup as SL
+    try:
+        strings_out, plan = SL.add(SL.decode, si_bytes, entrees)
+        SL.verify(SL.decode, si_bytes, strings_out, plan)
+    except (SL.EStringLookup, SL.AE.EAdfEcriture) as e:
+        raise EClone('string_ids : {}'.format(e))
+    return strings_out, plan
+
+
+def detail_textes(entree) -> List[str]:
+    """Lignes de rapport d'une cle : son texte dans chaque langue."""
+    import stringlookup as SL
+    return ['    {} : {}'.format(code, t) for code, t in zip(SL.LANGUES, entree.textes)]
 
 
 def construire(vfs, mod: Mod, base: Optional[Path] = None,
@@ -1024,20 +970,16 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
 
     stats_rows = [m for m in mod.munitions if m.stats_de]
     if stats_rows:
-        import resoudre_hashes as RH
         step('equipment_stats_ui ({} ligne(s))'.format(len(stats_rows)))
         st_bytes, st_src = read(AL.STATS_UI)
-        decode = AL.decoder(RH.FileReader(vfs))
+        decode = AL.decoder(FileReader(vfs))
         report += ['Origine : ' + st_src]
         report.append('equipment_stats_ui : ligne ajoutee, relue par DECA (original plus cette ligne, rien d\'autre)'
                       if single else 'equipment_stats_ui : lignes ajoutees une a une, chacune relue par DECA '
                                      '(fichier precedent plus cette ligne, rien d\'autre)')
         for m in stats_rows:
-            try:
-                st_bytes, lines = AL.add_rows(decode, st_bytes, [(m.stats_de, m.nom)], values=dict(m.stats),
-                                              own_cells=m.stats_cellules_propres)
-            except (AL.X.EXls, AL.AE.EAdfEcriture) as e:
-                raise EClone('equipment_stats_ui : {}{}'.format('' if single else m.nom + ' : ', e))
+            st_bytes, lines = ajouter_stats(decode, st_bytes, m.stats_de, m.nom, m.stats, m.stats_cellules_propres,
+                                            '' if single else m.nom + ' : ')
             report += lines
         produced[AL.STATS_UI] = st_bytes
 
@@ -1045,16 +987,12 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
         step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(text_entries)))
         si_bytes, si_src = read(SL.STRING_IDS)
         chained = _chain_models(text_entries)
-        try:
-            strings_out, plan = SL.add(SL.decode, si_bytes, chained)
-            SL.verify(SL.decode, si_bytes, strings_out, plan)
-        except (SL.EStringLookup, SL.AE.EAdfEcriture) as e:
-            raise EClone('string_ids : {}'.format(e))
+        strings_out, plan = ajouter_textes(si_bytes, chained)
         report += ['Origine : ' + si_src, 'string_ids : cles ajoutees dans les {} langues, relues (textes '
                    'd\'origine intacts, paires triees, chaine de relocation {})'.format(len(SL.LANGUES), plan.chain)]
         for e in chained:
             report.append('  {} (modele {}) :'.format(e.cle, e.modele))
-            report += ['    {} : {}'.format(code, t) for code, t in zip(SL.LANGUES, e.textes)]
+            report += detail_textes(e)
         produced[SL.STRING_IDS] = strings_out
 
     report += ['', 'Verification : relus, et identiques aux originaux une fois la nouvelle munition retiree.' if single
@@ -1082,25 +1020,6 @@ def parse_assignments(specs: Sequence[str], option: str) -> Dict[str, str]:
             raise EClone('{} : champ "{}" donne deux fois'.format(option, key.strip()))
         out[key.strip()] = value.strip()
     return out
-
-
-def ecrire_fichiers(fichiers: Sequence[Tuple[str, bytes]], racine: Path) -> List[str]:
-    """Ecrit les fichiers sous ``racine`` (un dossier au format dropzone) ; renvoie les lignes du rapport."""
-    lines = []
-    for v_path, data in fichiers:
-        target = racine / Path(v_path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        lines.append('Ecrit : {} ({} octets)'.format(target, len(data)))
-    return lines
-
-
-def verifier_absents(chemins: Iterable[str], racine: Path) -> None:
-    """Refuse d'ecraser : leve FileExistsError si un des fichiers a ecrire sous ``racine`` existe deja. A appeler
-    avant d'ecrire le premier."""
-    for chemin in chemins:
-        if (racine / Path(chemin)).exists():
-            raise FileExistsError('fichier deja present (option --ecraser) : {}'.format(racine / Path(chemin)))
 
 
 # ---------------------------------------------------------------------------

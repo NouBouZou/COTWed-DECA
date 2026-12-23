@@ -100,8 +100,8 @@ def main(argv=None):
     ap.add_argument('--ecraser', action='store_true', help='remplacer le fichier s\'il existe deja dans la sortie')
     args = ap.parse_args(argv)
 
-    import cloner_munition as C
-    import resoudre_hashes as RH
+    import objets as C
+    from lecteur import FileReader
     pairs = parse_pairs(args.ajouter)
     target = Path(args.sortie).expanduser().resolve() / 'dropzone' / Path(args.fichier)
     if target.exists() and not args.ecraser:
@@ -110,7 +110,7 @@ def main(argv=None):
     base = _projet.base_dir(args.base)
     data, src = C.load(vfs, base, args.fichier)
     try:
-        out, lines = add_rows(decoder(RH.FileReader(vfs)), data, pairs, args.feuille,
+        out, lines = add_rows(decoder(FileReader(vfs)), data, pairs, args.feuille,
                               parse_values(args.valeur), args.cellules_propres)
     except (X.EXls, AE.EAdfEcriture) as e:
         raise SystemExit('ERREUR : {}'.format(e))
