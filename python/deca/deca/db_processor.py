@@ -2,7 +2,6 @@ import os
 import re
 import csv
 import time
-import sys
 
 from .path import UniPath
 from .file import ArchiveFile
@@ -724,7 +723,7 @@ class VfsProcessor(VfsDatabase):
                                 s = f.read_strz()
                                 if s is None:
                                     break
-                                h = f.read_u32()
+                                f.read_u32()
                                 custom_strings.append(s)
 
                     else:
@@ -906,7 +905,7 @@ class VfsProcessor(VfsDatabase):
                 self.db_conn.commit()
                 self.db_changed_signal.call()
                 self.logger.log('EXECUTING FINAL QUERIES: SUCCESS!')
-            except sqlite3.OperationalError as exc:
+            except sqlite3.OperationalError:
                 self.db_conn.rollback()
                 self.logger.log('EXECUTING FINAL QUERIES: FAILED!')
 

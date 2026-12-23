@@ -14,7 +14,7 @@ moyenne ponderee par l'aire autour de chaque sommet). Pour chaque decodage candi
 scalaire entre normale lue et normale des faces (1 : parfait ; ~0 : sans rapport ; -1 : sens des faces inverse).
 Les positions doivent tomber dans la boite englobante de l'en-tete.
 """
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import numpy as np
 

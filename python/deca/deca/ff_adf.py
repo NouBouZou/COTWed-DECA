@@ -759,7 +759,6 @@ def read_instance(
                     bit_offset=m.bit_offset, found_strings=found_strings, followed=followed)
                 v[nm] = vt
                 # print(nm, vt)
-            p1 = buffer_pos
             buffer_pos = p0 + type_def.size
 
             v = AdfValue(v, type_id, p0 + abs_offset)
@@ -786,7 +785,7 @@ def read_instance(
                 opos = buffer_pos
 
                 offset = v0[0]
-                flags = v0[1]
+                # v0[1]: flags
                 length = v0[2]
                 # unknown = v0[3] sometimes does not exist, is it even real data, in some cases it removed in GZ EXE
                 align = None
@@ -835,8 +834,6 @@ def read_instance(
                         type_def.element_type_hash, map_typedef, map_string_hash, abs_offset,
                         found_strings=found_strings, followed=followed)
 
-                    p1 = buffer_pos
-                    # print(p0, p1, p1-p0)
 
             if opos is not None:
                 buffer_pos = opos

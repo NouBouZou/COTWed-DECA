@@ -1,4 +1,3 @@
-import os
 import io
 import struct
 from typing import List

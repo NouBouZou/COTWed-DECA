@@ -20,7 +20,6 @@ import adf_minimal as AM  # noqa: E402
 import adf_remplacer_chaine as AR  # noqa: E402
 import citations as CI  # noqa: E402
 import faux_projet  # noqa: E402
-import resoudre_hashes as RH  # noqa: E402
 
 STATS = 'settings/hp_settings/equipment_stats_ui.bin'
 FMJ = 'equipment_ammo_762x54r_fmj_01'

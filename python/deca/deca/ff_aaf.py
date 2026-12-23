@@ -26,11 +26,11 @@ def load_aaf_header(fin):
 
 def extract_aaf(src):
     f = src
-    magic = f.read(4)
-    version = f.read_u32()
-    aic = f.read(8 + 16 + 4)
-    uncompressed_length = f.read_u32()  # uncompressed length, whole file
-    section_size = f.read_u32()  # uncompress length, max any section?
+    f.read(4)  # magic
+    f.read_u32()  # version
+    f.read(8 + 16 + 4)  # aic
+    f.read_u32()  # uncompressed length, whole file
+    f.read_u32()  # uncompress length, max any section?
     section_count = f.read_u32()  # section count? Normally 1 (2-5 found), number of 32MiB blocks?
 
     buffer_out = b''

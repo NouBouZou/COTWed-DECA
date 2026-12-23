@@ -1,6 +1,5 @@
-from typing import List
 import numpy as np
-from numba import njit, jit
+from numba import njit
 
 
 class FFError(Exception):

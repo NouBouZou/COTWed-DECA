@@ -2,7 +2,6 @@ from deca.path import UniPath
 from deca.file import ArchiveFile
 from deca.hashes import hash32_func
 from deca.util import align_to
-import os
 import numpy as np
 
 

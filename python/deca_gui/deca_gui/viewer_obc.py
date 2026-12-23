@@ -1,8 +1,6 @@
 from .viewer import *
 from .viewer_text import DataViewerText
 from deca.ff_obc import Obc
-from PySide6.QtWidgets import QSizePolicy,  QVBoxLayout, QTextEdit
-from PySide6.QtGui import QFont
 
 
 class DataViewerObc(DataViewerText):

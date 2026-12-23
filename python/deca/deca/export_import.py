@@ -1,4 +1,3 @@
-import os
 import re
 from .errors import *
 from .file import *

@@ -1,15 +1,12 @@
 from .viewer import *
-from deca.ff_avtx import Ddsc
 import deca.ff_avtx
-import os
 from PySide6.QtCore import Qt, QPoint, QRectF, Signal
 from PySide6.QtGui import QImage, QPixmap, QBrush, QColor
 from PySide6.QtWidgets import \
-    QGraphicsView, QSizePolicy, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QGraphicsScene, QGraphicsPixmapItem, \
+    QGraphicsView, QSizePolicy, QVBoxLayout, QHBoxLayout, QComboBox, QGraphicsScene, QGraphicsPixmapItem, \
     QFrame, QWidget, QToolButton, QLineEdit, QCheckBox, QPlainTextEdit
 from deca.ff_types import *
 from deca.errors import EDecaFileMissing
-from deca.file import ArchiveFile
 
 # Initial version from
 # https://stackoverflow.com/questions/35508711/how-to-enable-pan-and-zoom-in-a-qgraphicsview/35514531#35514531

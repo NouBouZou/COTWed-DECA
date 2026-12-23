@@ -42,10 +42,7 @@ def adf_export_xlsx_0x0b73315d(
 
     cell_formats = []
     for att in src['Attribute']:
-        fg_color = src['ColorData'][att['FGColorIndex'] - 1]
-        bg_color = src['ColorData'][att['BGColorIndex'] - 1]
         fmt = book.add_format()
-        # fmt.set_bg_color('#{:06X}'.format(bg_color))
         # fmt.set_font_color('#{:06X}'.format(fg_color))
         cell_formats.append(fmt)
 

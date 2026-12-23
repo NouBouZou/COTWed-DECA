@@ -2,7 +2,7 @@
 RTPC "en ligne" (inline RTPC) of theHunter: COTW: locations/world.bin and the *.smodc sound modules.
 
 COTWed DECA, 2026-10-09. Deduced from four .smodc files and locations/world.bin, all read to their last byte.
-DECA (kk49) had a Kaitai description of world.bin (deca/kaitai/world_bin.py) that read a node as one block of
+DECA (kk49) had a Kaitai description of world.bin that read a node as one block of
 properties; it fails on nodes that have both children and properties (character_group.smodc).
 
 Layout (little endian, no file header: the file is the root node, which has no name):

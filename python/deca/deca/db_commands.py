@@ -20,7 +20,7 @@ from .ff_txt import load_json
 from .ff_adf import GdcArchiveEntry, TypeDef, MemberDef
 from .ff_rtpc import RtpcVisitorGatherStrings, k_type_event, k_type_objid, k_type_str, parse_prop_data
 from .ff_arc_tab import tab_file_load, TabEntryFileBase
-from .ff_sarc import FileSarc, EntrySarc
+from .ff_sarc import FileSarc
 from .ff_gtoc import process_buffer_gtoc, GtocArchiveEntry, GtocFileEntry
 from .util import remove_prefix_if_present, remove_suffix_if_present
 from .kaitai.gfx import Gfx
@@ -534,7 +534,6 @@ class Processor:
         self._comm.trace('Processing TAB: {} {}'.format(node.uid, node.p_path))
 
         ver = db.db().game_info.archive_version
-        debug = False
 
         tab_file = tab_file_load(node.p_path, ver)
 
@@ -575,7 +574,6 @@ class Processor:
         sarc_file.header_deserialize(db.db().file_obj_from(node))
 
         for se in sarc_file.entries:
-            se: EntrySarc = se
             offset = se.offset
             if offset == 0:
                 offset = None  # sarc files with zero offset are not in file, but reference hash value
@@ -661,7 +659,7 @@ class Processor:
                 ext_hash = f.read_u32()
                 size = f.read_u32()
                 offset = f.tell()
-                buffer = f.read(size)
+                f.read(size)
 
                 cnode = VfsNode(
                     v_hash_type=db.file_hash_type,

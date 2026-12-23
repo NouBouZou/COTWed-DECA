@@ -1,6 +1,6 @@
 import struct
 import numpy as np
-from typing import no_type_check, get_type_hints
+from typing import no_type_check
 from deca.ff_adf import Adf, AdfValue, adf_value_extract
 
 
@@ -350,7 +350,6 @@ def convert_copy(data_out, data_in, attrs: AmfStreamAttribute, pack):
 
 def convert_norm(data_out, data_in, attrs: AmfStreamAttribute, pack, scale):
     if pack:
-        scale = scale
         data_out[:] = scale * data_in[:]
     else:
         scale = 1.0 / scale
@@ -617,11 +616,9 @@ def amf_meshc_reformat(mesh_header, mesh_buffers):
     }
 
     # get references to raw_buffers
-    raw_buffers_index = [buffer.data for buffer in mesh_buffers.indexBuffers]
     raw_buffers_vertex = [buffer.data for buffer in mesh_buffers.vertexBuffers]
 
     # get info about vertex streams
-    vertex_streams_all = {}
     lod_group: AmfLodGroup
     vinfo_dict = {}
     vinfo_all = []
@@ -694,15 +691,11 @@ def amf_meshc_reformat(mesh_header, mesh_buffers):
         for m_idx, mesh in enumerate(lod_group.meshes):
             vs_dict = vinfo_dict[lg_idx][m_idx]
 
-            sa_attr_org = mesh.streamAttributes
             sa_attr = np.array(mesh.streamAttributes)
             sa_aidx = np.array(list(range(len(sa_attr))))
-            sa_usage = np.array([sa.usage[1] for sa in mesh.streamAttributes])
-            sa_format = np.array([sa.format[1] for sa in mesh.streamAttributes])
             sa_stream_index = np.array([sa.streamIndex for sa in mesh.streamAttributes])
             sa_stream_offset = np.array([sa.streamOffset for sa in mesh.streamAttributes])
             sa_stream_stride = np.array([sa.streamStride for sa in mesh.streamAttributes])
-            sa_stream_packing_data = np.array([sa.packingData for sa in mesh.streamAttributes])
 
             mesh.streamAttributes = []
 

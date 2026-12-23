@@ -13,7 +13,6 @@ Usage, depuis la racine du depot, environnement virtuel active :
 import hashlib
 import multiprocessing
 import os
-import shutil
 import sqlite3
 import sys
 import tempfile

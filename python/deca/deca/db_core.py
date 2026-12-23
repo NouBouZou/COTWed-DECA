@@ -1,8 +1,6 @@
 import os
 import io
-import sqlite3
 import pickle
-import re
 import zstandard as zstd
 import zlib
 import numpy as np
@@ -16,7 +14,7 @@ from deca.ff_types import *
 from deca.ff_aaf import extract_aaf
 from deca.decompress import DecompressorOodleLZ
 from deca.game_info import game_info_load
-from deca.hashes import hash32_func, hash48_func, hash64_func, hash_all_func
+from deca.hashes import hash32_func, hash64_func
 from deca.ff_gtoc import GtocArchiveEntry, GtocFileEntry
 from deca.db_types import *
 from deca.db_cross_game import DbCrossGame
@@ -1272,7 +1270,7 @@ class VfsDatabase(DbBase):
         for type_id, missing_in in adf_missing:
             adf_list.append((type_id, missing_in, bytes()))
 
-        result = self.db_execute_many(
+        self.db_execute_many(
             "INSERT OR IGNORE INTO core_adf_types VALUES (?,?,?)", adf_list, dbg='adf_type_map_save')
         self.db_conn.commit()
         self.db_changed_signal.call()

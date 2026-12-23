@@ -23,7 +23,7 @@ Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
 import argparse
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402

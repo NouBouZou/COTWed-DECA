@@ -1,5 +1,5 @@
 from typing import Optional
-from .vfs_widgets import used_color_calc, NodeCache
+from .vfs_widgets import NodeCache
 from deca.util import gc_paused
 from deca.db_view import VfsView
 from deca.db_processor import VfsNode

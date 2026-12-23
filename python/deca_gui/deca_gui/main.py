@@ -774,7 +774,7 @@ class MainWindow(QMainWindow):
         try:
             valid = True
             re.compile(txt)  # test compile
-        except re.error as err:
+        except re.error:
             valid = False
 
         if self.vfs_view_current():

@@ -50,7 +50,6 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Dict, List, Mapping, Optional, Tuple, Union
 
-from deca.file import ArchiveFile
 from deca.hashes import hash32_func
 from deca.ff_rtpc import (
     Rtpc, RtpcNode, RtpcProperty, rtpc_from_binary,

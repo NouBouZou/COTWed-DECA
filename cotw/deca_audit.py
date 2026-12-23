@@ -702,7 +702,7 @@ def summarize_exception(match):
     Resume une ligne "process_N: EXCEPTION: [<class 'X'>, X('msg'), [trace...]]" en une ligne lisible :
     processus, type, message, et les deux cadres de pile les plus profonds (fichier:ligne, fonction).
     """
-    process, exc_type, rest = match.group(1), match.group(2), match.group(3)
+    process, _, rest = match.group(1), match.group(2), match.group(3)
     msg_end = rest.find(', [')
     message = rest[:msg_end] if msg_end >= 0 else rest[:200]
     frames = RX_TRACE_FRAME.findall(rest)

@@ -31,7 +31,6 @@ What is not read: materials, motion properties, constraints, mass properties, th
 compound and extern mesh shapes.
 """
 import math
-import struct
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -453,7 +452,6 @@ def decode_system(pf: H.Packfile, o: H.HkObject) -> dict:
                       ('constraintCinfos', 0x50), ('referencedObjects', 0x60)):
         out[name] = '{} elements'.format(pf.array(o.offset + off)[1])
     t, n = pf.array(o.offset + 0x40)
-    r = Reader(pf)
     out['bodyCinfos'] = []
     for i in range(n if t is not None else 0):
         e = t + BODY_SIZE * i

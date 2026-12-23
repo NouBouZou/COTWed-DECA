@@ -11,10 +11,9 @@ quels objets sont disponibles.
   exe                     : table alignee des hash64 de A1, A2 (registre compile dans l'exe)
 """
 import struct
-from typing import Dict, List, Tuple
 
 import deca.ff_rtpc_write as W
-from deca.ff_rtpc import Rtpc, k_type_none, k_type_str, k_type_u32, k_type_f32
+from deca.ff_rtpc import Rtpc, k_type_str, k_type_u32, k_type_f32
 from deca.hashes import hash32_func, hash64_func
 
 import faux_projet

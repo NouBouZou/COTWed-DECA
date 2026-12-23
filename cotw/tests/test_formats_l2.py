@@ -14,7 +14,6 @@ Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\tests\\test_formats_l2.py [--spawn]
 """
 import io
-import math
 import multiprocessing
 import os
 import shutil

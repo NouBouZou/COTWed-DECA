@@ -18,9 +18,8 @@ class GtocFileEntry:
 
 
 def process_buffer_gtoc(buffer, parent_uid):
-    recs = []
     with ArchiveFile(io.BytesIO(buffer)) as f:
-        magic = f.read_u32()
+        f.read_u32()  # magic
         file_count = f.read_u32()
 
         # process archive records

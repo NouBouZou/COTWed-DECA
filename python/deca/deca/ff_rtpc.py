@@ -603,7 +603,6 @@ class RtpcVisitor:
 
         # read children
         #  children 4-byte aligned
-        org_pos = pos
         pos = pos + (4 - (pos % 4)) % 4
         self.children_start(bufn, pos, child_count)
         for i in range(child_count):

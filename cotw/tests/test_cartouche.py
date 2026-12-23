@@ -12,7 +12,6 @@ Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\tests\\test_cartouche.py
 """
 import io
-import math
 import os
 import struct
 import sys

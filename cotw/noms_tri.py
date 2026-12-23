@@ -24,12 +24,10 @@ Les passes hashent en lot (hash_lot.py).
 """
 import bisect
 import collections
-import posixpath
 import re
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 import hash_lot as HL
-import voisins_orphelins as VO
 
 HAUT_MAX = '\U0010ffff'
 PLAGE_MAX = 3_000_000          # suffixes d'une plage au-dela desquels la greffe saute la plage (intervalle trop large)

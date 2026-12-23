@@ -1,5 +1,4 @@
 from numba import njit
-import numpy as np
 
 
 @njit()
@@ -15,10 +14,6 @@ def process_image_94_95_96(image, buffer, n_buffer, nx, ny):
     '''
 
 
-    # num subsets, end point, component
-    end_points = np.zeros((3, 2, 4), dtype=np.ubyte)
-    indexes_primary = [0] * 16
-    indexes_secondary = [0] * 16
 
     pos = 0
     bnx = max(1, nx // 4)
