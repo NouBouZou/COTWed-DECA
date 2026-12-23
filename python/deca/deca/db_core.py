@@ -1290,7 +1290,7 @@ class VfsDatabase(DbBase):
             elif miss is not None and miss != 0:
                 adf_missing.add((k, miss))
             else:
-                raise NotImplemented(f'Unknown type record: {k}, {miss}, {b}')
+                raise NotImplementedError(f'Unknown type record: {k}, {miss}, {b}')
 
         return adf_map, adf_missing
 

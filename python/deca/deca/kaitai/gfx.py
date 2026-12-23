@@ -1,13 +1,11 @@
 # This is a generated file! Please edit source .ksy file and use kaitai-struct-compiler to rebuild
+# Edited by hand: the version check based on pkg_resources was removed (recent setuptools no longer ship it, and
+# python/requirements.txt pins kaitaistruct 0.10). Do the same after rebuilding.
 
-from pkg_resources import parse_version
-from kaitaistruct import __version__ as ks_version, KaitaiStruct, KaitaiStream, BytesIO
+from kaitaistruct import KaitaiStruct, KaitaiStream, BytesIO
 from enum import Enum
 import zlib
 
-
-if parse_version(ks_version) < parse_version('0.7'):
-    raise Exception("Incompatible Kaitai Struct Python API: 0.7 or later is required, but you have %s" % (ks_version))
 
 class Gfx(KaitaiStruct):
     """First pass at a parser for ScaleForm GFX files.

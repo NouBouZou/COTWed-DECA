@@ -205,7 +205,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Controle de adf_ecriture.py sur les ADF du jeu.')
     ap.add_argument('projet', help='projet DECA (dossier contenant db\\core.db)')
     ap.add_argument('--fichier', action='append', default=[], help='chemin virtuel (option repetable)')
-    ap.add_argument('--motif', help='motif SQL LIKE sur le chemin (defaut : {})'.format(DEFAULT_PATTERN))
+    # argparse applique l'operateur % au texte d'aide : le % du motif par defaut doit y etre double.
+    ap.add_argument('--motif', help='motif SQL LIKE sur le chemin (defaut : {})'.format(
+        DEFAULT_PATTERN.replace('%', '%%')))
     ap.add_argument('--tous', action='store_true', help='tous les ADF du projet (long)')
     ap.add_argument('--limite', type=int, help='ne traiter que les N premiers fichiers')
     ap.add_argument('--tableaux', type=int, default=64, help='tableaux deplaces par instance (defaut 64)')

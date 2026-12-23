@@ -2,11 +2,10 @@ from setuptools import setup, find_packages
 
 setup(
     name='deca',
-    version='0.1dev',
+    version='1.0.0',
     description='Tools for ...',
     # packages=['deca', 'deca.cmds', 'deca.gui', ],
     packages=find_packages(),
-    url='http://github.com/kk49/deca',
+    url='https://github.com/NouBouZou/COTWed-DECA',
     license='MIT',
-    data_files=[('./', ['./deca/process_image.so'])],
 )

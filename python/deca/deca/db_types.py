@@ -1,8 +1,13 @@
 import functools
 import sqlite3
 import re
+import time
 from deca.util import make_dir_for_file, DecaSignal
 from deca.hashes import hash32_func, hash_all_func
+
+# COTWed DECA: a statement is retried while another program holds the database lock; after this many seconds it
+# stops waiting and raises.
+DB_LOCKED_TIMEOUT = 5 * 60
 
 
 node_flag_compression_type_mask = 0xFF
@@ -105,8 +110,15 @@ class DbBase:
     def logger_set(self, logger):
         self.logger = logger
 
-    def handle_exception(self, dbg, exc: sqlite3.OperationalError):
+    def handle_exception(self, dbg, exc: sqlite3.OperationalError, start: float):
+        """Called in an except block. Returns to retry (database locked, for less than DB_LOCKED_TIMEOUT since
+        start, a time.monotonic value), else raises."""
         if len(exc.args) == 1 and exc.args[0] == 'database is locked':
+            waited = time.monotonic() - start
+            if waited >= DB_LOCKED_TIMEOUT:
+                raise sqlite3.OperationalError(
+                    '{}: database still locked after {:.0f} s: {}. Another program is using this project: close it '
+                    'and retry.'.format(dbg, waited, self.db_filename)) from exc
             self.logger.log(f'{dbg}: Waiting on database...')
         else:
             print(dbg, exc, exc.args)
@@ -116,12 +128,13 @@ class DbBase:
         if params is None:
             params = []
 
+        start = time.monotonic()
         while True:
             try:
                 result = self.db_cur.execute(stmt, params)
                 break
             except sqlite3.OperationalError as exc:
-                self.handle_exception(dbg, exc)
+                self.handle_exception(dbg, exc, start)
 
         return result
 
@@ -129,12 +142,13 @@ class DbBase:
         if params is None:
             params = []
 
+        start = time.monotonic()
         while True:
             try:
                 result = self.db_cur.executemany(stmt, params)
                 break
             except sqlite3.OperationalError as exc:
-                self.handle_exception(dbg, exc)
+                self.handle_exception(dbg, exc, start)
 
         return result
 
@@ -142,13 +156,14 @@ class DbBase:
         if params is None:
             params = []
 
+        start = time.monotonic()
         while True:
             try:
                 result = self.db_cur.execute(stmt, params)
                 result = result.fetchone()
                 break
             except sqlite3.OperationalError as exc:
-                self.handle_exception(dbg, exc)
+                self.handle_exception(dbg, exc, start)
 
         return result
 
@@ -156,12 +171,13 @@ class DbBase:
         if params is None:
             params = []
 
+        start = time.monotonic()
         while True:
             try:
                 result = self.db_cur.execute(stmt, params)
                 result = result.fetchall()
                 break
             except sqlite3.OperationalError as exc:
-                self.handle_exception(dbg, exc)
+                self.handle_exception(dbg, exc, start)
 
         return result

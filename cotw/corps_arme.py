@@ -17,7 +17,7 @@ Textures : 8 images PNG <prefixe>_<matiere>_<dif|nrm|mpm|rgb>.png (voir texture_
 
 Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\corps_arme.py --entite CLONE.ee --geo patriot_geo.npz --textures DOSSIER_PNG --nom patriot_243 ^
-        --prefixe patriot --z-bouche -0.8085 --sortie DOSSIER_DU_MOD [--etape textures|modele|tout]
+        --prefixe patriot --z-bouche -0.8085 --sortie DOSSIER_DU_MOD
 CLONE.ee est l'entite d'une arme clonee de la Ranger (cloner_arme.py). Les fichiers vont dans SORTIE\\dropzone.
 """
 import argparse

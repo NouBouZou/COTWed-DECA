@@ -14,7 +14,7 @@ class UniPath():
     def commonpath(paths):
         try:
             return __class__.unify(os.path.commonpath(paths))
-        except:
+        except (TypeError, ValueError):
             return str()
 
     @staticmethod

@@ -1136,7 +1136,7 @@ def run_mp_vfs_base(name, project_file, working_dir, q_in, q_out):
         processor = Processor(vfs, p)
         p.run(processor)
         vfs.shutdown()
-    except:
+    except Exception:
         ei = sys.exc_info()
         q_out.put((name, 'exception', [ei[0], ei[1], traceback.format_tb(ei[2])],))
 

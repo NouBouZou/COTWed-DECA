@@ -2,6 +2,7 @@ import io
 import os
 import enum
 import struct
+import traceback
 from typing import List, Dict
 from io import BytesIO
 from deca.errors import *
@@ -736,8 +737,8 @@ def read_instance(
                 dir_contents.append(entry)
                 idx += 1
             v = dir_contents
-        except:
-            print(f"ERROR: Failed to process gdc/global.gdcc")
+        except Exception:
+            print(f"ERROR: Failed to process gdc/global.gdcc\n{traceback.format_exc()}")
             v = []
 
     else:

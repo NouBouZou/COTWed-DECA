@@ -11,6 +11,7 @@ est relu par le vrai lecteur ADF de DECA, et sa chaine de relocation est reverif
 Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\tests\\test_adf_ecriture.py
 """
+import contextlib
 import io
 import struct
 import sys
@@ -381,6 +382,16 @@ class TestAddRow(unittest.TestCase):
             self.assertEqual(xrows[4], [NEW, '2-6', 0.25, 0.75, 'sp'])   # avant les deux lignes vides
             self.assertEqual(xrows[5:], [[True] * 5, [True] * 5])
             self.assertEqual(ws.max_row, 7)
+
+
+class TestAide(unittest.TestCase):
+    def test_aide_du_controle(self):
+        """--help plantait (ValueError) : le % du motif par defaut n'etait pas double dans le texte d'aide."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as ctx:
+            CTL.main(['--help'])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn(CTL.DEFAULT_PATTERN, ' '.join(out.getvalue().split()))
 
 
 class TestTools(unittest.TestCase):
