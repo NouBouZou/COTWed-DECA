@@ -379,9 +379,13 @@ def project_file(root: Path) -> Path:
     return root / 'work' / 'hp' / 'project.json'
 
 
-def build(root: Path) -> Path:
-    """Cree le faux jeu et son projet dans root (qui ne doit pas exister) ; renvoie le chemin de project.json."""
-    working_dir = Path(faux_projet.build_fake_project(str(root), files()))
+def build(root: Path, noms_du_jeu: bool = False) -> Path:
+    """
+    Cree le faux jeu et son projet dans root (qui ne doit pas exister) ; renvoie le chemin de project.json.
+
+    noms_du_jeu : voir faux_projet.build_fake_project. Les tests s'en passent, le projet de demonstration non.
+    """
+    working_dir = Path(faux_projet.build_fake_project(str(root), files(), noms_du_jeu=noms_du_jeu))
     db = sqlite3.connect(str(working_dir / 'db' / 'core.db'))
     for p in ORPHANS:
         db.execute('UPDATE core_nodes SET v_path = NULL WHERE v_hash = ?', (int(hash32_func(p.encode())),))
@@ -402,7 +406,7 @@ def ensure(root: Path, recreate: bool = False) -> Path:
         raise SystemExit('{} existe deja et n\'est pas un projet demo complet : choisis un autre --dossier.'.format(root))
     if root.exists():
         root.rmdir()
-    return build(root)
+    return build(root, noms_du_jeu=True)  # pour travailler sur l'interface : les memes noms qu'un vrai scan
 
 
 def main(argv=None):

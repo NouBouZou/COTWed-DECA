@@ -10,11 +10,13 @@ l'utilisateur dans <depot>\\..\\work, c'est-a-dire a cote du vrai projet. Un tes
 
 Ne pas utiliser vfs_structure_new(), qui ecrirait dans <depot>\\..\\work\\hp et ecraserait le projet.
 """
+import contextlib
 import os
 import sqlite3
 import struct
 import sys
 from typing import Iterable, Tuple
+from unittest import mock
 
 if not sys.platform.startswith('win'):
     # comme _projet : deca importe zugbruecke.ctypes hors Windows ; l'import exige aussi le paquet parent
@@ -66,16 +68,45 @@ def build_fake_game(root: str, files: Iterable[Tuple[str, bytes]], exe: bytes = 
     return UniPath.join(working_dir, 'project.json')
 
 
-def build_fake_project(root: str, files: Iterable[Tuple[str, bytes]], exe: bytes = DEFAULT_EXE) -> str:
-    """Cree le faux jeu dans root, le scanne et renvoie le dossier du projet (contient db/core.db)."""
+def _noms_du_test(v_paths):
+    """
+    Version allegee de VfsProcessor.find_vpath_resources : propose seulement les chemins des fichiers du test et les
+    noms communs aux jeux (resources/deca/field_strings/cross_game.txt).
+    """
+    def find_vpath_resources(vfs):
+        from deca.db_wrap import DbWrap
+        from deca.path import UniPath
+        from deca.util import deca_root
+
+        with open(UniPath.join(deca_root(), 'resources/deca/field_strings/cross_game.txt'), 'rb') as f:
+            noms = {ligne.strip() for ligne in f}
+        noms.update(v_path.encode('utf-8') for v_path in v_paths)
+        with DbWrap(vfs, logger=vfs) as db:
+            for nom in noms:
+                db.propose_string(nom, None, used_at_runtime=False)
+
+    return find_vpath_resources
+
+
+def build_fake_project(root: str, files: Iterable[Tuple[str, bytes]], exe: bytes = DEFAULT_EXE,
+                       noms_du_jeu: bool = False) -> str:
+    """
+    Cree le faux jeu dans root, le scanne et renvoie le dossier du projet (contient db/core.db).
+
+    noms_du_jeu : le scan charge toutes les listes de noms (resources/deca, dictionnaire du fork, exe), comme un vrai
+    scan. Par defaut il ne connait que les chemins des fichiers donnes et cross_game.txt : c'est bien plus rapide.
+    """
     from deca.hashes import hash32_func
-    from deca.db_processor import vfs_structure_prep
+    from deca.db_processor import VfsProcessor, vfs_structure_prep
     from deca.path import UniPath
 
     files = list(files)
     project_file = build_fake_game(root, files, exe)
     working_dir = UniPath.join(UniPath.split(project_file)[0], '')
-    vfs = vfs_structure_prep(project_file, working_dir)
+    chargement = contextlib.nullcontext() if noms_du_jeu else mock.patch.object(
+        VfsProcessor, 'find_vpath_resources', _noms_du_test([v_path for v_path, _data in files]))
+    with chargement:
+        vfs = vfs_structure_prep(project_file, working_dir)
     vfs.db_conn.close()
 
     db = sqlite3.connect(os.path.join(working_dir, 'db', 'core.db'))
