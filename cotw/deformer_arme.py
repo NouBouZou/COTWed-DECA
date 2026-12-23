@@ -19,7 +19,8 @@ Usage, depuis la racine du depot, environnement virtuel active :
         --nouveau-squelette animations/skeletons/hp_weapons/cotwed_essai_ranger --os pipe ^
         --sortie D:\\dev\\mods\\essai_maillage_os
 Le canon pointe vers -Z : les sommets dont z est sous --seuil sont deplaces de --decalage (metres). Sans --squelette,
-seul le maillage change.
+seul le maillage change. Un fichier deja present dans SORTIE\\dropzone est refuse, sauf avec --ecraser (y compris
+l'entite du clone si SORTIE est le dossier ou il a ete ecrit).
 """
 import argparse
 import sys
@@ -30,6 +31,7 @@ from typing import Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
 import amf_ecriture as AW  # noqa: E402
+import cloner_munition as CM  # noqa: E402
 import entite as E  # noqa: E402
 import modele_maillage as MM  # noqa: E402
 import sarc as S  # noqa: E402
@@ -148,17 +150,20 @@ def main(argv=None):
     ap.add_argument('--os', help='os du squelette a deplacer du meme decalage')
     ap.add_argument('--chemin-ee', help='chemin de l\'entite dans le jeu (defaut : depuis le dossier "editor" du fichier)')
     ap.add_argument('--sortie', required=True, help='dossier du mod ; les fichiers vont dans SORTIE/dropzone')
+    ap.add_argument('--ecraser', action='store_true', help='remplacer des fichiers deja presents dans la sortie')
     args = ap.parse_args(argv)
     d = Deformation(args.modele, args.nouveau_modele, args.decalage, args.seuil, 'xyz'.index(args.axe), args.maillage,
                     args.au_dessus, args.squelette, args.nouveau_squelette, args.os)
     fichier = Path(args.entite)
+    racine = Path(args.sortie) / 'dropzone'
     try:
         log: List[str] = []
         fichiers = deformer(fichier.read_bytes(), args.chemin_ee or _chemin_ee(fichier), d, log)
-    except (EDeformer, S.ESarc, OSError) as e:
+        if not args.ecraser:
+            CM.verifier_absents(fichiers, racine)
+    except (EDeformer, S.ESarc, OSError) as e:  # OSError : fichier deja present, entre autres
         print('Refus : {}'.format(e), file=sys.stderr)
         return 1
-    racine = Path(args.sortie) / 'dropzone'
     for chemin, data in fichiers.items():
         cible = racine / chemin
         cible.parent.mkdir(parents=True, exist_ok=True)

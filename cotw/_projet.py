@@ -81,7 +81,24 @@ def open_project(project_dir):
     if not is_project_dir(project_dir):
         raise SystemExit('ERREUR : {} n\'est pas un projet DECA (db\\core.db ou project.json absent)'.format(project_dir))
     working_dir = str(project_dir).replace('\\', '/') + '/'
-    return VfsDatabase(str(project_dir / 'project.json').replace('\\', '/'), working_dir, SilentLogger())
+    vfs = VfsDatabase(str(project_dir / 'project.json').replace('\\', '/'), working_dir, SilentLogger())
+    warn_game_update(vfs)
+    return vfs
+
+
+def warn_game_update(vfs):
+    """Avertit sur stderr, sans bloquer, quand le jeu a ete mis a jour depuis le scan du projet."""
+    from deca.game_update import CHANGED, MISSING, NEW, game_changes
+    changes = game_changes(vfs)
+    if not changes:
+        return
+    libelles = {CHANGED: 'modifie', NEW: 'nouveau', MISSING: 'disparu'}
+    liste = ', '.join('{} ({})'.format(chemin, libelles[genre]) for genre, chemin in changes[:5])
+    if len(changes) > 5:
+        liste += ' et {} autres'.format(len(changes) - 5)
+    print('ATTENTION : le jeu a ete mis a jour depuis le scan du projet : {}. Les nouvelles archives seraient lues aux '
+          'anciens emplacements. Refaire le scan dans DECA : File > New Project > Delete and rescan.'.format(liste),
+          file=sys.stderr)
 
 
 def base_dir(arg: Optional[str]) -> Optional[Path]:

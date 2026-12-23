@@ -13,10 +13,14 @@ l'octet.
 Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\tests\\test_deformer_arme.py
 """
+import contextlib
+import io
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -113,6 +117,36 @@ class TestRefus(unittest.TestCase):
         self.assertEqual(DA._chemin_ee(p), 'editor/entities/hp_weapons/weapon_rifles_01/arme.ee')
         with self.assertRaises(DA.EDeformer):
             DA._chemin_ee(Path('D:/dev/arme.ee'))
+
+
+class TestEcrasement(unittest.TestCase):
+    """main() refuse d'ecraser un fichier de la sortie, sauf avec --ecraser, et n'ecrit alors rien du tout."""
+
+    @staticmethod
+    def lancer(dossier, *options):
+        entite = Path(dossier) / 'arme.ee'
+        entite.write_bytes(b'x')
+        neufs = {'models/a.meshc': b'neuf', 'editor/entities/x.ee': b'neuf'}
+        with mock.patch.object(DA, 'deformer', return_value=neufs):
+            return DA.main([str(entite), '--modele', 'models/a', '--nouveau-modele', 'models/b', '--decalage', '0',
+                            '--seuil', '0', '--chemin-ee', 'editor/entities/x.ee', '--sortie', dossier, *options])
+
+    def test_main_refuse_d_ecraser(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dropzone = Path(dossier) / 'dropzone'
+            present = dropzone / 'editor' / 'entities' / 'x.ee'
+            present.parent.mkdir(parents=True)
+            present.write_bytes(b'ancien')
+            erreurs = io.StringIO()
+            with contextlib.redirect_stderr(erreurs):
+                self.assertEqual(self.lancer(dossier), 1)
+            self.assertIn('--ecraser', erreurs.getvalue())
+            self.assertEqual(present.read_bytes(), b'ancien')
+            self.assertFalse((dropzone / 'models').exists())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.lancer(dossier, '--ecraser'), 0)
+            self.assertEqual(present.read_bytes(), b'neuf')
+            self.assertEqual((dropzone / 'models' / 'a.meshc').read_bytes(), b'neuf')
 
 
 @unittest.skipUnless(EE, 'COTWED_ARME_EE non defini (entite .ee d\'une arme clonee)')

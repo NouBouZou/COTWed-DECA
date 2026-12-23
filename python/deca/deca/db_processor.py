@@ -10,7 +10,7 @@ from .db_types import *
 from .db_core import VfsDatabase, VfsNode, db_to_vfs_node, language_codes
 from .db_wrap import DbWrap, determine_file_type, determine_file_type_by_name
 from .db_commands import MultiProcessControl
-from .game_info import determine_game
+from .game_info import determine_game, archive_directories
 from .ff_types import *
 from .ff_adf import AdfDatabase
 from .util import Logger, make_dir_for_file, deca_root, system_sleep_prevent, system_sleep_allow
@@ -85,13 +85,6 @@ def vfs_structure_prep(project_file, working_dir, logger=None, debug=False):
     return vfs
 
 
-def game_file_to_sortable_string(v):
-    if v[0:4] == 'game':
-        return 'game{:08}'.format(int(v[4:]))
-    else:
-        return v
-
-
 class VfsProcessor(VfsDatabase):
     def __init__(self, project_file, working_dir, logger):
         VfsDatabase.__init__(self, project_file, working_dir, logger, init_display=True)
@@ -135,30 +128,9 @@ class VfsProcessor(VfsDatabase):
 
         self.logger.log('Add TAB / ARC files')
         input_files = []
-        dir_in = self.game_info.archive_paths()
-        dir_found = []
-
-        while len(dir_in) > 0:
-            d = dir_in.pop(0)
-            if UniPath.isdir(d):
-                dir_found.append(d)
-                files = os.listdir(d)
-                for file in files:
-                    ff = UniPath.join(d, file)
-                    if UniPath.isdir(ff):
-                        dir_in.append(ff)
-
-        for fcat in dir_found:
+        for fcat, tab_files in archive_directories(self.game_info):
             self.logger.log('Processing Directory: {}'.format(fcat))
-            if UniPath.isdir(fcat):
-                files = os.listdir(fcat)
-                ifns = []
-                for file in files:
-                    if file.endswith('.tab'):
-                        ifns.append(file[0:-4])
-                ifns.sort(key=game_file_to_sortable_string)
-                for ifn in ifns:
-                    input_files.append(UniPath.join(fcat, ifn))
+            input_files.extend(tab_files)
 
         for ta_file in input_files:
             inpath = UniPath.join(ta_file)

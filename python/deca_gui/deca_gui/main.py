@@ -11,6 +11,7 @@ from deca.db_core import VfsNode
 from deca.db_commands import block_process_starts
 from deca.db_processor import VfsProcessor, project_working_dir
 from deca.game_info import determine_game
+from deca.game_update import game_changes
 from deca.db_view import VfsView
 from deca.builder import Builder
 from deca.path import UniPath
@@ -197,6 +198,12 @@ class MainWindow(QMainWindow):
         self.ui.statusbar.addPermanentWidget(self.task_progress)
         self.task_label.hide()
         self.task_progress.hide()
+
+        # stays in the status bar when the game was updated after the scan of the project
+        self.game_update_label = QLabel()
+        self.game_update_label.setStyleSheet('QLabel { background-color: #ffcc00; color: black; padding: 0 6px; }')
+        self.ui.statusbar.addPermanentWidget(self.game_update_label)
+        self.game_update_label.hide()
 
         self.task_timer = QTimer(self)
         self.task_timer.setInterval(1000)
@@ -463,6 +470,7 @@ class MainWindow(QMainWindow):
         """
         self.tabs_nodes_clear()
         self.ui.data_view.clear()
+        self.game_update_label.hide()
         self.current_uids = None
         self.vfs_view_root = None
         if self.vfs is not None:
@@ -492,6 +500,27 @@ class MainWindow(QMainWindow):
         self.update_ui_state()
 
         self.ui.statusbar.showMessage("LOAD COMPLETE")
+        self._game_update_check(vfs)
+
+    def _game_update_check(self, vfs):
+        """Warn, without a modal box, when the game was updated after the scan of the project."""
+        self.game_update_label.hide()
+        changes = game_changes(vfs)
+        if not changes:
+            return
+
+        listed = ', '.join('{} ({})'.format(path, kind) for kind, path in changes[:5])
+        if len(changes) > 5:
+            listed += ', and {} more'.format(len(changes) - 5)
+        advice = 'File > New Project > Delete and rescan'
+        text = ('WARNING: the game was updated since this project was scanned: {}. DECA would read the new archives at '
+                'the old positions. Use {}.').format(listed, advice)
+        self.logger.warning(text)  # log.txt and console
+        self.log_view.appendPlainText(text)
+        self.log_dock.show()
+        self.game_update_label.setText('Game updated since the scan: {}'.format(advice))
+        self.game_update_label.setToolTip(text)
+        self.game_update_label.show()
 
     def vfs_view_current(self) -> Optional[VfsView]:
         widget = self.ui.tabs_nodes.currentWidget()
@@ -703,7 +732,7 @@ class MainWindow(QMainWindow):
             if self.ui.chkbx_mod_build_subset.isChecked():
                 subset = self.vfs_view_current().nodes_selected_uids_get()
 
-            self.builder.build_dir(
+            new_files = self.builder.build_dir(
                 self.vfs_view_current().vfs(),
                 UniPath.join(self.vfs_view_current().vfs().working_dir, 'mod'),
                 UniPath.join(self.vfs_view_current().vfs().working_dir, 'build'),
@@ -711,7 +740,12 @@ class MainWindow(QMainWindow):
                 symlink_changed_file=False,
                 do_not_build_archive=self.ui.chkbx_mod_do_not_build_archives.isChecked()
             )
-            self.dialog_good('BUILD SUCCESS')
+            message = 'BUILD SUCCESS'
+            if new_files:
+                message += '\n\nNot files of the game, copied as they are:\n' + '\n'.join(new_files[:10])
+                if len(new_files) > 10:
+                    message += '\n... and {} more'.format(len(new_files) - 10)
+            self.dialog_good(message)
         except EDecaFileExists as ex:
             self.error_dialog('Build Failed: File Exists: {}'.format(ex.args))
         except EDecaBuildError as ex:

@@ -1095,6 +1095,14 @@ def ecrire_fichiers(fichiers: Sequence[Tuple[str, bytes]], racine: Path) -> List
     return lines
 
 
+def verifier_absents(chemins: Iterable[str], racine: Path) -> None:
+    """Refuse d'ecraser : leve FileExistsError si un des fichiers a ecrire sous ``racine`` existe deja. A appeler
+    avant d'ecrire le premier."""
+    for chemin in chemins:
+        if (racine / Path(chemin)).exists():
+            raise FileExistsError('fichier deja present (option --ecraser) : {}'.format(racine / Path(chemin)))
+
+
 # ---------------------------------------------------------------------------
 # Programme principal
 # ---------------------------------------------------------------------------

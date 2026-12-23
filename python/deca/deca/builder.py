@@ -167,12 +167,16 @@ class Builder:
                 dst = cfile[1]
                 vpath_complete_map[v_path] = dst
         else:
-            # copy from source
-            dst = UniPath.join(dst_path, v_path.decode('utf-8'))
-            dst_dir = UniPath.dirname(dst)
-            os.makedirs(dst_dir, exist_ok=True)
-            shutil.copy2(src_path, dst)
-            vpath_complete_map[v_path] = dst
+            self.copy_source(dst_path, src_path, v_path, vpath_complete_map)
+
+    @staticmethod
+    def copy_source(dst_path: str, src_path: str, v_path: bytes, vpath_complete_map):
+        """Copy a source file as it is to its place in the build folder."""
+        dst = UniPath.join(dst_path, v_path.decode('utf-8'))
+        dst_dir = UniPath.dirname(dst)
+        os.makedirs(dst_dir, exist_ok=True)
+        shutil.copy2(src_path, dst)
+        vpath_complete_map[v_path] = dst
 
     def build_dir(
             self,
@@ -183,6 +187,10 @@ class Builder:
             symlink_changed_file=False,
             do_not_build_archive=False,
     ):
+        """
+        Build the changed files of src_path into dst_path. Returns the paths of the files that are not in the game:
+        they are copied as they are (a source that has to be converted needs its file in the game).
+        """
         print(f'build_node: {dst_path} | {src_path}')
 
         # find all changed src files
@@ -239,7 +247,7 @@ class Builder:
                 vnodes = vfs.nodes_where_match(v_path=v_path)
 
                 if len(vnodes) == 0:
-                    print('TODO: WARNING: FILE {} NOT HANDLED'.format(v_path))
+                    print('WARNING: {} is not a file of the game'.format(v_path))
                 else:
                     vnode: VfsNode
                     for vnode in vnodes:
@@ -286,6 +294,7 @@ class Builder:
 
         # copy src modified files to build directory
         vpaths_completed = {}
+        new_files = []
         while len(depends) > 0:
             any_change = False
             depends_keys = list(depends.keys())
@@ -302,8 +311,12 @@ class Builder:
                     vnodes = vfs.nodes_where_match(v_path=v_path)
 
                     if len(vnodes) == 0:
-                        raise EDecaBuildError('MISSING VPATH when building v_path={} using fpath={}'.format(
-                            v_path, fpath))
+                        if fpath is None or fpath.endswith(('.ddsc.dds', '.DECA.FILE_LIST.txt')):
+                            raise EDecaBuildError('MISSING VPATH when building v_path={} using fpath={}'.format(
+                                v_path, fpath))
+                        self.copy_source(dst_path, fpath, v_path, vpaths_completed)
+                        new_files.append(v_path.decode('utf-8'))
+                        vfs.logger.log('Not a file of the game, copied as it is: {}'.format(new_files[-1]))
                     else:
                         self.build_node(
                             dst_path=dst_path,
@@ -326,6 +339,8 @@ class Builder:
         print('BUILD SUCCESS:')
         for k, v in vpaths_completed.items():
             print(v)
+
+        return new_files
 
     def build_src(self, vfs: VfsDatabase, src_file: str, dst_path: str):
         # TODO Eventually process a simple script to update files based on relative addressing to handle other mods and

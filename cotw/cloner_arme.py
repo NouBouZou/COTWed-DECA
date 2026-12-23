@@ -594,10 +594,9 @@ def main(argv=None):
     base = _projet.base_dir(args.base)
     try:
         result = construire(vfs, arme, base)
-        for v_path in result.chemins():
-            if not args.ecraser and (out_root / Path(v_path)).exists():
-                raise EClone('fichier deja present (option --ecraser) : {}'.format(out_root / Path(v_path)))
-    except EClone as e:
+        if not args.ecraser:
+            CM.verifier_absents(result.chemins(), out_root)
+    except (EClone, FileExistsError) as e:
         raise SystemExit('ERREUR : {}'.format(e))
     report = result.rapport + CM.ecrire_fichiers(result.fichiers, out_root)
     text = '\n'.join(report) + '\n'

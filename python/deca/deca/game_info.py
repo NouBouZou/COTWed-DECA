@@ -89,6 +89,39 @@ class GameInfo:
         return False
 
 
+def game_file_to_sortable_string(v):
+    if v[0:4] == 'game':
+        return 'game{:08}'.format(int(v[4:]))
+    else:
+        return v
+
+
+def archive_directories(game_info):
+    """Folders of the game archives, each with the paths (without extension) of its .tab files in reading order."""
+    dir_in = list(game_info.archive_paths())  # a copy: the walk consumes the list
+    dir_found = []
+
+    while len(dir_in) > 0:
+        d = dir_in.pop(0)
+        if UniPath.isdir(d):
+            dir_found.append(d)
+            files = os.listdir(d)
+            for file in files:
+                ff = UniPath.join(d, file)
+                if UniPath.isdir(ff):
+                    dir_in.append(ff)
+
+    for fcat in dir_found:
+        if UniPath.isdir(fcat):
+            files = os.listdir(fcat)
+            ifns = []
+            for file in files:
+                if file.endswith('.tab'):
+                    ifns.append(file[0:-4])
+            ifns.sort(key=game_file_to_sortable_string)
+            yield fcat, [UniPath.join(fcat, ifn) for ifn in ifns]
+
+
 def expand_list(data0, envs):
     data_out = data0
     for env in envs:

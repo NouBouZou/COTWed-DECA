@@ -12,10 +12,14 @@ modele ecrits et relus, entite reecrite avec le nouveau corps.
 Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\tests\\test_corps_arme.py
 """
+import contextlib
+import io
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -176,6 +180,39 @@ class TestCorps(unittest.TestCase):
         out = CA.squelette(bsk, CA.Corps('a', 'b', z_bouche=-0.8085))
         self.assertAlmostEqual(H.skeletons(out)[0]['bones'][1]['translation'][2], -0.8085, places=6)
         self.assertEqual(CA.squelette(bsk, CA.Corps('a', 'b')), bsk)         # sans z_bouche : inchange
+
+
+class TestEcrasement(unittest.TestCase):
+    """main() refuse d'ecraser un fichier de la sortie, sauf avec --ecraser, et n'ecrit alors rien du tout."""
+
+    @staticmethod
+    def lancer(dossier, *options):
+        entite, geo = Path(dossier) / 'arme.ee', Path(dossier) / 'geo.npz'
+        entite.write_bytes(b'x')
+        geo.write_bytes(b'x')
+        neufs = {'models/a.meshc': b'neuf', 'editor/entities/x.ee': b'neuf'}
+        with mock.patch.object(CA, 'convertir_textures', return_value={}), \
+                mock.patch.object(CA, 'assembler', return_value=neufs), \
+                mock.patch.object(CA.np, 'load', return_value={}):
+            return CA.main(['--entite', str(entite), '--geo', str(geo), '--textures', dossier, '--nom', 'essai',
+                            '--prefixe', 'x', '--chemin-ee', 'editor/entities/x.ee', '--sortie', dossier, *options])
+
+    def test_main_refuse_d_ecraser(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dropzone = Path(dossier) / 'dropzone'
+            present = dropzone / 'editor' / 'entities' / 'x.ee'
+            present.parent.mkdir(parents=True)
+            present.write_bytes(b'ancien')
+            erreurs = io.StringIO()
+            with contextlib.redirect_stderr(erreurs):
+                self.assertEqual(self.lancer(dossier), 1)
+            self.assertIn('--ecraser', erreurs.getvalue())
+            self.assertEqual(present.read_bytes(), b'ancien')
+            self.assertFalse((dropzone / 'models').exists())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.lancer(dossier, '--ecraser'), 0)
+            self.assertEqual(present.read_bytes(), b'neuf')
+            self.assertEqual((dropzone / 'models' / 'a.meshc').read_bytes(), b'neuf')
 
 
 @unittest.skipUnless(EE, 'COTWED_ARME_EE non defini (entite .ee d\'une arme clonee de la Ranger)')

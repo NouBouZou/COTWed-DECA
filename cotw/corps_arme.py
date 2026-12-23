@@ -19,6 +19,8 @@ Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\corps_arme.py --entite CLONE.ee --geo patriot_geo.npz --textures DOSSIER_PNG --nom patriot_243 ^
         --prefixe patriot --z-bouche -0.8085 --sortie DOSSIER_DU_MOD
 CLONE.ee est l'entite d'une arme clonee de la Ranger (cloner_arme.py). Les fichiers vont dans SORTIE\\dropzone.
+Un fichier deja present y est refuse, sauf avec --ecraser (y compris l'entite du clone si SORTIE est le dossier ou il a
+ete ecrit).
 """
 import argparse
 import struct
@@ -34,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
 import amf_ecriture as AW  # noqa: E402
 import cartouche as C  # noqa: E402
+import cloner_munition as CM  # noqa: E402
 import deformer_arme as DA  # noqa: E402
 import entite as E  # noqa: E402
 import modele_maillage as MM  # noqa: E402
@@ -360,19 +363,22 @@ def main(argv=None):
                                                     'celle de la Ranger)')
     ap.add_argument('--chemin-ee', help='chemin de l\'entite dans le jeu (defaut : depuis le dossier "editor" du fichier)')
     ap.add_argument('--sortie', required=True, help='dossier du mod ; les fichiers vont dans SORTIE/dropzone')
+    ap.add_argument('--ecraser', action='store_true', help='remplacer des fichiers deja presents dans la sortie')
     args = ap.parse_args(argv)
     corps = Corps(args.nom, args.prefixe, args.z_bouche)
     fichier = Path(args.entite)
+    racine = Path(args.sortie) / 'dropzone'
     try:
         corps.valider()
         textures = convertir_textures(corps, Path(args.textures))
         log: List[str] = []
         fichiers = assembler(fichier.read_bytes(), args.chemin_ee or DA._chemin_ee(fichier), np.load(args.geo), corps,
                              textures, log)
-    except (ECorps, DA.EDeformer, S.ESarc, OSError) as e:
+        if not args.ecraser:
+            CM.verifier_absents(fichiers, racine)
+    except (ECorps, DA.EDeformer, S.ESarc, OSError) as e:  # OSError : fichier deja present, entre autres
         print('Refus : {}'.format(e), file=sys.stderr)
         return 1
-    racine = Path(args.sortie) / 'dropzone'
     for chemin, data in fichiers.items():
         cible = racine / chemin
         cible.parent.mkdir(parents=True, exist_ok=True)
