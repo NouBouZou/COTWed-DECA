@@ -11,9 +11,13 @@ Copie une arme du jeu sous un autre nom, sans toucher à l'original : ligne de `
 
 `--icone IMAGE` fabrique l'icône du magasin depuis une image ; `--icone-de OBJET` copie celle d'un autre objet. Le rail est nécessaire (constaté en jeu : ne pas le retirer). Les champs de réglage : `python cotw\armetune.py PROJET CHEMIN.wtunec`.
 
+`cloner_arme.py` refuse d'écraser un fichier déjà présent dans `SORTIE\dropzone` ; `--ecraser` l'autorise.
+
 ## 2. Déformer le modèle d'une arme clonée : `deformer_arme.py`
 
 Déplace des sommets du maillage et, au choix, un os du squelette : un canon allongé de 150 mm sur la Ranger. Le maillage garde ses sommets, ses os et ses textures. Détails : en-tête du fichier.
+
+`deformer_arme.py` et `corps_arme.py` refusent aussi d'écraser un fichier. Quand `--sortie` est le dossier du clone (l'entité `.ee` à modifier y est déjà), il faut donc `--ecraser` ; sinon, donner un autre dossier de sortie. Rien n'est écrit en cas de refus.
 
 ## 3. Arme maison complète : `arme_maison.py`
 
@@ -21,7 +25,7 @@ Une arme à part entière (nom, textes, icône, prix, stats, réglages, **et son
 
     python cotw\arme_maison.py PROJET FICHE.json --sortie DOSSIER [--textures-converties DROPZONE]
 
-La fiche (format dans l'en-tête de `arme_maison.py`) réunit les champs de `cloner_arme`, l'icône, le nom du corps, la géométrie (`.npz`) et le dossier des 8 PNG. Le travail se fait en trois temps :
+`SORTIE\dropzone` doit être vide ou absent. La fiche (format dans l'en-tête de `arme_maison.py`) réunit les champs de `cloner_arme`, l'icône, le nom du corps, la géométrie (`.npz`) et le dossier des 8 PNG. Le travail se fait en trois temps :
 
 1. `cloner_arme.py` produit l'arme (icône comprise) ;
 2. `texture_arme.py` convertit les PNG en `.ddsc` et `.hmddsc` (BC1 qui garde les gris, BC3 pour `mpm`, BC5 pour les normales) ; avec `--textures-converties`, des textures déjà converties sont reprises telles quelles ;
@@ -36,5 +40,7 @@ Exemple validé : la Mossberg Patriot .243 (`D:\dev\mods\patriot_243`). Depuis l
 ## 4. Limites
 
 - Le mod remplace en entier `equipment_data.bin`, `equipment_stats_ui.bin`, `string_ids.stringlookup`, `spawn_weapon_defs.bin` et `spawn_sight_defs.bin` : il ne se cumule pas avec un autre mod qui les touche (`--base` : dropzone d'un autre mod dont partir).
+- `python cotw\conflits.py DROPZONE_1 DROPZONE_2` liste les fichiers que plusieurs mods apportent avec un contenu différent (voir [utilisation.md](utilisation.md)).
+- Après une mise à jour du jeu, refaire le scan du projet avant de reconstruire un mod : DECA et les outils avertissent quand le jeu a changé depuis le scan.
 - Au plus 65 535 sommets par matériau (indices 16 bits).
 - Des os inconnus de la Ranger sont refusés.

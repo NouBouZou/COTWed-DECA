@@ -44,7 +44,7 @@
 
 `python cotw\cartouche.py PROJET --sortie cotw\mods\modeles\MA_MUNITION --icone cotw\mods\icones\ma_munition.png`
 
-Dans le fichier de mod, `"assets": "modeles/MA_MUNITION"` (dossier relatif au fichier, rangé comme un dropzone) rend ces fichiers visibles par leur chemin virtuel : `"model"` et `"casing_model"` peuvent alors désigner les `.modelc` du mod, qui n'existent pas dans le jeu. Ils sont embarqués dans l'entité de la munition (avec maillage et textures) et écrits aussi dans le dropzone. Exemple : [`cotw/mods/corelokt_243.cotwmod.json`](../../cotw/mods/corelokt_243.cotwmod.json) (Remington Core-Lokt .243 100 gr). Pas encore vérifié en jeu.
+Dans le fichier de mod, `"assets": "modeles/MA_MUNITION"` (dossier relatif au fichier, rangé comme un dropzone) rend ces fichiers visibles par leur chemin virtuel : `"model"` et `"casing_model"` peuvent alors désigner les `.modelc` du mod, qui n'existent pas dans le jeu. Ils sont embarqués dans l'entité de la munition (avec maillage et textures) et écrits aussi dans le dropzone. Exemple : `corelokt_243.cotwmod.json` (Remington Core-Lokt .243 100 gr). Vérifié en jeu le 2026-12-20.
 
 **Étiquettes de spawn** (`--etiquettes A,B,C`, ou `"tags"` dans un fichier de mod) : les étiquettes de l'entrée de `spawn_ammunition_defs.bin` (`ammo_cal_243`, `ammo_type_sp`, `ammunition`…), à la place de celles de la source ; le nom de la munition reste en tête, comme dans le jeu. Leur rôle en jeu est inconnu : une étiquette absente du jeu est signalée, le nom d'un autre objet est refusé.
 

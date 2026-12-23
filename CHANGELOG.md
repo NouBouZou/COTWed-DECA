@@ -4,6 +4,28 @@
 
 Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by kk49 (`develop` branch, commit `9231177`, 2025-12-10). DECA's own changelog is kept in [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
 
+## Unreleased
+
+### Weapons (preview, command-line tools)
+
+- `cloner_arme.py` copies a weapon under a new name, with its own firing settings (`.wtunec`, read and edited by `armetune.py`), store stats, texts, sights and rail, without touching the original.
+- `deformer_arme.py` moves vertices of a cloned weapon model, and optionally a skeleton bone.
+- `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`). It reuses the skeleton, animations and sounds of the .243 Ranger, and takes geometry prepared in a 3D software.
+- All verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)). There is no weapon workshop in the GUI yet.
+
+### Safeguards
+
+- After a game update, the GUI and the command-line tools warn that the project must be rescanned.
+- `corps_arme.py` and `deformer_arme.py` no longer overwrite existing files without `--ecraser`.
+- New `conflits.py`: lists the files that several mods ship with different content.
+- The Modding tab copies files that do not exist in the game as they are, instead of failing.
+
+### Fixes and speed
+
+- DECA imports again with recent versions of setuptools (no more `pkg_resources`).
+- Waiting on a locked database now stops after 5 minutes with an error; some other errors are reported more clearly; `adf_ecriture_controle.py --help` no longer crashes.
+- Faster startup (numba cache) and faster tests.
+
 ## v1.0.0 (2026-12-21)
 
 First release of COTWed DECA: the full reader for theHunter: Call of the Wild. The modding side is included as a preview only (see below).
@@ -58,6 +80,28 @@ First release of COTWed DECA: the full reader for theHunter: Call of the Wild. T
 [English](#changelog) · **Français**
 
 Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc de kk49 (branche `develop`, commit `9231177`, 2025-12-10). Le journal des changements de DECA est conservé dans [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
+
+## Non publié
+
+### Armes (aperçu, outils en ligne de commande)
+
+- `cloner_arme.py` copie une arme sous un autre nom, avec ses propres réglages de tir (`.wtunec`, lus et modifiés par `armetune.py`), stats du magasin, textes, lunettes et rail, sans toucher à l'original.
+- `deformer_arme.py` déplace des sommets du modèle d'une arme clonée et, au choix, un os du squelette.
+- `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`). Elle reprend le squelette, les animations et les sons de la Ranger .243, et demande une géométrie préparée dans un logiciel 3D.
+- Le tout validé en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)). Il n'y a pas encore d'atelier d'armes dans l'interface.
+
+### Garde-fous
+
+- Après une mise à jour du jeu, l'interface et les outils en ligne de commande avertissent qu'il faut refaire le scan du projet.
+- `corps_arme.py` et `deformer_arme.py` n'écrasent plus de fichiers existants sans `--ecraser`.
+- Nouveau `conflits.py` : liste les fichiers que plusieurs mods apportent avec un contenu différent.
+- L'onglet Modding copie tels quels les fichiers qui n'existent pas dans le jeu, au lieu d'échouer.
+
+### Corrections et vitesse
+
+- DECA s'importe de nouveau avec les versions récentes de setuptools (plus de `pkg_resources`).
+- L'attente d'une base verrouillée s'arrête au bout de 5 minutes avec une erreur ; d'autres erreurs sont mieux signalées ; `adf_ecriture_controle.py --help` ne plante plus.
+- Démarrage (cache numba) et tests plus rapides.
 
 ## v1.0.0 (2026-12-21)
 

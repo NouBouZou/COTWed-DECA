@@ -7,7 +7,7 @@ A data reader and modding toolkit for **theHunter: Call of the Wild**, built on 
 COTWed DECA has two goals:
 
 1. **Read everything the game ships.** Open, decode and name every file of COTW, and every hash inside those files, where the original DECA stops.
-2. **Add content without overwriting anything.** Lay the groundwork for a community modloader that adds new items (ammunition first, weapons later) next to the game's own instead of replacing them.
+2. **Add content without overwriting anything.** Lay the groundwork for a community modloader that adds new items (ammunition and weapons) next to the game's own instead of replacing them.
 
 > Personal project under active development. Windows only. Not affiliated with Expansive Worlds or Avalanche Studios. The repository contains no game files: you need your own copy of the game.
 
@@ -17,7 +17,7 @@ COTWed DECA has two goals:
 
 ### Adding ammunition
 
-> **Work in progress.** Release 1.0 is the reader (the section below this one). The modding side is not part of it yet: only ammunition works in game, weapons are not started, and the tools may still change.
+> **Work in progress.** Release 1.0 is the reader (the section below this one). The modding side is not part of it yet: ammunition works in game, and so do cloning a weapon, reshaping it and building a custom weapon ([command-line tools](docs/fr/armes.md), verified in game since 2026-12-22). There is no weapon workshop in the GUI yet, and the tools may still change.
 
 A new ammunition type, copied from an existing one, works in game. It shows up in the store, can be bought, and has its own stats, name, description and icon. It loads, fires and uses its own rounds. Its ballistics (penetration, expansion, mass, animal classes…) can be changed, and so can its cartridge model.
 
@@ -118,7 +118,7 @@ Liseuse de fichiers et boîte à outils de modding pour **theHunter: Call of the
 COTWed DECA a deux buts :
 
 1. **Lire tout ce que le jeu contient.** Ouvrir, décoder et nommer chaque fichier de COTW, et chaque hash à l'intérieur de ces fichiers, là où DECA s'arrêtait.
-2. **Ajouter du contenu sans rien écraser.** Préparer un modloader communautaire qui ajoute de nouveaux objets (les munitions d'abord, les armes ensuite) à côté de ceux du jeu au lieu de les remplacer.
+2. **Ajouter du contenu sans rien écraser.** Préparer un modloader communautaire qui ajoute de nouveaux objets (munitions et armes) à côté de ceux du jeu au lieu de les remplacer.
 
 > Projet personnel en développement. Windows uniquement. Sans lien avec Expansive Worlds ni Avalanche Studios. Le dépôt ne contient aucun fichier du jeu : il faut posséder le jeu.
 
@@ -137,8 +137,8 @@ Le projet part de [DECA](https://github.com/kk49/deca), de Krzysztof Kamieniecki
 - Mesure du 2026-12-21, sur le build 3413561 (Goodnight Ranch) : les 196 022 fichiers du jeu s'ouvrent dans une visionneuse, polices en bitmap comprises. 1 748 niveaux de mip dont le `.ddsc` n'est pas dans le jeu s'affichent avec un format et une taille devinés.
 - Nommage des fichiers et des hashes internes dans un projet existant, sans rescanner, avec annulation possible. Les manifestes du dépôt Steam de débogage sont à jour du build 3413561 (mise à jour Goodnight Ranch, 151 archives, 96 801 entrées) : au scan complet de ce build, tous les hashes de chemins des archives ont un nom.
 
-**Modding (munitions)**
-- **En cours de développement.** La version 1.0 est la liseuse (section ci-dessus). Le modding n'en fait pas encore partie : seules les munitions marchent en jeu, les armes ne sont pas commencées et les outils peuvent encore changer.
+**Modding (munitions et armes)**
+- **En cours de développement.** La version 1.0 est la liseuse (section ci-dessus). Le modding n'en fait pas encore partie : les munitions marchent en jeu, de même que cloner une arme, la déformer et fabriquer une arme maison ([outils en ligne de commande](docs/fr/armes.md), validés en jeu depuis le 2026-12-22). Il n'y a pas encore d'atelier d'armes dans l'interface, et les outils peuvent encore changer.
 - Une munition copiée d'une autre marche en jeu : magasin, achat, stats, nom, description et icône propres ; elle se charge, se tire et consomme ses propres cartouches. Tous les fichiers vont dans le dossier `dropzone` du jeu, sans écraser d'original.
 - **Ammo Workshop** (onglet **Rebuilder** de l'interface, aussi **Tools → Ammo Workshop**) : édite un fichier de mod `.cotwmod.json`. Onglet **Ballistics** (valeurs du `.ammotunec`, classes d'animaux), onglet **Icon** (icône de la source, d'une autre munition, ou image choisie). **Build** reconstruit le `dropzone` du mod en une passe.
 - **Modèle de cartouche** : les fichiers du modèle (`.modelc`, `.meshc`, `.ddsc`) sont embarqués dans l'entité de la nouvelle munition, comme le jeu le fait pour les siennes. Vérifié en jeu le 2026-12-19 (test19).
