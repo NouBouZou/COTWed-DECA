@@ -14,15 +14,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import _projet  # noqa: E402,F401
+import arme_animee as F  # noqa: E402
 import arme_maison as AM  # noqa: E402
 import cloner_arme as CA  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import corps_arme as CO  # noqa: E402
+import gestes_arme as GA  # noqa: E402
+import joueur_arme as JA  # noqa: E402
 import sarc as S  # noqa: E402
+import squelette_ecriture as SE  # noqa: E402
 import test_cloner_arme as TC  # noqa: E402
 import test_cloner_munition as T  # noqa: E402
 import test_corps_arme as TK  # noqa: E402
@@ -57,7 +63,8 @@ class TestFiche(unittest.TestCase):
         return p
 
     def test_reads_a_fiche_with_paths_relative_to_it(self):
-        arme, corps, geo, png = AM.lire_fiche(self.ecrire(fiche()))
+        f = AM.lire_fiche(self.ecrire(fiche()))
+        arme, corps, geo, png = f.arme, f.corps, f.geometrie, f.textures
         self.assertEqual((arme.source, arme.nom, arme.prix), (TC.WEAPON, TC.NEW, 8000))
         self.assertEqual(arme.reglages, {TC.DAMAGE: '300'})
         self.assertEqual(Path(arme.icone), (self.dossier / 'arme.png').resolve())
@@ -68,21 +75,33 @@ class TestFiche(unittest.TestCase):
     def test_sound_and_cadence(self):
         f = fiche()
         f['arme'].update({'son_de': 'equipment_weapon_ba_rifle_3006_01', 'cadence': 0.94, 'modificateur': 'MOD_WEAPON_X'})
-        arme = AM.lire_fiche(self.ecrire(f))[0]
+        arme = AM.lire_fiche(self.ecrire(f)).arme
         self.assertEqual((arme.son_de, arme.cadence, arme.modificateur),
                          ('equipment_weapon_ba_rifle_3006_01', 0.94, 'MOD_WEAPON_X'))
 
     def test_optional_keys(self):
         f = fiche()
         del f['icone'], f['textures']
-        arme, _, _, png = AM.lire_fiche(self.ecrire(f))
-        self.assertIsNone(arme.icone)
-        self.assertIsNone(png)
+        f = AM.lire_fiche(self.ecrire(f))
+        self.assertEqual((f.arme.icone, f.textures, f.animations, f.joueur), (None, None, None, None))
+
+    def test_animations_and_player_gestures(self):
+        np.savez(self.dossier / 'pistes.npz', **{'essai/bolt.r': np.array([0.0, 0, 0, 1])})
+        (self.dossier / 'gestes').mkdir()
+        (self.dossier / 'gestes' / 'main_01.ban').write_bytes(b'ban')
+        f = AM.lire_fiche(self.ecrire(fiche(
+            animations={'pistes': 'pistes.npz', 'a_la_place': {'a': 'b'}, 'reglages': {'ANIM_X': {'vitesse': 0.8}}},
+            joueur={'fichiers': 'gestes', 'retouches': [{'ids': ['X'], 'vitesse': 0.8}]})))
+        self.assertEqual(f.animations.pistes['essai/bolt.r'].tolist(), [0, 0, 0, 1])
+        self.assertEqual((f.animations.a_la_place, f.animations.fichiers), ({'a': 'b'}, {}))
+        self.assertEqual((f.joueur.fichiers, len(f.joueur.retouches)), ({'main_01': b'ban'}, 1))
 
     def test_refusals(self):
         casos = [fiche(inconnue=1), {k: v for k, v in fiche().items() if k != 'corps'},
                  fiche(arme={'source': TC.WEAPON}), fiche(arme={'source': TC.WEAPON, 'nom': TC.NEW, 'oups': 1}),
-                 fiche(corps={'nom': 'a'}), fiche(corps={'nom': 'a', 'prefixe': 'b', 'z': 1})]
+                 fiche(corps={'nom': 'a'}), fiche(corps={'nom': 'a', 'prefixe': 'b', 'z': 1}),
+                 fiche(animations={'piste': 'x'}), fiche(animations={'pistes': 'absent.npz'}), fiche(joueur=[]),
+                 fiche(joueur={'fichiers': 'vide'})]
         for f in casos:
             with self.subTest(f=sorted(f)):
                 with self.assertRaises(AM.EArmeMaison):
@@ -96,22 +115,28 @@ class TestFiche(unittest.TestCase):
 
 def entite_avec_corps_ranger(vraie: bytes) -> bytes:
     """Entite synthetique de la source (reglage de tir fabrique) a laquelle s'ajoutent le maillage, le modele, le
-    squelette et les textures de la Ranger pris dans la vraie entite clonee."""
-    corps = {CO.RANGER + '.meshc', CO.RANGER + '.modelc', CO.RANGER_OS_BSK + '.bsk'} | \
-            {v for _, _, v in CO.textures_ranger()}
+    squelette et les textures de la Ranger pris dans la vraie entite clonee, et la couche d'animation d'arme_animee.py."""
+    base = CO.base_de(S.parse(vraie).entries)
+    corps = {base.modele + '.meshc', base.modele + '.modelc', base.squelette + '.bsk'} | {
+        v for _, textures in base.materiaux for v in textures}
     r = Rtpc()
     r.version = 2
     noeud = T.raw_node(0x1234, [W.make_prop('name', k_type_str, TC.WEAPON.encode()),
                                 W.make_prop('tuning_file', k_type_str, TC.TUNING.encode()),
-                                W.make_prop('modele', k_type_str, (CO.RANGER + '.modelc').encode()),
-                                W.make_prop('squelette', k_type_str, (CO.RANGER_OS_BSK + '.skeleton').encode())])
+                                W.make_prop('animation_modifier', k_type_str, F.MOD.encode()),
+                                W.make_prop('animation_layer', k_type_str, (F.COUCHE + '.al').encode()),
+                                W.make_prop('modele', k_type_str, (base.modele + '.modelc').encode()),
+                                W.make_prop('squelette', k_type_str, (base.squelette + '.skeleton').encode())])
     r.root_node = T.raw_node(0, [], [noeud])
     epe = W.rtpc_to_binary(r)
     entrees = [S.Entry(e.path, epe if e.path.endswith('.epe') else e.data, len(epe) if e.path.endswith('.epe') else e.length)
                for e in S.parse(TC.entity_bytes()).entries]
-    entrees +=[S.Entry(e.path, e.data, len(e.data)) for e in S.parse(vraie).entries if e.path in corps]
+    entrees += [S.Entry(e.path, e.data, len(e.data)) for e in S.parse(vraie).entries if e.path in corps]
     if len(entrees) < 11:
         raise unittest.SkipTest('l\'entite ne contient pas le corps de la Ranger')
+    asb = F.table([F.animation('ANIM_IDLE', 1.0, ban_=F.DOSSIER + 'essai_idle.ban')])
+    entrees += [S.Entry(p, d, len(d)) for p, d in ((F.COUCHE + '.asb', asb), (F.COUCHE + '.afsmb', F.octets(F.noeud('a', []))),
+                                                   (F.DOSSIER + 'essai_idle.ban', F.ban()))]
     return S.build(S.Sarc(2, entrees))[0]
 
 
@@ -119,35 +144,45 @@ def entite_avec_corps_ranger(vraie: bytes) -> bytes:
 class TestFabriquer(unittest.TestCase):
     """L'entite de la source est celle d'une vraie arme clonee de la Ranger (corps de la Ranger a remplacer)."""
 
-    def test_clone_then_body_replaced(self):
+    def fabriquer(self, geo, fichiers=(), **autres):
         ranger = entite_avec_corps_ranger(Path(EE).read_bytes())
         corps = CO.Corps('essai_x', 'x', -0.8)
-        textures = {}
-        for m, s, _ in CO.textures_ranger():
-            p = corps.texture(m, s)
-            textures[p], textures[p[:-5] + '.hmddsc'] = b'D' + p.encode(), b'H' + p.encode()
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            ee_source = TC.EE
-            icon = TC.ICON_OLD
-            for v, data in ((CM.EQUIPMENT_DATA, TC.equipment_with_icon()), (CM.SPAWN_WEAPON, TC.spawn_weapons()),
-                            (ee_source, ranger), (icon, TF.icone_ddsc())):
+            for v, data in [(CM.EQUIPMENT_DATA, TC.equipment_with_icon()), (CM.SPAWN_WEAPON, TC.spawn_weapons()),
+                            (TC.EE, ranger), (TC.ICON_OLD, TF.icone_ddsc())] + list(fichiers):
                 (base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
                 (base / Path(v)).write_bytes(data)
-            arme = CA.Arme(TC.WEAPON, TC.NEW, stats=False, rail=False, icone_de=TC.WEAPON,
-                           reglages={TC.DAMAGE: '300'})
-            res = AM.fabriquer(None, arme, corps, TK.geometrie(), textures, base)
+            arme = CA.Arme(TC.WEAPON, TC.NEW, stats=False, rail=False, icone_de=TC.WEAPON, reglages={TC.DAMAGE: '300'})
+            res = AM.fabriquer(None, arme, corps, geo, TK.textures_factices(corps, geo), base, **autres)
+        entite = dict(res.fichiers)[TC.EE.replace(TC.WEAPON, TC.NEW)]
+        return corps, res, {e.path: e.data for e in S.parse(entite).entries}
+
+    def test_clone_then_body_replaced(self):
+        corps, res, r = self.fabriquer(TK.geometrie())
         chemins = res.chemins()
-        entite = ee_source.replace(TC.WEAPON, TC.NEW)
-        self.assertIn(entite, chemins)
-        self.assertIn(corps.modele + '.meshc', chemins)
-        self.assertIn(corps.squelette + '.bsk', chemins)
-        self.assertIn(corps.texture('metal', 'dif'), chemins)
+        for p in (corps.modele + '.meshc', corps.squelette + '.bsk', corps.texture('metal', 'dif')):
+            self.assertIn(p, chemins)
         self.assertEqual(len(chemins), len(set(chemins)))
-        r = {e.path for e in S.parse(dict(res.fichiers)[entite]).entries}
         self.assertIn(corps.modele + '.modelc', r)
         self.assertNotIn(CO.RANGER + '.modelc', r)
         self.assertTrue(any('Corps de l\'arme remplace' in x for x in res.rapport))
+
+    def test_own_animations_new_bone_and_player_gestures(self):
+        geo = TK.geometrie()
+        geo['carre.os'] = np.array('ressort')
+        gestes = GA.Gestes({'essai_idle/ressort.t': np.array([0, .1, 0]), 'os.noms': np.array(['ressort']),
+                            'os.parents': np.array(['bolt']), 'os.positions': np.zeros((1, 3))})
+        joueur = JA.GestesJoueur({'to_reload/RightHand.r': np.array([0, 0, 1.0, 0])})
+        tables = [(AM.CA.AA.FP, F.table_gestes()), (AM.CA.AA.TP, F.table_gestes()), (JA.JOUEUR, F.archive_joueur())]
+        tables += [(c, b'') for c in AM.CA.AA.CITATIONS if c != AM.CA.AA.MAINS]
+        corps, res, r = self.fabriquer(geo, tables, animations=gestes, joueur=joueur)
+        self.assertEqual(SE.noms_os(r[corps.squelette + '.bsk'])[-1], 'ressort')
+        self.assertIn('animations/hp_weapons/cotwed_essai_x/essai_idle.ban', r)
+        chemins = res.chemins()
+        for p in (AM.CA.AA.FP, AM.CA.AA.TP, JA.JOUEUR):
+            self.assertIn(p, chemins)
+        self.assertEqual(len(chemins), len(set(chemins)))
 
 
 if __name__ == '__main__':

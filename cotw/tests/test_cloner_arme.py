@@ -104,6 +104,14 @@ class TestEquipment(unittest.TestCase):
         n, _ = CA.ajouter_compatibilite(self.tree, WEAPON, NEW, [T.SRC])
         self.assertEqual(n, 1)
 
+    def test_an_incompatible_item_is_left_out(self):
+        with self.assertRaisesRegex(CA.EClone, 'equipment_ammo_308_pt_01'):          # ne liste pas la source
+            CA.ajouter_compatibilite(self.tree, WEAPON, NEW, sauf=['equipment_ammo_308_pt_01'])
+        n, _ = CA.ajouter_compatibilite(W.rtpc_from_bytes(self.orig), WEAPON, NEW, sauf=[T.SRC])
+        self.assertEqual(n, 0)
+        with self.assertRaisesRegex(CA.EClone, 'a la fois'):
+            CA.Arme(WEAPON, NEW, compatibles=[T.SRC], incompatibles=[T.SRC]).valider()
+
     def test_compat_twice_refused(self):
         CA.ajouter_compatibilite(self.tree, WEAPON, NEW)
         with self.assertRaises(CA.EClone):
@@ -160,6 +168,13 @@ class TestSights(unittest.TestCase):
         self.assertIn(NEW, self.compat_props('equipment_sight_a'))
         self.assertNotIn(NEW, self.compat_props('equipment_sight_b'))
         self.assertEqual(self.compat_props('equipment_sight_a')[:2], [WEAPON, 'equipment_weapon_ba_rifle_308_01'])
+        CA.verifier_equipment(self.orig, W.rtpc_to_binary(self.tree), item.name_hash, NEW, n)
+
+    def test_a_sight_made_for_the_source_is_left_out(self):
+        _, item, _ = CA.clone_equipment_arme(self.tree, WEAPON, NEW)
+        n, _ = CA.ajouter_compatibilite(self.tree, WEAPON, NEW, sauf=['equipment_sight_a'])
+        self.assertEqual(n, 1)
+        self.assertNotIn(NEW, self.compat_props('equipment_sight_a'))
         CA.verifier_equipment(self.orig, W.rtpc_to_binary(self.tree), item.name_hash, NEW, n)
 
     def test_twice_refused(self):

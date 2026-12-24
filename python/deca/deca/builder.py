@@ -1,6 +1,6 @@
 from deca.db_core import VfsDatabase, VfsNode
 from deca.ff_types import *
-from deca.ff_sarc import FileSarc, EntrySarc
+from deca.ff_sarc import BLOCK_DROPZONE, FileSarc, EntrySarc
 from deca.ff_avtx import image_import
 from deca.errors import *
 from deca.path import UniPath
@@ -102,7 +102,7 @@ class Builder:
         os.makedirs(pt, exist_ok=True)
 
         with ArchiveFile(open(fn_dst, 'wb')) as fso:
-            sarc_file.header_serialize(fso)
+            sarc_file.header_serialize(fso, BLOCK_DROPZONE)
 
             for i, entry in enumerate(sarc_file.entries):
                 buf = None

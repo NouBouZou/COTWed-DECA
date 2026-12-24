@@ -2,7 +2,12 @@ from deca.path import UniPath
 from deca.file import ArchiveFile
 from deca.hashes import hash32_func
 from deca.util import align_to
-import numpy as np
+
+# The game streams an archive block by block and only takes the entries that lie whole in the current one: an entry
+# across two blocks shifts all the next ones and crashes the game. Blocks are 32 MB in the compressed archives of the
+# game, 28 MB (STREAMER_BUFFER_SIZE) for the plain files of the dropzone.
+BLOCK_ARCHIVE = 32 * 1024 * 1024
+BLOCK_DROPZONE = 28 * 1024 * 1024
 
 
 class EntrySarc:
@@ -134,7 +139,7 @@ class FileSarc:
 
             self.entries_end = f.tell()
 
-    def header_serialize(self, f):
+    def header_serialize(self, f, max_block_size=BLOCK_ARCHIVE):
         vpath_string = b''
 
         if self.ver2 == 2:
@@ -166,18 +171,14 @@ class FileSarc:
         for entry in self.entries:
             sz = entry.length
             entry.offset = 0
-            # figure out where data goes, take into account 32MB boundaries
+            # figure out where data goes: no entry may cross a block boundary (see BLOCK_ARCHIVE)
 
             if not entry.is_symlink:
-                # IMPORTANT SARCS apparently don't want data to cross 32MB boundary (maybe small boundary?)
-                max_block_size = 32 * 1024 * 1024
                 if sz > max_block_size:
                     raise NotImplementedError('Excessive file size: {}'.format(entry.v_path))
 
-                block_pos_diff = \
-                    np.floor((data_write_pos + sz) / max_block_size) - np.floor(data_write_pos / max_block_size)
-
-                if block_pos_diff > 0:
+                # an entry may end exactly on the boundary
+                if sz > 0 and data_write_pos // max_block_size != (data_write_pos + sz - 1) // max_block_size:
                     # boundary crossed
                     data_write_pos = ((data_write_pos + max_block_size - 1) // max_block_size) * max_block_size
 

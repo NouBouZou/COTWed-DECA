@@ -11,7 +11,9 @@ Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by k
 - `cloner_arme.py` copies a weapon under a new name, with its own firing settings (`.wtunec`, read and edited by `armetune.py`), store stats, texts, sights and rail, without touching the original.
 - A cloned weapon can use the firing sound of another weapon of the game (`--son-de`, `son_arme.py`) and have its own rate of fire (`--cadence`, `animations_arme.py`), also from the JSON file of a custom weapon. The rate of fire is refused for weapons without a bolt action gesture and for those whose gestures are also named in other player files. Verified in game on 2026-12-23.
 - `deformer_arme.py` moves vertices of a cloned weapon model, and optionally a skeleton bone.
-- `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`). It reuses the skeleton, animations and sounds of the .243 Ranger, and takes geometry prepared in a 3D software.
+- `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`), on the skeleton, animations and sounds of a weapon of the game. Twelve of the 13 weapons examined can be that base; the .243 Ranger and the .30-30 lever-action were verified in game. It takes geometry prepared in a 3D software.
+- A custom weapon can have extra bones and its own animations (`gestes_arme.py`, `squelette_ecriture.py`, `ban_ecriture.py`), parts shared by several bones, and its own player gestures (`joueur_arme.py`). Verified in game on 2026-12-24.
+- `--incompatibles` (`"incompatibles"` in the JSON file) leaves out ammunition or sights of the copied weapon that do not suit the new one.
 - All other tools verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)). There is no weapon workshop in the GUI yet.
 
 ### Safeguards
@@ -24,6 +26,7 @@ Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by k
 ### Fixes and speed
 
 - DECA imports again with recent versions of setuptools (no more `pkg_resources`).
+- Archives (`.ee`) larger than 28 MB made for the dropzone, by the Modding tab or by `cotw/`, no longer crash the game: the game reads them in 28 MB blocks, not 32 MB. An entry that ends exactly on a block boundary is no longer moved.
 - Waiting on a locked database now stops after 5 minutes with an error; some other errors are reported more clearly; `adf_ecriture_controle.py --help` no longer crashes.
 - Faster startup (numba cache) and faster tests.
 
@@ -89,7 +92,9 @@ Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc
 - `cloner_arme.py` copie une arme sous un autre nom, avec ses propres réglages de tir (`.wtunec`, lus et modifiés par `armetune.py`), stats du magasin, textes, lunettes et rail, sans toucher à l'original.
 - Une arme copiée peut prendre le son de tir d'une autre arme du jeu (`--son-de`, `son_arme.py`) et avoir sa propre cadence (`--cadence`, `animations_arme.py`), aussi depuis la fiche JSON d'une arme maison. La cadence est refusée pour les armes sans geste de réarmement et pour celles dont les gestes sont aussi nommés dans d'autres fichiers du joueur. Validé en jeu le 2026-12-23.
 - `deformer_arme.py` déplace des sommets du modèle d'une arme clonée et, au choix, un os du squelette.
-- `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`). Elle reprend le squelette, les animations et les sons de la Ranger .243, et demande une géométrie préparée dans un logiciel 3D.
+- `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`), sur le squelette, les animations et les sons d'une arme du jeu. Douze des 13 armes examinées peuvent servir de base ; la Ranger .243 et le levier .30-30 sont validés en jeu. La géométrie se prépare dans un logiciel 3D.
+- Une arme maison peut avoir des os en plus et ses propres animations (`gestes_arme.py`, `squelette_ecriture.py`, `ban_ecriture.py`), des pièces portées par plusieurs os, et ses propres gestes du joueur (`joueur_arme.py`). Validé en jeu le 2026-12-24.
+- `--incompatibles` (`"incompatibles"` dans la fiche JSON) retire des munitions ou des viseurs de l'arme copiée qui ne vont pas sur la nouvelle.
 - Les autres outils validés en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)). Il n'y a pas encore d'atelier d'armes dans l'interface.
 
 ### Garde-fous
@@ -102,6 +107,7 @@ Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc
 ### Corrections et vitesse
 
 - DECA s'importe de nouveau avec les versions récentes de setuptools (plus de `pkg_resources`).
+- Les archives (`.ee`) de plus de 28 Mo fabriquées pour le dropzone, par l'onglet Modding ou par `cotw/`, ne font plus planter le jeu : il les lit par blocs de 28 Mo, pas de 32 Mo. Une entrée qui finit exactement sur une limite de bloc n'est plus déplacée.
 - L'attente d'une base verrouillée s'arrête au bout de 5 minutes avec une erreur ; d'autres erreurs sont mieux signalées ; `adf_ecriture_controle.py --help` ne plante plus.
 - Démarrage (cache numba) et tests plus rapides.
 

@@ -1,13 +1,13 @@
 # Arme maison : spécifications du modèle 3D
 
-Relevé du 2026-12-22 sur la Ranger .243 (`equipment_weapon_ba_rifle_243_01`), build 3413561. Tout ce qui est marqué **vérifié** a été relu dans les fichiers du jeu avec les outils de DECA. Ce qui est marqué **hypothèse** n'a pas été testé en jeu. Un modèle d'arme maison est une première : rien ci-dessous n'a encore été essayé avec un modèle fabriqué.
+Relevé du 2026-12-22 sur la Ranger .243 (`equipment_weapon_ba_rifle_243_01`), build 3413561. Tout ce qui est marqué **vérifié** a été relu dans les fichiers du jeu avec les outils de DECA. Ce qui est marqué **hypothèse** n'a pas été testé en jeu. Les sections 1 à 8 datent d'avant la première arme maison ; la section 9 dit ce qui a été validé depuis.
 
 ## 1. Ce qu'il faut fournir
 
 Pour une arme de type fusil à verrou, comme la Ranger :
 
 - **un maillage du corps de l'arme** (crosse, fût, canon, culasse), en deux sous-maillages comme l'original : « detail » (métal) et « stock » (crosse) ;
-- **un squelette** de 21 os, aux noms et dans l'ordre de la section 3 (le même que la Ranger, pour réutiliser ses animations) ;
+- **un squelette** de 21 os, aux noms et dans l'ordre de la section 3 (le même que la Ranger, pour réutiliser ses animations). Des os en plus vont à la fin ;
 - **des textures** : diffuse, normale et matière pour chaque partie ;
 - éventuellement **un rail** (petit maillage séparé) si l'arme porte des lunettes.
 
@@ -83,13 +83,19 @@ Sait faire (testé) :
 
 **Ce qui est fait en dehors de DECA** : la géométrie, le dépliage des UV et la peinture des textures (Blender, scripts dans `D:\dev\scripts_agent_opus`). DECA lit la géométrie d'un `.npz` ; il ne lit ni OBJ, ni FBX, ni glTF.
 
+**Os en plus et animations propres, validés en jeu (2026-12-24)** : la Patriot .243 version 6, 35 os dont 14 neufs, 9 animations réécrites, ressorts portés par deux os. Outils : `cotw/squelette_ecriture.py` (les os neufs vont après ceux du jeu, dont le numéro ne change pas), `cotw/ban_ecriture.py` (pistes remplacées ou ajoutées dans un `.ban`), `cotw/gestes_arme.py` (copie sous un nom neuf et table de l'arme). Le jeu relie une piste à un os par les 16 bits bas du hash32 de son nom : deux os d'un squelette ne peuvent pas avoir le même.
+
+**Autre base que la Ranger, validée en jeu (2026-12-24)** : la Browning BLR .308 sur le levier .30-30 (22 os, crosse et métal dans l'autre ordre), avec ses propres gestes du joueur (`cotw/joueur_arme.py`). `cotw/corps_arme.py` lit dans l'entité le modèle, les matériaux, les textures et les os à remplacer. Sur 13 armes examinées, 12 ont le même format de sommets et de textures ; seul le revolver .44 est refusé (un de ses matériaux n'est pas `WeaponCamo`).
+
+**Archive du joueur** (`local_player_character.ee`, 118 Mo) : le jeu la lit par blocs de 32 Mo dans ses archives, mais de 28 Mo dans le dropzone. Une entrée à cheval sur deux blocs le fait planter au lancement. `cotw/sarc.py` range pour le dropzone et rejoue ce chargement.
+
 **Manque encore** :
 1. **Un import de maillage standard** (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages) à la place du `.npz` propre à la chaîne Blender.
-2. **Un squelette autre que celui de la Ranger** : le corps ne prend que les os de la Ranger (un os par pièce, poids de 100 %). Un autre nombre d'os, une autre hiérarchie ou de nouvelles animations (`.ban`) ne s'écrivent pas (`.bsk` : un seul flottant modifié sur place).
-3. **Un gabarit de `.modelc` autre que celui de la Ranger** : deux matériaux (métal, crosse).
-4. **Un son de tir absent du jeu** : une arme peut prendre celui d'une autre, mais DECA n'écrit pas de banque FMOD.
-5. **La cadence des armes dont les gestes sont nommés ailleurs dans les fichiers du joueur** (.308, .30-30, fusils à pompe...) : il faudrait refaire aussi l'archive du joueur (`local_player_character.ee`).
+2. **Un squelette refait de zéro** : une arme garde les os et la hiérarchie de sa source, et n'en gagne que de nouveaux.
+3. **Un son de tir absent du jeu** : une arme peut prendre celui d'une autre, mais DECA n'écrit pas de banque FMOD.
+4. **La cadence des armes dont les gestes sont nommés ailleurs dans les fichiers du joueur** (.308, .30-30, fusils à pompe...).
+5. **Les cartouches, les lunettes et les munitions d'une autre arme que la source** : la BLR les mélange, par un script à elle.
 
 ## 10. Non vérifié
 
-Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, comportement du jeu avec des poids de peau sur plusieurs os (la Patriot n'a qu'un os par pièce), rôle exact de l'os `pipe` dans le jeu (son déplacement accompagne l'allongement du canon ; non comparé à la variante sans déplacement d'os).
+Échelle des unités, orientation des axes, sens de `GripHand`, type 2 de `FirePosition`, lien os-sommets, nombre exact de mips des `.ddsc`, fichier des animations de tir et de visée, rôle exact de l'os `pipe` dans le jeu (son déplacement accompagne l'allongement du canon ; non comparé à la variante sans déplacement d'os).

@@ -12,13 +12,19 @@ Format (deca.ff_sarc) :
         u32 taille
   v3 :  u32 longueur de la table des chemins, table, puis entrees de 20 octets : offset du chemin dans la
         table, offset, taille, hash32 du chemin, hash32 de l'extension
-  donnees : a partir de 16 + longueur du bloc, chaque entree alignee sur 4, sans franchir de frontiere de
-        32 Mo. Une entree d'offset 0 est un lien (le fichier est ailleurs, sa taille est donnee).
+  donnees : a partir de 16 + longueur du bloc, chaque entree alignee sur 4, sans franchir de frontiere de bloc.
+        Une entree d'offset 0 est un lien (le fichier est ailleurs, sa taille est donnee).
+
+Blocs : le jeu lit une archive par morceaux et n'y prend que les entrees entieres. Une entree a cheval sur deux
+morceaux decale toutes les suivantes et fait planter le jeu au chargement. Les morceaux font 32 Mo dans les archives
+compressees du jeu (BLOC_JEU), 28 Mo pour un fichier du dropzone (BLOC_DROPZONE) : recopier la disposition d'origine
+ne suffit pas. ``reecrire`` range pour le dropzone et rejoue ce chargement (verifier_chargement).
 
 La disposition de deca.ff_sarc n'est pas garantie identique a celle du jeu : sarc_roundtrip.py la compare
 a l'octet pres sur tous les SARC d'un projet avant qu'on s'en serve pour produire des fichiers.
 """
 import io
+import struct
 import sys
 from dataclasses import dataclass
 from typing import List, Optional, Tuple, Type
@@ -28,9 +34,10 @@ if not sys.platform.startswith('win'):
     sys.modules.setdefault('zugbruecke.ctypes', ctypes)
 
 from deca.file import ArchiveFile  # noqa: E402
-from deca.ff_sarc import EntrySarc, FileSarc  # noqa: E402
+from deca.ff_sarc import BLOCK_ARCHIVE, BLOCK_DROPZONE, EntrySarc, FileSarc  # noqa: E402
 
 HEADER = 16
+BLOC_JEU, BLOC_DROPZONE = BLOCK_ARCHIVE, BLOCK_DROPZONE
 
 
 class ESarc(Exception):
@@ -76,8 +83,9 @@ def parse(data: bytes) -> Sarc:
     return Sarc(raw.ver2, entries, raw.dir_block_len)
 
 
-def build(sarc: Sarc) -> Tuple[bytes, List[int]]:
-    """Octets de l'archive (disposition de deca.ff_sarc) et offset de chaque entree."""
+def build(sarc: Sarc, bloc: int = BLOC_JEU) -> Tuple[bytes, List[int]]:
+    """Octets de l'archive (disposition de deca.ff_sarc) et offset de chaque entree ; aucune ne franchit un multiple de
+    ``bloc``."""
     raw = FileSarc()
     raw.version, raw.magic, raw.ver2 = 4, b'SARC', sarc.version
     raw.entries = []
@@ -87,7 +95,10 @@ def build(sarc: Sarc) -> Tuple[bytes, List[int]]:
         es.length = e.length if e.is_link else len(e.data)
         raw.entries.append(es)
     out = io.BytesIO()
-    raw.header_serialize(ArchiveFile(out))  # pas de "with" : ArchiveFile fermerait le BytesIO
+    try:
+        raw.header_serialize(ArchiveFile(out), bloc)  # pas de "with" : ArchiveFile fermerait le BytesIO
+    except NotImplementedError as e:
+        raise ESarc('archive refusee : une entree depasse {} Mo ({})'.format(bloc >> 20, e))
     buf = bytearray(out.getvalue())
     for e, es in zip(sarc.entries, raw.entries):
         if e.is_link:
@@ -98,11 +109,45 @@ def build(sarc: Sarc) -> Tuple[bytes, List[int]]:
     return bytes(buf), [es.offset for es in raw.entries]
 
 
+def verifier_chargement(data: bytes, bloc: int = BLOC_DROPZONE) -> List[int]:
+    """Rejoue le chargement du jeu (CResourceLoader::ReadToc et CStreamArchive::ItemsInData) d'une archive de
+    sous-version 2, morceau par morceau. Renvoie le nombre d'entrees prises dans chacun ; leve ESarc a la premiere que le
+    jeu irait lire hors du morceau en memoire."""
+    fin, = struct.unpack_from('<I', data, 12)
+    table, p = [], HEADER
+    while p < HEADER + fin and struct.unpack_from('<I', data, p)[0]:
+        n, = struct.unpack_from('<I', data, p)
+        table.append((data[p + 4:p + 4 + n].rstrip(b'\0').decode('utf-8', 'replace'),)
+                     + struct.unpack_from('<II', data, p + 4 + n))
+        p += 12 + n
+    if p > bloc:
+        raise ESarc('table des entrees plus longue que le premier morceau')
+    faites, nombres = 0, []
+    for debut in range(0, len(data), bloc):
+        bout, loin, n = min(debut + bloc, len(data)), 0, 0
+        for _nom, offset, taille in table:
+            loin = max(loin, offset)
+            n += (offset >= debut and offset + taille <= bout) or (loin >= debut and offset == 0)
+            if offset > bout:
+                break
+        for nom, offset, taille in table[faites:faites + n]:
+            if offset and not debut <= offset <= offset + taille <= bout:
+                raise ESarc('{} a cheval sur deux morceaux de {} Mo : le jeu planterait'.format(nom, bloc >> 20))
+        faites += n
+        nombres.append(n)
+    if faites != len(table):
+        raise ESarc('le jeu ne prendrait que {} entrees sur {}'.format(faites, len(table)))
+    return nombres
+
+
 def reecrire(version: int, entries: List[Entry], erreur: Type[Exception] = ESarc) -> bytes:
-    """Octets de l'archive faite de ``entries``, relue avant d'etre renvoyee : meme version, memes entrees dans le
-    meme ordre (chemin, lien ou non), tailles des liens et contenu des autres identiques. Leve ``erreur``."""
-    out, _offsets = build(Sarc(version, entries))
+    """Octets, pour le dropzone, de l'archive faite de ``entries``, relue avant d'etre renvoyee : meme version, memes
+    entrees dans le meme ordre (chemin, lien ou non), tailles des liens et contenu des autres identiques. Leve
+    ``erreur``."""
     try:
+        out, _offsets = build(Sarc(version, entries), BLOC_DROPZONE)
+        if len(out) > BLOC_DROPZONE and version == 2:
+            verifier_chargement(out)
         relu = parse(out)
     except ESarc as e:
         raise erreur('verification : entite reecrite illisible ({})'.format(e))

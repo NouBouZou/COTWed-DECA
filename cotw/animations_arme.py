@@ -38,6 +38,7 @@ from objets import EClone  # noqa: E402
 DOSSIER = 'animations/hp_statemachine/humans/elmer/'
 FP = DOSSIER + 'ub_hunter_male_first_person.asb'
 TP = DOSSIER + 'ub_hunter_male_third_person.asb'
+MAINS = DOSSIER + 'ub_hunter_male_hands.asb'        # position des doigts a l'arret, dans l'archive du joueur
 CITATIONS = tuple(DOSSIER + n for n in (
     'ub_hunter_male_first_person.afsmb', 'ub_hunter_male_third_person.afsmb', 'ub_hunter_male_hands.asb',
     'ub_hunter_male_hands.afsmb', 'ub_hunter_male_hands_tp.asb', 'ub_hunter_male_hands_tp.afsmb'))
@@ -53,9 +54,10 @@ H_ADDITIVE = W.name_hash('animation_layer_additive')
 H_ANIMATIONS = W.name_hash('AnimFiles')
 H_VARIANTES = W.name_hash('ordered_modifiers')
 RANGS = [W.name_hash(str(i)) for i in range(16)]
+Retouche = Callable[[str, object, object], None]       # voir copier
 
 
-def _texte(noeud, prop: int) -> Optional[str]:
+def texte(noeud, prop: int) -> Optional[str]:
     p = W.node_get_prop(noeud, prop)
     return bytes(p.data).decode('utf-8') if p is not None and p.type == k_type_str else None
 
@@ -95,7 +97,7 @@ def _table(arbre):
     return _enfant(arbre.root_node.child_table[0], H_ANIMATIONS, 'AnimFiles')
 
 
-def _ranger(noeud, enfants) -> None:
+def ranger(noeud, enfants) -> None:
     noeud.child_table = sorted(enfants, key=lambda n: n.name_hash)
     noeud.child_map = {n.name_hash: n for n in noeud.child_table}
     noeud.child_count = len(noeud.child_table)
@@ -105,14 +107,14 @@ def _ranger(noeud, enfants) -> None:
 
 def _variantes(liste):
     """[(noeud, modificateurs)] d'une liste ordered_modifiers."""
-    return [(c, [_texte(c, r) for r in RANGS if W.node_get_prop(c, r) is not None]) for c in liste.child_table]
+    return [(c, [texte(c, r) for r in RANGS if W.node_get_prop(c, r) is not None]) for c in liste.child_table]
 
 
-def _copier_joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> Tuple[bytes, int, int]:
+def _copier_joueur(octets: bytes, ancien: str, nouveau: str, retoucher: Retouche) -> Tuple[bytes, int]:
     arbre = W.rtpc_from_bytes(octets)
     table = _table(arbre)
-    par_nom = {_texte(n, H_ID): n for n in table.child_table}
-    neuves, rapides = [], 0
+    par_nom = {texte(n, H_ID): n for n in table.child_table}
+    neuves = []
     for base, noeud in par_nom.items():
         liste = _enfant(noeud, H_VARIANTES, 'ordered_modifiers')
         ajouts = []
@@ -121,7 +123,7 @@ def _copier_joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> 
                 raise EClone('le jeu d\'animations "{}" existe deja'.format(nouveau))
             if ancien not in mods:
                 continue
-            cible = _texte(lien, H_ID)
+            cible = texte(lien, H_ID)
             if cible != nom_animation(base, mods) or cible not in par_nom:
                 raise EClone('table du joueur : variante "{}" de {} non prevue'.format(cible, base))
             nom = nom_animation(base, [nouveau if m == ancien else m for m in mods])
@@ -133,16 +135,12 @@ def _copier_joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> 
             animation = W.clone_node(par_nom[cible])
             animation.name_hash = W.name_hash(nom)
             _ecrire(animation, H_ID, nom)
-            if REARMEMENT in base:
-                W.node_get_prop(animation, H_VITESSE).data *= facteur
-                rapides += 1
+            retoucher(base, animation, table)
             neuves.append(animation)
         if ajouts:
-            _ranger(liste, list(liste.child_table) + ajouts)
-    if not rapides:
-        raise EClone('table du joueur : aucun geste de rearmement pour "{}"'.format(ancien))
-    _ranger(table, list(table.child_table) + neuves)
-    return W.rtpc_to_binary(arbre), len(neuves), rapides
+            ranger(liste, list(liste.child_table) + ajouts)
+    ranger(table, list(table.child_table) + neuves)
+    return W.rtpc_to_binary(arbre), len(neuves)
 
 
 def _verifier_joueur(origine: bytes, produit: bytes, nouveau: str, neuves: int) -> None:
@@ -155,45 +153,62 @@ def _verifier_joueur(origine: bytes, produit: bytes, nouveau: str, neuves: int) 
         gardes = []
         for lien, mods in _variantes(liste):
             if nouveau in mods:
-                retirees.add(_texte(lien, H_ID))
+                retirees.add(texte(lien, H_ID))
             else:
                 gardes.append(lien)
         if len(gardes) != len(liste.child_table):
-            _ranger(liste, gardes)
-    _ranger(table, [n for n in table.child_table if _texte(n, H_ID) not in retirees])
+            ranger(liste, gardes)
+    ranger(table, [n for n in table.child_table if texte(n, H_ID) not in retirees])
     if len(retirees) != neuves or W.rtpc_to_binary(arbre) != origine:
         raise EClone('verification : la table du joueur ne redonne pas l\'original sans le nouveau jeu d\'animations')
 
 
-def joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> Tuple[bytes, int, int]:
-    """Table du joueur ou tout ce qui existe pour ``ancien`` existe aussi pour ``nouveau``, avec un rearmement
-    ``facteur`` fois plus rapide. Renvoie (octets, animations ajoutees, dont rearmements)."""
+def copier(octets: bytes, ancien: str, nouveau: str, retoucher: Retouche) -> Tuple[bytes, int]:
+    """Table du joueur ou tout ce qui existe pour ``ancien`` existe aussi pour ``nouveau``. ``retoucher(base, animation,
+    table)`` recoit chaque copie (un noeud) avec le nom de son geste et la table (noeud AnimFiles) encore intacte. Renvoie
+    (octets, animations ajoutees)."""
     actif = gc.isenabled()
     gc.disable()                 # arbres de 600 000 noeuds : le ramasse-miettes triple la duree
     try:
-        produit, neuves, rapides = _copier_joueur(octets, ancien, nouveau, facteur)
+        produit, neuves = _copier_joueur(octets, ancien, nouveau, retoucher)
         _verifier_joueur(octets, produit, nouveau, neuves)
     finally:
         if actif:
             gc.enable()
-    return produit, neuves, rapides
+    return produit, neuves
+
+
+def joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> Tuple[bytes, int, int]:
+    """``copier``, avec un rearmement ``facteur`` fois plus rapide. Renvoie (octets, animations ajoutees, dont
+    rearmements)."""
+    rapides = []
+
+    def accelerer(base, animation, _table_):
+        if REARMEMENT in base:
+            W.node_get_prop(animation, H_VITESSE).data *= facteur
+            rapides.append(base)
+
+    produit, neuves = copier(octets, ancien, nouveau, accelerer)
+    if not rapides:
+        raise EClone('table du joueur : aucun geste de rearmement pour "{}"'.format(ancien))
+    return produit, neuves, len(rapides)
 
 
 # ---------------------------------------------------------------------------
 # Entite de l'arme
 # ---------------------------------------------------------------------------
 
-def _noeuds(noeud):
+def noeuds(noeud):
     yield noeud
     for c in noeud.child_table:
-        yield from _noeuds(c)
+        yield from noeuds(c)
 
 
 def reperes(arbre) -> Tuple[str, str, Optional[str]]:
     """(nom du jeu d'animations du joueur, chemin .al de l'arme, chemin .al de la deuxieme couche ou None) d'apres
     l'arbre du .epe. Selon l'arme, le chemin est dans animation_layer ou dans un noeud SAnimationLayerInfo (file)."""
     noms, couches, additives = set(), set(), set()
-    for n in _noeuds(arbre.root_node):
+    for n in noeuds(arbre.root_node):
         for p in n.prop_table:
             if p.type != k_type_str:
                 continue
@@ -208,18 +223,27 @@ def reperes(arbre) -> Tuple[str, str, Optional[str]]:
     return noms.pop(), couches.pop(), additives.pop() if additives else None
 
 
+def squelette_de(arbre) -> str:
+    """Chemin .bsk du squelette que designe l'arbre du .epe."""
+    trouves = {bytes(p.data).decode('utf-8', 'replace') for n in noeuds(arbre.root_node) for p in n.prop_table
+               if p.type == k_type_str and bytes(p.data).endswith(b'.skeleton')}
+    if len(trouves) != 1:
+        raise EClone('entite : {} squelette(s) nomme(s) par le .epe, 1 attendu'.format(len(trouves)))
+    return trouves.pop()[:-len('.skeleton')] + '.bsk'
+
+
 def _rearmements(asb: bytes):
     """(arbre, noeuds) : animations de rearmement d'une table .asb d'arme."""
     arbre = W.rtpc_from_bytes(asb)
     trouves = []
-    for n in _noeuds(arbre.root_node):
+    for n in noeuds(arbre.root_node):
         vitesse = W.node_get_prop(n, H_VITESSE)
-        if REARMEMENT in (_texte(n, H_ID) or '') and vitesse is not None and vitesse.type == k_type_f32:
+        if REARMEMENT in (texte(n, H_ID) or '') and vitesse is not None and vitesse.type == k_type_f32:
             trouves.append(n)
     return arbre, trouves
 
 
-def _entree(entrees: List[S.Entry], chemin: str) -> S.Entry:
+def entree(entrees: List[S.Entry], chemin: str) -> S.Entry:
     trouvees = [e for e in entrees if e.path == chemin and not e.is_link]
     if len(trouvees) != 1:
         raise EClone('entite : {} n\'y est pas embarque'.format(chemin))
@@ -241,57 +265,81 @@ def noms_propres(source: str, nom: str, couche: str, modificateur: Optional[str]
     return modificateur, (dossier + '/' if dossier else '') + court + '.al'
 
 
+def rebaptiser(entrees: List[S.Entry], noms: Dict[str, str]) -> List[S.Entry]:
+    """Entrees d'une entite dont le .epe designe un autre jeu d'animations du joueur ou une autre couche (chemin .al) :
+    ``noms`` = {ancien: nouveau}. La table (.asb) et l'automate (.afsmb) embarques de la couche prennent son nom."""
+    epe = SON.epe_de(entrees)
+    arbre = W.rtpc_from_bytes(epe.data)
+    for n in noeuds(arbre.root_node):
+        for p in n.prop_table:
+            if p.type == k_type_str and (p.name_hash == H_NOM or bytes(p.data).endswith(b'.al')):
+                v = bytes(p.data).decode('utf-8')
+                p.data = noms.get(v, v).encode('utf-8')
+    neuf = W.rtpc_to_binary(arbre)
+    chemins = {}
+    for vieille, neuve in noms.items():
+        if vieille.endswith('.al'):
+            for ext in ('.asb', '.afsmb'):
+                chemins[entree(entrees, vieille[:-len('.al')] + ext).path] = neuve[:-len('.al')] + ext
+            if any(e.path in chemins.values() for e in entrees):
+                raise EClone('entite : la couche {} existe deja'.format(neuve))
+    out = []
+    for e in entrees:
+        data = neuf if e is epe else e.data
+        out.append(S.Entry(chemins.get(e.path, e.path), data, e.length if e.is_link else len(data)))
+    trouves = {x for x in reperes(W.rtpc_from_bytes(neuf)) if x}
+    if not set(noms.values()) <= trouves or set(noms) & trouves:
+        raise EClone('verification : le .epe relu ne porte pas {}'.format(', '.join(noms.values())))
+    return out
+
+
 def arme(ee: bytes, modificateur: str, couche: str, facteur: float) -> Tuple[bytes, List[str]]:
     """Entite qui utilise le jeu d'animations ``modificateur`` et sa propre couche ``couche`` (chemin .al), avec une
     culasse ``facteur`` fois plus rapide. Renvoie (octets, rapport)."""
     sarc = S.parse(ee)
-    epe = SON.epe_de(sarc.entries)
-    arbre = W.rtpc_from_bytes(epe.data)
-    ancien, vieille, _ = reperes(arbre)
-    remplacer = {ancien: modificateur, vieille: couche}
-    for n in _noeuds(arbre.root_node):
-        for p in n.prop_table:
-            if p.type == k_type_str and (p.name_hash == H_NOM or bytes(p.data).endswith(b'.al')):
-                v = bytes(p.data).decode('utf-8')
-                p.data = remplacer.get(v, v).encode('utf-8')
-    table, automate = (_entree(sarc.entries, vieille[:-len('.al')] + ext) for ext in ('.asb', '.afsmb'))
-    chemins = {e.path: couche[:-len('.al')] + ext for e, ext in ((table, '.asb'), (automate, '.afsmb'))}
-    if any(e.path in chemins.values() for e in sarc.entries):
-        raise EClone('entite : la couche {} existe deja'.format(couche))
-    arbre_asb, gestes = _rearmements(table.data)
+    ancien, vieille, _ = reperes(W.rtpc_from_bytes(SON.epe_de(sarc.entries).data))
+    entrees = rebaptiser(sarc.entries, {ancien: modificateur, vieille: couche})
+    table = entree(entrees, couche[:-len('.al')] + '.asb')
+    arbre, gestes = _rearmements(table.data)
     lignes = ['  jeu d\'animations : {} -> {}'.format(ancien, modificateur),
               '  couche d\'animation : {} -> {}'.format(vieille, couche)]
     for n in gestes:
         p = W.node_get_prop(n, H_VITESSE)
-        lignes.append('  culasse, {} : vitesse {:g} -> {:g}'.format(_texte(n, H_ID), p.data, p.data * facteur))
+        lignes.append('  culasse, {} : vitesse {:g} -> {:g}'.format(texte(n, H_ID), p.data, p.data * facteur))
         p.data *= facteur
-    neufs = {epe.path: W.rtpc_to_binary(arbre), table.path: W.rtpc_to_binary(arbre_asb)}
-    if len(neufs[table.path]) != len(table.data):
+    neuve = W.rtpc_to_binary(arbre)
+    if len(neuve) != len(table.data):
         raise EClone('verification : la taille de {} a change'.format(table.path))
-    entrees = []
-    for e in sarc.entries:
-        data = neufs.get(e.path, e.data)
-        entrees.append(S.Entry(chemins.get(e.path, e.path), data, e.length if e.is_link else len(data)))
-    out = S.reecrire(sarc.version, entrees, EClone)
-    if reperes(W.rtpc_from_bytes(SON.epe_de(S.parse(out).entries).data))[:2] != (modificateur, couche):
-        raise EClone('verification : le .epe relu ne porte pas le nouveau jeu d\'animations')
-    return out, lignes
+    table.data = neuve
+    return S.reecrire(sarc.version, entrees, EClone), lignes
+
+
+def verifier_rearmement(ee: bytes) -> Tuple[str, str]:
+    """(nom du jeu d'animations, couche) de l'arme, ou EClone si aucun geste de rearmement ne regle sa cadence."""
+    entrees = S.parse(ee).entries
+    ancien, couche, additive = reperes(W.rtpc_from_bytes(SON.epe_de(entrees).data))
+    if not _rearmements(entree(entrees, couche[:-len('.al')] + '.asb').data)[1]:
+        raise EClone('cadence : cette arme n\'a pas de geste de rearmement entre deux coups, rien a accelerer')
+    if additive is not None and _rearmements(entree(entrees, additive[:-len('.al')] + '.asb').data)[1]:
+        raise EClone('cadence : la deuxieme couche d\'animation de l\'arme ({}) suit aussi le rearmement ; ce cas '
+                     'n\'est pas encore gere'.format(additive))
+    return ancien, couche
+
+
+def verifier_citations(ancien: str, lire: Callable[[str], Tuple[bytes, str]], suivis: Tuple[str, ...] = (),
+                       quoi: str = 'cadence') -> None:
+    """EClone si ``ancien`` est ecrit dans un fichier du joueur (CITATIONS) hors de ceux que l'appelant refait."""
+    marque = ancien.encode('utf-8') + b'\0'
+    cites = [c.rsplit('/', 1)[-1] for c in CITATIONS if c not in suivis and marque in lire(c)[0]]
+    if cites:
+        raise EClone('{} : {} est aussi cite dans {} ; un nouveau nom y perdrait ses gestes, et ce cas n\'est pas '
+                     'encore gere'.format(quoi, ancien, ', '.join(cites)))
 
 
 def verifier_possible(ee: bytes, lire: Callable[[str], Tuple[bytes, str]]) -> Tuple[str, str]:
     """(nom du jeu d'animations, couche) de l'arme, ou EClone si sa cadence ne peut pas etre reglee (voir en tete)."""
-    entrees = S.parse(ee).entries
-    ancien, couche, additive = reperes(W.rtpc_from_bytes(SON.epe_de(entrees).data))
-    if not _rearmements(_entree(entrees, couche[:-len('.al')] + '.asb').data)[1]:
-        raise EClone('cadence : cette arme n\'a pas de geste de rearmement entre deux coups, rien a accelerer')
-    if additive is not None and _rearmements(_entree(entrees, additive[:-len('.al')] + '.asb').data)[1]:
-        raise EClone('cadence : la deuxieme couche d\'animation de l\'arme ({}) suit aussi le rearmement ; ce cas '
-                     'n\'est pas encore gere'.format(additive))
-    marque = ancien.encode('utf-8') + b'\0'
-    cites = [c.rsplit('/', 1)[-1] for c in CITATIONS if marque in lire(c)[0]]
-    if cites:
-        raise EClone('cadence : {} est aussi cite dans {} ; un nouveau nom y perdrait ses gestes, et ce cas n\'est pas '
-                     'encore gere'.format(ancien, ', '.join(cites)))
+    ancien, couche = verifier_rearmement(ee)
+    verifier_citations(ancien, lire)
     return ancien, couche
 
 

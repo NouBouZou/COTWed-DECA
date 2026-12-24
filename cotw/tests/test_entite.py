@@ -108,6 +108,29 @@ class TestSarc(unittest.TestCase):
         with self.assertRaises(S.ESarc):
             S.parse(b'RTPC' + b'\0' * 20)
 
+    def test_no_entry_crosses_a_block(self):
+        bloc = 4096
+        archive = S.Sarc(2, [S.Entry('a/{}.bin'.format(i), bytes([i]) * 1500, 1500) for i in range(9)])
+        archive.entries.insert(1, S.Entry('a/lien.bin', None, 77))
+        data, offsets = S.build(archive, bloc)
+        self.assertTrue(all(o // bloc == (o + 1499) // bloc for o in offsets if o))
+        self.assertEqual(sum(S.verifier_chargement(data, bloc)), 10)
+        self.assertEqual([e.data for e in S.parse(data).entries], [e.data for e in archive.entries])
+        # rangee pour de plus grands blocs, la meme archive ferait planter le jeu
+        with self.assertRaisesRegex(S.ESarc, 'cheval'):
+            S.verifier_chargement(S.build(archive, 1 << 20)[0], bloc)
+
+    def test_an_entry_may_end_exactly_on_a_block(self):
+        bloc, debut = 4096, S.build(S.Sarc(2, [S.Entry('a.bin', b'x', 1), S.Entry('b.bin', b'x', 1)]))[1][0]
+        juste = S.Entry('a.bin', bytes(bloc - debut), bloc - debut)
+        data, offsets = S.build(S.Sarc(2, [juste, S.Entry('b.bin', b'x', 1)]), bloc)
+        self.assertEqual(offsets, [debut, bloc])
+        self.assertEqual(S.verifier_chargement(data, bloc), [1, 1])
+
+    def test_an_entry_larger_than_a_block_is_refused(self):
+        with self.assertRaisesRegex(S.ESarc, 'depasse'):
+            S.build(S.Sarc(2, [S.Entry('a.bin', bytes(5000), 5000)]), 4096)
+
 
 class TestEntity(unittest.TestCase):
     def test_clone_entity(self):

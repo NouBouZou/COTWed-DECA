@@ -56,6 +56,7 @@ class Arme:
     champs: List[str] = field(default_factory=list)          # CHAMP=VALEUR sur la ligne equipment_data
     reglages: Dict[str, str] = field(default_factory=dict)   # champ du .wtunec -> valeur (voir armetune.py)
     compatibles: Optional[List[str]] = None       # objets (munitions, lunettes) qui recoivent l'arme ; defaut : tous ceux qui listent la source
+    incompatibles: List[str] = field(default_factory=list)   # parmi eux, ceux qui ne vont pas sur la nouvelle arme (une mire, par ex.)
     etiquettes: Optional[List[str]] = None
     stats: bool = True                            # ligne de equipment_stats_ui.bin (precision, recul... affiches au magasin)
     stats_de: Optional[str] = None                # ligne copiee ; defaut : celle de la source
@@ -78,6 +79,9 @@ class Arme:
             raise EClone('le nom de la nouvelle arme doit differer de la source')
         if self.prix is not None and self.prix < 0:
             raise EClone('prix negatif')
+        doubles = sorted(set(self.compatibles or ()) & set(self.incompatibles))
+        if doubles:
+            raise EClone('a la fois compatibles et incompatibles : {}'.format(', '.join(doubles)))
         if self.cadence is not None:
             AA.valider_facteur(self.cadence)
         elif self.modificateur:
@@ -124,10 +128,10 @@ def _name_of(entry) -> str:
     return bytes(p.data).decode('utf-8', 'replace') if p is not None else ''
 
 
-def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Sequence[str]] = None):
+def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Sequence[str]] = None, sauf: Sequence[str] = ()):
     """Chaque objet dont la liste de compatibilite nomme ``source`` nomme aussi ``new`` (entree copiee de celle de la
-    source, cle hash32("compatibility_<i>") du premier index libre). Renvoie (nombre, rapport)."""
-    lines = []
+    source, cle hash32("compatibility_<i>") du premier index libre), hors de ``sauf``. Renvoie (nombre, rapport)."""
+    lines, laisses = [], set()
     wanted = set(seulement) if seulement is not None else None
 
     def walk(node):
@@ -138,6 +142,12 @@ def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Seque
                 src = next((c for c in entries if _name_of(c) == source), None)
                 p = W.node_get_prop(item, CM.H_NAME)
                 item_name = bytes(p.data).decode('utf-8', 'replace') if p is not None else '0x{:08x}'.format(item.name_hash)
+                texts = [p for p in compat.prop_table if p.type == k_type_str]
+                listed = src is not None or any(bytes(p.data).decode('utf-8', 'replace') == source for p in texts)
+                if listed and item_name in sauf:
+                    laisses.add(item_name)
+                    walk(item)
+                    continue
                 if src is not None and (wanted is None or item_name in wanted):
                     if any(_name_of(c) == new for c in entries):
                         raise EClone('{} nomme deja "{}"'.format(item_name, new))
@@ -153,7 +163,6 @@ def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Seque
                     compat.child_count = len(compat.child_table)
                     lines.append('  {} : compatibility_{} -> {}'.format(item_name, i, new))
                 # lunettes (categorie sights) : la liste est faite de proprietes texte compatibility_<i> = nom de l'arme
-                texts = [p for p in compat.prop_table if p.type == k_type_str]
                 if any(bytes(p.data).decode('utf-8', 'replace') == source for p in texts) and (
                         wanted is None or item_name in wanted):
                     if any(bytes(p.data).decode('utf-8', 'replace') == new for p in texts):
@@ -167,10 +176,11 @@ def ajouter_compatibilite(tree, source: str, new: str, seulement: Optional[Seque
             walk(item)
 
     walk(tree.root_node)
+    missing = sorted(set(sauf) - laisses)
     if wanted is not None:
-        missing = sorted(wanted - {l.split(' : ')[0].strip() for l in lines})
-        if missing:
-            raise EClone('objets qui ne listent pas "{}" : {}'.format(source, ', '.join(missing)))
+        missing += sorted(wanted - {l.split(' : ')[0].strip() for l in lines})
+    if missing:
+        raise EClone('objets qui ne listent pas "{}" : {}'.format(source, ', '.join(missing)))
     return len(lines), lines
 
 
@@ -437,8 +447,9 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
         report += lines
         produced[v_icon] = icon_bytes
         icones.append(v_icon)
-    added, lines = ajouter_compatibilite(eq_tree, arme.source, arme.nom, arme.compatibles)
+    added, lines = ajouter_compatibilite(eq_tree, arme.source, arme.nom, arme.compatibles, arme.incompatibles)
     report += ['  compatibilite : {} objet(s) nomment aussi la nouvelle arme'.format(added)] + lines
+    report += ['  {} : incompatible, laisse a {}'.format(n, arme.source) for n in arme.incompatibles]
 
     step('entite et reglage')
     src_entity = CM.entity_path_of(sp_tree, arme.source)
@@ -574,6 +585,8 @@ def main(argv=None):
                     help='avec --cadence : nom du jeu d\'animations cree (defaut : d\'apres --nom)')
     ap.add_argument('--compatibles', metavar='A,B,C',
                     help='objets (munitions, lunettes) qui recoivent la nouvelle arme (defaut : tous ceux qui listent la source)')
+    ap.add_argument('--incompatibles', metavar='A,B,C',
+                    help='objets (une mire, par exemple) qui ne vont pas sur la nouvelle arme, bien qu\'ils listent la source')
     ap.add_argument('--etiquettes', metavar='A,B,C', help='etiquettes de spawn, a la place de celles de la source')
     ap.add_argument('--sans-lunettes', action='store_true',
                     help='ne pas ajouter l\'arme au .attachtunec des lunettes compatibles (sans cela, une lunette '
@@ -604,6 +617,7 @@ def main(argv=None):
                 reglages=reglages, lunettes=not args.sans_lunettes, rail=not args.sans_rail, stats=not args.sans_stats, stats_de=args.stats_de,
                 stats_valeurs=AL.parse_values(args.stat), stats_cellules_propres=args.stats_cellules_propres,
                 compatibles=[c.strip() for c in args.compatibles.split(',') if c.strip()] if args.compatibles else None,
+                incompatibles=[c.strip() for c in (args.incompatibles or '').split(',') if c.strip()],
                 etiquettes=[t.strip() for t in args.etiquettes.split(',') if t.strip()] if args.etiquettes is not None else None)
     out_root = Path(args.sortie).expanduser().resolve() / 'dropzone'
     vfs = _projet.open_project(args.projet)
