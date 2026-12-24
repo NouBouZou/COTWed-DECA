@@ -2,7 +2,7 @@
 """
 Fabrique une arme maison complete : une arme du jeu clonee (cloner_arme.py : nom, texte, icone, prix, stats, reglage de
 tir, lunettes, rail) dont le corps (maillage, squelette, textures) est remplace par le votre (corps_arme.py).
-Valide en jeu le 2026-12-22 : Mossberg Patriot .243, arme a part entiere (seul le son est celui de la Ranger .243).
+Valide en jeu le 2026-12-22 : Mossberg Patriot .243, arme a part entiere ; le 2026-12-23 avec sa propre cadence.
 
 Tout tient dans une fiche JSON. Les chemins relatifs sont ceux du dossier de la fiche :
 
@@ -11,14 +11,16 @@ Tout tient dans une fiche JSON. Les chemins relatifs sont ceux du dossier de la 
                 "libelle": ".243 Bolt-Action Rifle (MOSSBERG PATRIOT .243)", "prix": 8000,
                 "nom_affiche": ["MOSSBERG PATRIOT .243"], "description": ["...", "fr=..."],
                 "champs": ["capacity_cost=3.0"], "reglages": {"scatter_minimum": "0.70"},
-                "stats_valeurs": {"Stat Accuracy": "82"}, "stats_cellules_propres": true},
+                "stats_valeurs": {"Stat Accuracy": "82"}, "stats_cellules_propres": true,
+                "son_de": "equipment_weapon_ba_rifle_3006_01", "cadence": 0.94},
       "icone": "patriot_243_icone.png",
       "corps": {"nom": "patriot_243", "prefixe": "patriot", "z_bouche": -0.8085},
       "geometrie": "patriot_geo.npz",
       "textures": "textures"
     }
 
-"arme" reprend les champs de cloner_arme.Arme (source, nom et le reste, tous facultatifs sauf ces deux-la).
+"arme" reprend les champs de cloner_arme.Arme (source, nom et le reste, tous facultatifs sauf ces deux-la) ; "son_de" :
+arme du jeu dont prendre le son de tir ; "cadence" : vitesse du rearmement, en fois celle de la source.
 "corps" : voir corps_arme.Corps ; "geometrie" : le .npz que decrit corps_arme.py ; "textures" : dossier des 8 PNG
 (texture_arme.py). Avec --textures-converties DOSSIER, les .ddsc et .hmddsc deja convertis (dossier au format
 dropzone) sont repris tels quels : c'est bien plus rapide.
@@ -27,8 +29,9 @@ Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\arme_maison.py PROJET FICHE.json --sortie DOSSIER [--base DROPZONE] [--textures-converties DROPZONE]
 PROJET : projet DECA (dossier contenant db\\core.db). Les fichiers vont dans DOSSIER\\dropzone, le rapport dans
 DOSSIER\\rapport_arme.txt. Le dossier de sortie doit etre vide : le mod remplace en entier equipment_data.bin,
-equipment_stats_ui.bin, string_ids.stringlookup, spawn_weapon_defs.bin et spawn_sight_defs.bin, et ne se cumule pas
-avec un autre mod qui les touche (--base : dropzone d'un autre mod dont partir, pour les reunir).
+equipment_stats_ui.bin, string_ids.stringlookup, spawn_weapon_defs.bin et spawn_sight_defs.bin (et, avec "cadence",
+les deux tables d'animations du joueur), et ne se cumule pas avec un autre mod qui les touche (--base : dropzone d'un
+autre mod dont partir, pour les reunir).
 """
 import argparse
 import dataclasses

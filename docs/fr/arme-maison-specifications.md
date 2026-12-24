@@ -73,7 +73,7 @@ Drapeaux de lunette de la Ranger : `weapon_has_scope` = 0 et `weapon_has_special
 ## 9. Ce que DECA sait faire aujourd'hui, et ce qui manque
 
 Sait faire (testé) :
-- cloner une arme entière avec son propre réglage de tir (`cotw/cloner_arme.py`), ses stats, ses lunettes et son rail ;
+- cloner une arme entière avec son propre réglage de tir (`cotw/cloner_arme.py`), ses stats, ses lunettes et son rail ; au choix avec le son de tir d'une autre arme (`cotw/son_arme.py`) et sa propre cadence (`cotw/animations_arme.py`), validés en jeu le 2026-12-23 ;
 - écrire un modèle de cartouche (`cartouche.py`, `amf_ecriture.py`, `modele_munition.py`) avec relecture par DECA ;
 - **déformer le modèle d'une arme clonée** (`cotw/deformer_arme.py`, `cotw/modele_maillage.py`, tests dans `cotw/tests/test_deformer_arme.py`) : déplacer des sommets de son `.meshc` skinné (positions décodées, déplacées, re-quantifiées ; boîtes englobantes recalculées), rediriger son `.modelc` vers ce nouveau maillage, déplacer un os de son squelette `.bsk` (un seul nombre changé sur place) et réécrire l'entité `.ee` pour désigner ces trois fichiers. Les fichiers produits sont relus à l'octet près (`amf_ecriture.verifier_aller_retour`).
 
@@ -87,7 +87,8 @@ Sait faire (testé) :
 1. **Un import de maillage standard** (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages) à la place du `.npz` propre à la chaîne Blender.
 2. **Un squelette autre que celui de la Ranger** : le corps ne prend que les os de la Ranger (un os par pièce, poids de 100 %). Un autre nombre d'os, une autre hiérarchie ou de nouvelles animations (`.ban`) ne s'écrivent pas (`.bsk` : un seul flottant modifié sur place).
 3. **Un gabarit de `.modelc` autre que celui de la Ranger** : deux matériaux (métal, crosse).
-4. **Le son propre à l'arme.**
+4. **Un son de tir absent du jeu** : une arme peut prendre celui d'une autre, mais DECA n'écrit pas de banque FMOD.
+5. **La cadence des armes dont les gestes sont nommés ailleurs dans les fichiers du joueur** (.308, .30-30, fusils à pompe...) : il faudrait refaire aussi l'archive du joueur (`local_player_character.ee`).
 
 ## 10. Non vérifié
 

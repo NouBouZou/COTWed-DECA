@@ -353,5 +353,69 @@ class TestIcone(unittest.TestCase):
             CA.construire(None, self.arme(icone=str(self.base / 'absente.png')), self.base)
 
 
+class TestSonEtCadence(unittest.TestCase):
+    """Champs son_de et cadence de la fiche, sur un dropzone de base (structures de arme_animee.py)."""
+
+    def setUp(self):
+        import animations_arme as AA
+        import arme_animee as A
+        self.A, self.AA = A, AA
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.autre = 'equipment_weapon_ba_rifle_308_01'
+        fichiers = {CM.EQUIPMENT_DATA: T.equipment_tree(), CM.SPAWN_WEAPON: spawn_weapons(), EE: A.entite(),
+                    EE.replace('243', '308'): A.entite(A.epe(tir=A.AUTRE), guids=(A.AUTRE,)),
+                    AA.FP: A.table_joueur(), AA.TP: A.table_joueur()}
+        fichiers.update({c: b'vide' for c in AA.CITATIONS})
+        self.poser(fichiers.items())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def poser(self, fichiers):
+        for v, data in fichiers:
+            (self.base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / Path(v)).write_bytes(data)
+
+    def construire(self, nom=NEW, **kw):
+        return CA.construire(None, CA.Arme(WEAPON, nom, stats=False, rail=False, **kw), self.base)
+
+    def test_without_them_nothing_changes(self):
+        import son_arme as SON
+        res = self.construire()
+        self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW)])
+        ee = dict(res.fichiers)[EE.replace(WEAPON, NEW)]
+        self.assertEqual(SON.son_de_tir(ee), self.A.TIR)
+        self.assertIn(self.A.COUCHE + '.asb', [e.path for e in CA.E.S.parse(ee).entries])
+
+    def test_sound_of_another_weapon(self):
+        import son_arme as SON
+        res = self.construire(son_de=self.autre)
+        self.assertEqual(len(res.fichiers), 3)
+        self.assertEqual(SON.son_de_tir(dict(res.fichiers)[EE.replace(WEAPON, NEW)]), self.A.AUTRE)
+        self.assertTrue(any('Son de tir de ' + self.autre in x for x in res.rapport))
+        with self.assertRaises(CA.EClone):
+            self.construire(son_de='equipment_weapon_inconnue')
+
+    def test_own_cadence_adds_the_two_player_tables(self):
+        res = self.construire(cadence=0.5, modificateur='MOD_WEAPON_ESSAI')
+        self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW), self.AA.FP, self.AA.TP])
+        nom = self.AA.nom_animation('UB_RELOAD_CYCLE', ['MOD_WEAPON_ESSAI'])
+        self.assertEqual(self.A.vitesses(dict(res.fichiers)[self.AA.TP])[nom], 0.75)
+
+    def test_second_weapon_built_on_the_first_keeps_both(self):
+        self.poser(self.construire(cadence=0.5).fichiers)
+        v = self.A.vitesses(dict(self.construire(NEW.replace('test', 'autre'), cadence=2.0).fichiers)[self.AA.FP])
+        vitesses = [v[self.AA.nom_animation('UB_RELOAD_CYCLE', [m])] for m in (
+            self.A.MOD, 'MOD_WEAPON_RIFLE_243_TEST_01', 'MOD_WEAPON_RIFLE_243_AUTRE_01')]
+        self.assertEqual(vitesses, [1.5, 0.75, 3.0])
+
+    def test_refusals(self):
+        for kw in ({'cadence': 94}, {'cadence': '0.94'}, {'modificateur': 'MOD_WEAPON_ESSAI'}):
+            with self.subTest(kw):
+                with self.assertRaises(CA.EClone):
+                    CA.Arme(WEAPON, NEW, **kw).valider()
+
+
 if __name__ == '__main__':
     unittest.main()

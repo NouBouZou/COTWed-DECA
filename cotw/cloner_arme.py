@@ -14,7 +14,8 @@ Une arme du jeu vit en quatre endroits :
     --icone-de copie celle d'un autre objet (comme pour une munition).
 
 La copie reçoit sa propre entite et son propre .wtunec (renomme <nom>.wtunec, tuning_file corrige) : ses valeurs
-(degats, dispersion, recul, vitesse de la balle, zero des lunettes...) se changent sans toucher la source.
+(degats, dispersion, recul, vitesse de la balle, zero des lunettes...) se changent sans toucher la source. Au choix, elle
+prend le son de tir d'une autre arme (--son-de, voir son_arme.py) et sa propre cadence (--cadence, voir animations_arme.py).
 
 Usage, depuis la racine du depot, environnement virtuel active :
     python cotw\\cloner_arme.py PROJET --source equipment_weapon_ba_rifle_243_01 --nom equipment_weapon_ba_rifle_243_test_01 ^
@@ -29,9 +30,11 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
+import animations_arme as AA  # noqa: E402
 import armetune as AR  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import entite as E  # noqa: E402
+import son_arme as SON  # noqa: E402
 import deca.ff_rtpc_write as W  # noqa: E402
 from deca.ff_rtpc import k_type_str  # noqa: E402
 
@@ -62,6 +65,9 @@ class Arme:
     rail: bool = True                             # copier aussi l'entree <arme>_rail_01 de spawn_sight_defs.bin (necessaire : valide en jeu)
     icone: Optional[str] = None                   # image (PNG...) dont fabriquer l'icone de l'arme (icone.py)
     icone_de: Optional[str] = None                # objet dont copier l'icone
+    son_de: Optional[str] = None                  # arme du jeu dont prendre le son de tir ; defaut : celui de la source
+    cadence: Optional[float] = None               # vitesse du rearmement, en fois celle de la source ; defaut : la sienne, partagee
+    modificateur: Optional[str] = None            # avec cadence : nom du jeu d'animations cree ; defaut : d'apres le nom de l'arme
 
     def valider(self):
         if self.icone and self.icone_de:
@@ -72,6 +78,10 @@ class Arme:
             raise EClone('le nom de la nouvelle arme doit differer de la source')
         if self.prix is not None and self.prix < 0:
             raise EClone('prix negatif')
+        if self.cadence is not None:
+            AA.valider_facteur(self.cadence)
+        elif self.modificateur:
+            raise EClone('modificateur sans cadence : il ne sert qu\'a nommer le jeu d\'animations cree pour elle')
 
 
 @dataclass
@@ -438,10 +448,24 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     ee_bytes, ee_src = CM.load(vfs, base, src_entity)
     entity_out, lines = cloner_entite(ee_bytes, arme.source, arme.nom, arme.reglages)
     report += ['Origine : ' + ee_src] + lines
+    extras: List[str] = []
+    if arme.son_de:
+        step('son de tir')
+        son_ee, son_src = CM.load(vfs, base, CM.entity_path_of(sp_tree, arme.son_de))
+        entity_out, lines = SON.changer(entity_out, SON.son_de_tir(son_ee, arme.son_de))
+        extras += ['', 'Son de tir de {}'.format(arme.son_de), 'Origine : ' + son_src] + lines
+    player_files: List[str] = []
+    if arme.cadence is not None:
+        step('cadence : les deux tables d\'animations du joueur (environ 1 min)')
+        entity_out, tables, lines = AA.regler_cadence(entity_out, arme.source, arme.nom, arme.cadence,
+                                                      lambda v: CM.load(vfs, base, v), arme.modificateur)
+        extras += lines
+        produced.update(tables)
+        player_files = list(tables)
     produced[entity_path] = entity_out
 
     _, sp_item, lines = CM.clone_spawn(sp_tree, arme.source, arme.nom, entity_path, arme.etiquettes)
-    report += lines
+    report += lines + extras
 
     rail_files: List[str] = []
     scope_files: List[str] = []
@@ -490,7 +514,7 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     CM.verify_addition(sp_bytes, sp_out, sp_item.name_hash)
     produced[EQUIPMENT_DATA], produced[SPAWN_WEAPON] = eq_out, sp_out
 
-    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files + icones
+    order = [EQUIPMENT_DATA, SPAWN_WEAPON, entity_path] + rail_files + scope_files + icones + player_files
     if arme.stats:
         import adf_ajouter_ligne as AL
         from lecteur import FileReader
@@ -542,6 +566,12 @@ def main(argv=None):
                     help='icone de la nouvelle arme, fabriquee depuis cette image (voir icone.py ; l\'en-tete est celui de '
                          'l\'icone de la source)')
     ap.add_argument('--icone-de', metavar='OBJET', help='copie l\'icone d\'un autre objet du jeu')
+    ap.add_argument('--son-de', metavar='ARME', help='son de tir d\'une autre arme du jeu (defaut : celui de la source)')
+    ap.add_argument('--cadence', type=float, metavar='FACTEUR',
+                    help='vitesse du rearmement, en fois celle de la source, ex : 0.94 ; l\'arme recoit son propre jeu '
+                         'd\'animations et le mod remplace les deux tables d\'animations du joueur')
+    ap.add_argument('--modificateur', metavar='MOD_WEAPON_NOM',
+                    help='avec --cadence : nom du jeu d\'animations cree (defaut : d\'apres --nom)')
     ap.add_argument('--compatibles', metavar='A,B,C',
                     help='objets (munitions, lunettes) qui recoivent la nouvelle arme (defaut : tous ceux qui listent la source)')
     ap.add_argument('--etiquettes', metavar='A,B,C', help='etiquettes de spawn, a la place de celles de la source')
@@ -569,7 +599,7 @@ def main(argv=None):
     except EClone as e:
         raise SystemExit('ERREUR : {}'.format(e))
     arme = Arme(source=args.source, nom=args.nom, libelle=args.libelle, prix=args.prix, icone=args.icone,
-                icone_de=args.icone_de,
+                icone_de=args.icone_de, son_de=args.son_de, cadence=args.cadence, modificateur=args.modificateur,
                 nom_affiche=list(args.nom_affiche), description=list(args.description), champs=list(args.champ),
                 reglages=reglages, lunettes=not args.sans_lunettes, rail=not args.sans_rail, stats=not args.sans_stats, stats_de=args.stats_de,
                 stats_valeurs=AL.parse_values(args.stat), stats_cellules_propres=args.stats_cellules_propres,

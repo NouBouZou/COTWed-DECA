@@ -9,9 +9,10 @@ Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by k
 ### Weapons (preview, command-line tools)
 
 - `cloner_arme.py` copies a weapon under a new name, with its own firing settings (`.wtunec`, read and edited by `armetune.py`), store stats, texts, sights and rail, without touching the original.
+- A cloned weapon can use the firing sound of another weapon of the game (`--son-de`, `son_arme.py`) and have its own rate of fire (`--cadence`, `animations_arme.py`), also from the JSON file of a custom weapon. The rate of fire is refused for weapons without a bolt action gesture and for those whose gestures are also named in other player files. Verified in game on 2026-12-23.
 - `deformer_arme.py` moves vertices of a cloned weapon model, and optionally a skeleton bone.
 - `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`). It reuses the skeleton, animations and sounds of the .243 Ranger, and takes geometry prepared in a 3D software.
-- All verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)). There is no weapon workshop in the GUI yet.
+- All other tools verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)). There is no weapon workshop in the GUI yet.
 
 ### Safeguards
 
@@ -86,9 +87,10 @@ Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc
 ### Armes (aperçu, outils en ligne de commande)
 
 - `cloner_arme.py` copie une arme sous un autre nom, avec ses propres réglages de tir (`.wtunec`, lus et modifiés par `armetune.py`), stats du magasin, textes, lunettes et rail, sans toucher à l'original.
+- Une arme copiée peut prendre le son de tir d'une autre arme du jeu (`--son-de`, `son_arme.py`) et avoir sa propre cadence (`--cadence`, `animations_arme.py`), aussi depuis la fiche JSON d'une arme maison. La cadence est refusée pour les armes sans geste de réarmement et pour celles dont les gestes sont aussi nommés dans d'autres fichiers du joueur. Validé en jeu le 2026-12-23.
 - `deformer_arme.py` déplace des sommets du modèle d'une arme clonée et, au choix, un os du squelette.
 - `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`). Elle reprend le squelette, les animations et les sons de la Ranger .243, et demande une géométrie préparée dans un logiciel 3D.
-- Le tout validé en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)). Il n'y a pas encore d'atelier d'armes dans l'interface.
+- Les autres outils validés en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)). Il n'y a pas encore d'atelier d'armes dans l'interface.
 
 ### Garde-fous
 

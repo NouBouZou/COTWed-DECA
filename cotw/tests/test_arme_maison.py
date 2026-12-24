@@ -65,6 +65,13 @@ class TestFiche(unittest.TestCase):
         self.assertEqual(geo, (self.dossier / 'geo.npz').resolve())
         self.assertEqual(png, (self.dossier / 'png').resolve())
 
+    def test_sound_and_cadence(self):
+        f = fiche()
+        f['arme'].update({'son_de': 'equipment_weapon_ba_rifle_3006_01', 'cadence': 0.94, 'modificateur': 'MOD_WEAPON_X'})
+        arme = AM.lire_fiche(self.ecrire(f))[0]
+        self.assertEqual((arme.son_de, arme.cadence, arme.modificateur),
+                         ('equipment_weapon_ba_rifle_3006_01', 0.94, 'MOD_WEAPON_X'))
+
     def test_optional_keys(self):
         f = fiche()
         del f['icone'], f['textures']
