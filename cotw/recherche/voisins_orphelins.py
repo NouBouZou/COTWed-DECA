@@ -21,7 +21,7 @@ Un fichier sans nom a donc un nom compris entre ceux de ses voisins nommes : bor
 generer_noms.py utilise pour guider et controler ses candidats.
 
 Usage (DECA ferme) :
-    python cotw\\voisins_orphelins.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\10-voisins
+    python cotw\\recherche\\voisins_orphelins.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\10-voisins
 """
 import argparse
 import collections
@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deca_audit as DA  # noqa: E402  (base en lecture seule, formats des hashes et des archives)
 
 RAYON_DEFAUT = 3

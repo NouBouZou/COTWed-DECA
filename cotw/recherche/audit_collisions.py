@@ -16,7 +16,7 @@ cassent au moindre decalage :
 Sorties (dossier --sortie) : collisions.csv (un fichier par ligne), collisions.md.
 
 Usage (DECA ferme) :
-    python cotw\\audit_collisions.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\29-collisions
+    python cotw\\recherche\\audit_collisions.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\29-collisions
 """
 import argparse
 import collections
@@ -30,7 +30,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 SEUIL_PLAN = 0.05          # metres : au-dela, un sommet de face est juge hors de son plan (rayon convexe 0,01 a 0,1)

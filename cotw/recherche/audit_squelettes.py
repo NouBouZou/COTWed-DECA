@@ -31,7 +31,7 @@ Sorties (dossier --sortie) : squelettes.csv (un couple par ligne), squelettes.md
 moins vraisemblables). Les modeles des dossiers jc* (Just Cause) sont ecartes.
 
 Usage (DECA ferme) :
-    python cotw\\audit_squelettes.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\18-squelettes
+    python cotw\\recherche\\audit_squelettes.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\18-squelettes
 """
 import argparse
 import collections
@@ -45,7 +45,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 RANG = 5                    # os les plus proches parmi lesquels l'os dominant doit se trouver

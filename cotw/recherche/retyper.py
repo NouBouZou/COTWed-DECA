@@ -13,8 +13,8 @@ Le test "texte" de ff_determine (qui lit tout le fichier) est saute : le scan l'
 Tout est journalise dans <projet>\\cotw_retypages.tsv ; "annuler" remet les types d'origine. DECA doit etre ferme.
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\retyper.py ajouter D:\\dev\\work\\hp [--simulation] [--rapport D:\\dev\\audits\\05-lecture\\retyper.md]
-    python cotw\\retyper.py annuler D:\\dev\\work\\hp
+    python cotw\\recherche\\retyper.py ajouter D:\\dev\\work\\hp [--simulation] [--rapport D:\\dev\\audits\\05-lecture\\retyper.md]
+    python cotw\\recherche\\retyper.py annuler D:\\dev\\work\\hp
 """
 import argparse
 import collections
@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402  (installe le substitut de zugbruecke sous Linux)
 import noms_fichiers as NF  # noqa: E402
 
@@ -175,7 +175,7 @@ def cmd_ajouter(args) -> int:
     print(texte)
     if n:
         print('Journal : {}'.format(Path(args.projet) / JOURNAL))
-        print('Pour revenir en arriere : python cotw\\retyper.py annuler {}'.format(args.projet))
+        print('Pour revenir en arriere : python cotw\\recherche\\retyper.py annuler {}'.format(args.projet))
     return 0
 
 

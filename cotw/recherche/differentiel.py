@@ -22,9 +22,9 @@ Pour chaque fichier, deux probabilites :
                   significative : citer 113 presents sur 113 et 0 absent sur 5 donne 1 / C(118, 5).
 
 Usage, depuis la racine du depot (DECA peut rester ouvert : seul l'index est lu) :
-    python cotw\\differentiel.py D:\\dev\\work\\hp --out D:\\dev\\audits\\differentiel.md
-    python cotw\\differentiel.py D:\\dev\\work\\hp --presents-fichier D:\\dev\\audits\\vus_au_magasin.txt --out ...
-    python cotw\\differentiel.py D:\\dev\\work\\hp --objet equipment_ammo_243_sp_01 --out D:\\dev\\audits\\refs_243.md
+    python cotw\\recherche\\differentiel.py D:\\dev\\work\\hp --out D:\\dev\\audits\\differentiel.md
+    python cotw\\recherche\\differentiel.py D:\\dev\\work\\hp --presents-fichier D:\\dev\\audits\\vus_au_magasin.txt --out ...
+    python cotw\\recherche\\differentiel.py D:\\dev\\work\\hp --objet equipment_ammo_243_sp_01 --out D:\\dev\\audits\\refs_243.md
 """
 import argparse
 import collections
@@ -295,7 +295,7 @@ def annotate(text: str, project: str) -> str:
     if not hashes:
         return text
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         import _projet
         names = _projet.resolve_hash32(_projet.open_project(project), hashes)
     except (SystemExit, Exception):  # projet DECA absent : on garde les hashes seuls

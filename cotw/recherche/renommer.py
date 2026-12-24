@@ -20,9 +20,9 @@ precedent (noms retires, chaines et references ajoutees supprimees) ; "retirer" 
 seulement (faux positifs reperes apres coup). DECA doit etre ferme (base verrouillee).
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\renommer.py ajouter D:\\dev\\work\\hp --noms noms.txt [--noms autres.txt] [--exe] [--fmod] [--simulation]
-    python cotw\\renommer.py annuler D:\\dev\\work\\hp
-    python cotw\\renommer.py retirer D:\\dev\\work\\hp --nom sound/dialogue/eng/x.wavc [--noms faux.txt]
+    python cotw\\recherche\\renommer.py ajouter D:\\dev\\work\\hp --noms noms.txt [--noms autres.txt] [--exe] [--fmod] [--simulation]
+    python cotw\\recherche\\renommer.py annuler D:\\dev\\work\\hp
+    python cotw\\recherche\\renommer.py retirer D:\\dev\\work\\hp --nom sound/dialogue/eng/x.wavc [--noms faux.txt]
 Un fichier de noms contient un chemin virtuel par ligne ; les lignes vides ou commencant par '#' sont ignorees,
 et seule la premiere colonne d'une ligne a tabulations est lue (format de vpaths.txt).
 """
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402  (installe le substitut de zugbruecke sous Linux)
 import noms_fichiers as NF  # noqa: E402
 
@@ -465,7 +465,7 @@ def cmd_ajouter(args) -> int:
     print(texte)
     if not args.simulation and bilan and bilan['hashes']:
         print('Journal : {}'.format(Path(args.projet) / JOURNAL))
-        print('Pour revenir en arriere : python cotw\\renommer.py annuler {}'.format(args.projet))
+        print('Pour revenir en arriere : python cotw\\recherche\\renommer.py annuler {}'.format(args.projet))
     return 0
 
 

@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401
 import audit_maillages as AM  # noqa: E402
 from deca import ff_adf_amf as A  # noqa: E402

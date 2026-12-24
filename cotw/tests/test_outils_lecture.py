@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401  (substitut de zugbruecke hors Windows)
 import rtpc_dump as D  # noqa: E402
 import deca_refs as R  # noqa: E402

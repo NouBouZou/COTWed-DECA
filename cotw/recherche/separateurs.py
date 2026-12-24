@@ -15,8 +15,8 @@ enfant/champ pour un champ d'un enfant, ex : secondary_ids/0xa4f0837b), avec la 
 valeurs rares.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\separateurs.py D:\\dev\\work\\hp --out D:\\dev\\audits\\separateurs.md
-    python cotw\\separateurs.py D:\\dev\\work\\hp --champ locked --champ 0x4923c2e2 --out ...
+    python cotw\\recherche\\separateurs.py D:\\dev\\work\\hp --out D:\\dev\\audits\\separateurs.md
+    python cotw\\recherche\\separateurs.py D:\\dev\\work\\hp --champ locked --champ 0x4923c2e2 --out ...
 """
 import argparse
 import collections
@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import cloner_munition as C  # noqa: E402
 import comparer_objets as CO  # noqa: E402

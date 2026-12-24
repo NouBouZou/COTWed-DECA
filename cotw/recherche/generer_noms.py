@@ -30,10 +30,10 @@ nombre attendu par le calcul (candidats x cibles / 2^32). Un hash touche par deu
 Le resultat est un fichier de noms pour renommer.py. Rien n'est ecrit dans la base.
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\generer_noms.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\noms\\noms_generes.txt --rapport D:\\dev\\audits\\noms\\generer_noms.md
-    python cotw\\renommer.py ajouter D:\\dev\\work\\hp --noms D:\\dev\\audits\\noms\\noms_generes.txt
+    python cotw\\recherche\\generer_noms.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\noms\\noms_generes.txt --rapport D:\\dev\\audits\\noms\\generer_noms.md
+    python cotw\\recherche\\renommer.py ajouter D:\\dev\\work\\hp --noms D:\\dev\\audits\\noms\\noms_generes.txt
 Sans le jeu (portable), a partir des sorties d'un audit et de vpaths.txt :
-    python cotw\\generer_noms.py --hors-ligne vpaths.txt hashes_orphelins.csv couverture_extensions.csv --voisins voisins_orphelins.csv --sortie noms.txt
+    python cotw\\recherche\\generer_noms.py --hors-ligne vpaths.txt hashes_orphelins.csv couverture_extensions.csv --voisins voisins_orphelins.csv --sortie noms.txt
 """
 import argparse
 import collections
@@ -44,7 +44,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402,F401  (installe le substitut de zugbruecke sous Linux)
 import noms_fichiers as NF  # noqa: E402
 import voisins_orphelins as VO  # noqa: E402
@@ -619,7 +619,7 @@ def main(argv=None):
         Path(args.rapport).write_text(texte, encoding='utf-8')
     print(texte)
     print('{} noms ecrits dans {}{}.'.format(n, args.sortie, ' (+{} sans controle)'.format(extra) if extra else ''))
-    print('Pour les appliquer : python cotw\\renommer.py ajouter PROJET --noms {} [--simulation]'.format(args.sortie))
+    print('Pour les appliquer : python cotw\\recherche\\renommer.py ajouter PROJET --noms {} [--simulation]'.format(args.sortie))
     return 0
 
 
@@ -637,7 +637,7 @@ def lire_chaines(paths: Iterable[str]) -> List[str]:
 def _file_assoc_hp() -> List[dict]:
     """file_assoc de resources/deca/gameinfo/hp.json, sans ouvrir de projet."""
     import json
-    hp = Path(__file__).resolve().parents[1] / 'resources' / 'deca' / 'gameinfo' / 'hp.json'
+    hp = Path(__file__).resolve().parents[2] / 'resources' / 'deca' / 'gameinfo' / 'hp.json'
     data = json.loads(hp.read_text(encoding='utf-8'))
     return [{k.encode('ascii'): v.split(',') for k, v in g.items()} for g in data.get('file_assoc', [])]
 

@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401
 import cloner_munition as C  # noqa: E402
 import differentiel as DF  # noqa: E402

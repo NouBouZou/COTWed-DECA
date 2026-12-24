@@ -22,6 +22,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401
 import audit_squelettes as AS  # noqa: E402
 import havok_fabrique as HF  # noqa: E402

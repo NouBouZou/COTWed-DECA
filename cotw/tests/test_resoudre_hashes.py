@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402
 import familles as FA  # noqa: E402
 import resoudre_hashes as RH  # noqa: E402

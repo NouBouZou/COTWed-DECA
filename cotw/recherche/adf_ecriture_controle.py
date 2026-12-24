@@ -22,9 +22,9 @@ Resultats : ok, refus (adf_ecriture refuse une disposition qu'il ne connait pas,
 relecture differe : defaut a corriger), erreur (exception inattendue), illisible (DECA ne lit pas l'original).
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\adf_ecriture_controle.py D:\\dev\\work\\hp --out D:\\dev\\audits\\adf_ecriture.md
-    python cotw\\adf_ecriture_controle.py D:\\dev\\work\\hp --motif "settings/%" --out ...
-    python cotw\\adf_ecriture_controle.py D:\\dev\\work\\hp --tous --out ...        (long : tous les ADF du jeu)
+    python cotw\\recherche\\adf_ecriture_controle.py D:\\dev\\work\\hp --out D:\\dev\\audits\\adf_ecriture.md
+    python cotw\\recherche\\adf_ecriture_controle.py D:\\dev\\work\\hp --motif "settings/%" --out ...
+    python cotw\\recherche\\adf_ecriture_controle.py D:\\dev\\work\\hp --tous --out ...        (long : tous les ADF du jeu)
 """
 import argparse
 import collections
@@ -34,7 +34,7 @@ import traceback
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import adf_ajouter_ligne as AL  # noqa: E402
 import adf_ecriture as AE  # noqa: E402

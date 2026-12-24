@@ -44,6 +44,8 @@
   - **Build** tourne en arrière-plan et affiche le rapport ; **Copy command line** donne la commande `construire_mod` équivalente.
 
 ## Outils COTW (`cotw/`)
+Les outils de recherche (noms, contrôles, enquêtes) sont dans `cotw/recherche/` ; la liseuse et le modding restent dans `cotw/`.
+
 | Outil | Rôle |
 |---|---|
 | `cloner_munition.py` | ajoute une munition copiée d'une autre (equipment_data, spawn defs, entité propre, ligne de stats, nom et description, témoin de prix) ; sa fonction `construire` sert aussi à `construire_mod` et à l'interface |

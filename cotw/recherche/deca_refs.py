@@ -11,8 +11,8 @@ Trois sources, de la plus rapide a la plus complete :
      etapes 1 et 2. C'est la seule facon de voir les references PAR HASH, que le scan n'enregistre pas.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\deca_refs.py D:\\dev\\work\\hp equipment_ammo_243_sp_01 --out D:\\dev\\audits\\refs_243.txt
-    python cotw\\deca_refs.py D:\\dev\\work\\hp equipment_ammo_243_sp_01 --octets --out D:\\dev\\audits\\refs_243_octets.txt
+    python cotw\\recherche\\deca_refs.py D:\\dev\\work\\hp equipment_ammo_243_sp_01 --out D:\\dev\\audits\\refs_243.txt
+    python cotw\\recherche\\deca_refs.py D:\\dev\\work\\hp equipment_ammo_243_sp_01 --octets --out D:\\dev\\audits\\refs_243_octets.txt
 """
 import argparse
 import collections
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 from deca.hashes import hash32_func  # noqa: E402

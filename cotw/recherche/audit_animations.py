@@ -15,7 +15,7 @@ Sorties (dossier --sortie) : animations.csv (une animation par ligne), animation
 ecarts de continuite, echecs).
 
 Usage (DECA ferme) :
-    python cotw\\audit_animations.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\21-animations
+    python cotw\\recherche\\audit_animations.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\21-animations
 """
 import argparse
 import collections
@@ -29,7 +29,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 # Au-dela, la continuite entre blocs est jugee rompue. 21-animations : sans THREECOMP40, ecart maximal 4,9e-6 rad ;

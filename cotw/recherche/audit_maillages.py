@@ -32,9 +32,9 @@ Quand deux fichiers portent le meme nom (collision de hash32), le noeud ADF est 
 ff_adf_amf_gltf.node_of_type).
 
 Usage (DECA ferme) :
-    python cotw\\audit_maillages.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\14-maillages
-    python cotw\\audit_maillages.py D:\\dev\\work\\hp --modeles --sortie D:\\dev\\audits\\15-modeles
-    python cotw\\audit_maillages.py D:\\dev\\work\\hp --materiaux --sortie D:\\dev\\audits\\16-materiaux
+    python cotw\\recherche\\audit_maillages.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\14-maillages
+    python cotw\\recherche\\audit_maillages.py D:\\dev\\work\\hp --modeles --sortie D:\\dev\\audits\\15-modeles
+    python cotw\\recherche\\audit_maillages.py D:\\dev\\work\\hp --materiaux --sortie D:\\dev\\audits\\16-materiaux
 """
 import argparse
 import collections
@@ -46,7 +46,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 TYPES_ENTETE = {0xea60065d, 0x6f841426, 0x7A2C9B73}
@@ -487,7 +487,7 @@ def ecrire(sortie: Path, resultats: List[Resultat], projet: str, duree: float, j
     for r in resultats:
         if r.statut not in STATUTS_OK and len(par_statut[r.statut]) < ECHANTILLONS_PAR_STATUT:
             par_statut[r.statut].append(r)
-    repo = Path(__file__).resolve().parent.parent
+    repo = Path(__file__).resolve().parents[2]
     lignes = ['@echo off',
               'rem Echantillons des .meshc en echec (audit_maillages.py), avec leur .hrmeshc. DECA ferme.',
               'cd /d "{}"'.format(repo),

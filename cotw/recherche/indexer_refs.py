@@ -28,8 +28,8 @@ L'index est construit une fois, dans <projet>\\cotw_refs.db, et repris la ou il 
 la commande. Il ne modifie pas la base de DECA.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\indexer_refs.py D:\\dev\\work\\hp
-    python cotw\\indexer_refs.py D:\\dev\\work\\hp --fichier "%USERPROFILE%\\Documents\\...\\sauvegarde"
+    python cotw\\recherche\\indexer_refs.py D:\\dev\\work\\hp
+    python cotw\\recherche\\indexer_refs.py D:\\dev\\work\\hp --fichier "%USERPROFILE%\\Documents\\...\\sauvegarde"
 """
 import argparse
 import collections
@@ -47,7 +47,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import cloner_munition as C  # noqa: E402
 

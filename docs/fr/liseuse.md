@@ -4,7 +4,7 @@
 
 La liseuse est la partie de COTWed DECA qui **lit** le jeu : on scanne `theHunterCotW_F.exe`, DECA crée un projet (une base SQLite dans `..\work\hp`), et l'onglet **Deconstructor** en montre l'arbre de fichiers. Chaque fichier s'ouvre dans l'onglet qui correspond à son type. Rien n'est écrit dans le jeu.
 
-**Mesure du 2026-12-21**, build 3413561 (Goodnight Ranch) : les 196 022 fichiers du jeu ont une visionneuse, polices en bitmap comprises (`python cotw\deca_audit.py ..\work\hp`, DECA fermé). 1 748 niveaux de mip dont le `.ddsc` n'est pas dans le jeu sont affichés avec un format et une taille devinés.
+**Mesure du 2026-12-21**, build 3413561 (Goodnight Ranch) : les 196 022 fichiers du jeu ont une visionneuse, polices en bitmap comprises (`python cotw\recherche\deca_audit.py ..\work\hp`, DECA fermé). 1 748 niveaux de mip dont le `.ddsc` n'est pas dans le jeu sont affichés avec un format et une taille devinés.
 
 ## Onglets et formats
 

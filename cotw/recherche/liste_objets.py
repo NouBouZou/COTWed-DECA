@@ -11,15 +11,15 @@ Le prix et le libelle aident a retrouver chaque objet du magasin ; le jeu affich
 champ note, donc le libelle peut differer un peu de celui du jeu.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\liste_objets.py D:\\dev\\work\\hp --out D:\\dev\\audits\\objets.csv
-    python cotw\\liste_objets.py D:\\dev\\work\\hp --categorie ammo --categorie weapons --categorie sights --out ...
+    python cotw\\recherche\\liste_objets.py D:\\dev\\work\\hp --out D:\\dev\\audits\\objets.csv
+    python cotw\\recherche\\liste_objets.py D:\\dev\\work\\hp --categorie ammo --categorie weapons --categorie sights --out ...
 """
 import argparse
 import csv
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import cloner_munition as C  # noqa: E402
 import rtpc_dump as D  # noqa: E402

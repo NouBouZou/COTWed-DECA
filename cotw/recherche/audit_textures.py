@@ -23,7 +23,7 @@ grand, source 1 = le .hmddsc, dont la taille egale la fin du dernier flux) ; dec
 Sorties (dossier --sortie) : textures.csv (une texture par ligne), textures.md.
 
 Usage (DECA ferme) :
-    python cotw\\audit_textures.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\27-textures
+    python cotw\\recherche\\audit_textures.py D:\\dev\\work\\hp --sortie D:\\dev\\audits\\27-textures
 """
 import argparse
 import collections
@@ -40,7 +40,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 
 # En-tete AVTX (journal de recherche, icones des munitions) : 0x00 magic, 0x04 version, 0x06 groupe (27-textures : un

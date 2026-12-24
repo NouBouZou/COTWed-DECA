@@ -11,7 +11,7 @@ par octet. Un ecart est classe :
 C'est le prealable a la fabrication d'une entite (.ee) pour un objet ajoute.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\sarc_roundtrip.py D:\\dev\\work\\hp --out D:\\dev\\audits\\sarc_roundtrip.md
+    python cotw\\recherche\\sarc_roundtrip.py D:\\dev\\work\\hp --out D:\\dev\\audits\\sarc_roundtrip.md
 """
 import argparse
 import collections
@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import sarc as S  # noqa: E402
 

@@ -33,14 +33,14 @@ Puis, si inconnus.csv a la colonne familles (audit du 2026-10-08 soir), des pass
 cibles, ce qui rend les paires et les triplets surs sur les petites familles (trophy_feature_data.bin).
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\resoudre_hashes.py chercher D:\\dev\\work\\hp --out D:\\dev\\audits\\noms.md
-    python cotw\\resoudre_hashes.py chercher D:\\dev\\work\\hp --aveugle --out D:\\dev\\audits\\noms_aveugle.md
-    python cotw\\resoudre_hashes.py chercher D:\\dev\\work\\hp --motif "settings/hp_settings/%.bin" --out ...
-    python cotw\\resoudre_hashes.py chercher D:\\dev\\work\\hp --cibles D:\\dev\\audits\\02-noms-internes\\inconnus.csv ^
+    python cotw\\recherche\\resoudre_hashes.py chercher D:\\dev\\work\\hp --out D:\\dev\\audits\\noms.md
+    python cotw\\recherche\\resoudre_hashes.py chercher D:\\dev\\work\\hp --aveugle --out D:\\dev\\audits\\noms_aveugle.md
+    python cotw\\recherche\\resoudre_hashes.py chercher D:\\dev\\work\\hp --motif "settings/hp_settings/%.bin" --out ...
+    python cotw\\recherche\\resoudre_hashes.py chercher D:\\dev\\work\\hp --cibles D:\\dev\\audits\\02-noms-internes\\inconnus.csv ^
         --out D:\\dev\\audits\\03-noms-internes\\resoudre.md
         (cibles : les hashes inconnus releves par audit_noms_internes.py dans tous les RTPC, par categorie)
-    python cotw\\resoudre_hashes.py injecter D:\\dev\\work\\hp   (noms du dictionnaire -> interface DECA)
-    python cotw\\resoudre_hashes.py annuler D:\\dev\\work\\hp    (retire exactement ce qui a ete injecte)
+    python cotw\\recherche\\resoudre_hashes.py injecter D:\\dev\\work\\hp   (noms du dictionnaire -> interface DECA)
+    python cotw\\recherche\\resoudre_hashes.py annuler D:\\dev\\work\\hp    (retire exactement ce qui a ete injecte)
 """
 import argparse
 import collections
@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import familles as FA  # noqa: E402
 import rtpc_dump as D  # noqa: E402
@@ -61,7 +61,7 @@ from lecteur import FileReader  # noqa: E402
 from deca.ff_rtpc import k_type_none  # noqa: E402
 from deca.hashes import hash32_func_bytes  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 REPO = HERE.parent
 GHIDRA_HP = REPO / 'resources' / 'deca' / 'ghidra_strings' / 'hp.txt'
 VOCABULARY = HERE / 'dictionnaires' / 'vocabulaire_cotw.txt'
@@ -1443,7 +1443,7 @@ def cmd_inject(args) -> int:
         for n in new:
             f.write('{}\t{}\n'.format(stamp, n))
     print('{} nom(s) ajoute(s) a la base ({} deja presents). Journal : {}'.format(len(new), len(names) - len(new), log))
-    print('Pour revenir en arriere : python cotw\\resoudre_hashes.py annuler {}'.format(args.projet))
+    print('Pour revenir en arriere : python cotw\\recherche\\resoudre_hashes.py annuler {}'.format(args.projet))
     return 0
 
 

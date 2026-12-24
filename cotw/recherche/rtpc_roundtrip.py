@@ -18,8 +18,8 @@ Sources possibles :
   - un dossier de fichiers extraits : tous les fichiers qui commencent par 'RTPC'.
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\rtpc_roundtrip.py D:\\dev\\work\\hp --out D:\\dev\\audits\\rtpc-01 --explorer
-    python cotw\\rtpc_roundtrip.py D:\\extraits --out D:\\dev\\audits\\rtpc-extraits
+    python cotw\\recherche\\rtpc_roundtrip.py D:\\dev\\work\\hp --out D:\\dev\\audits\\rtpc-01 --explorer
+    python cotw\\recherche\\rtpc_roundtrip.py D:\\extraits --out D:\\dev\\audits\\rtpc-extraits
 
 Aucun fichier du jeu ni la base ne sont modifies. Lire un fichier compresse peut ajouter des fichiers
 dans le cache de DECA (work\\hp\\__CACHE__), comme quand on parcourt le projet dans l'interface.
@@ -44,7 +44,7 @@ if not sys.platform.startswith('win'):
 import deca.ff_rtpc_write as W
 from deca.ff_rtpc import k_type_str
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _projet import SilentLogger  # noqa: E402
 
 

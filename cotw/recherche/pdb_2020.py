@@ -39,10 +39,10 @@ Sous-commandes :
   verifier                         recalcule le hash de chaque nom pdb-* de hp_noms.tsv
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\pdb_2020.py dictionnaire globals.txt --ecrire
-    python cotw\\pdb_2020.py dictionnaire globals_F_3366163.txt --ecrire --source "PDB F 3366163"
-    python cotw\\pdb_2020.py structure types.pkl CAnimalPopulationManager::SAnimalSettings
-    python cotw\\pdb_2020.py appelants theHunterCotW_P.exe publics.txt CAnimalPopulation::ShouldSpawnGreatOne
+    python cotw\\recherche\\pdb_2020.py dictionnaire globals.txt --ecrire
+    python cotw\\recherche\\pdb_2020.py dictionnaire globals_F_3366163.txt --ecrire --source "PDB F 3366163"
+    python cotw\\recherche\\pdb_2020.py structure types.pkl CAnimalPopulationManager::SAnimalSettings
+    python cotw\\recherche\\pdb_2020.py appelants theHunterCotW_P.exe publics.txt CAnimalPopulation::ShouldSpawnGreatOne
 """
 import argparse
 import bisect
@@ -55,11 +55,11 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402,F401  (chemin de deca)
 from deca.hashes import hash32_func  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 DICTIONARY = HERE / 'dictionnaires' / 'hp_noms.tsv'
 NO_STRING = HERE / 'dictionnaires' / 'pdb_2020_sans_chaine.tsv'
 IDENTIFIERS = HERE / 'dictionnaires' / 'pdb_2020_identifiants.txt'
@@ -173,7 +173,7 @@ def cmd_dictionnaire(args):
         print('(rien n\'est ecrit sans --ecrire)')
         return
     with DICTIONARY.open('a', encoding='utf-8', newline='\n') as f:
-        f.write('# {} : {} (cotw/pdb_2020.py) ; {} : constante compilee (son nom donne la chaine, sa valeur le '
+        f.write('# {} : {} (cotw/recherche/pdb_2020.py) ; {} : constante compilee (son nom donne la chaine, sa valeur le '
                 'hash)\n'.format(datetime.date.today().isoformat(), args.source, PASS_NAME))
         for h in sorted(new):
             text, name = new[h]
@@ -193,7 +193,7 @@ def cmd_dictionnaire(args):
     labels = {h: v for h, v in labels.items() if h not in named}
     with NO_STRING.open('w', encoding='utf-8', newline='\n') as f:
         f.write('# Hash32 declares en constantes dans les PDB de COTW (build du 2020-10-23, puis build 3366163), dont la\n'
-                '# chaine n\'a pas ete retrouvee a partir du nom de la constante (cotw/pdb_2020.py dictionnaire). Le nom\n'
+                '# chaine n\'a pas ete retrouvee a partir du nom de la constante (cotw/recherche/pdb_2020.py dictionnaire). Le nom\n'
                 '# sert d\'etiquette (sens du hash) et de piste pour une recherche ciblee ; ce n\'est PAS la chaine hachee.\n'
                 '# Colonnes : hash, noms des constantes de meme valeur (separes par " | ").\n')
         for h in sorted(labels):
@@ -496,7 +496,7 @@ def main(argv=None):
     elif args.cmd == 'vocabulaire':
         words = game_identifiers(TypeIndex(Path(args.index)),
                                  Path(args.globals).read_text(encoding='utf-8', errors='replace'))
-        Path(args.out).write_text('# Identifiants du code de COTW (PDB du build du 2020-10-23), cotw/pdb_2020.py\n' +
+        Path(args.out).write_text('# Identifiants du code de COTW (PDB du build du 2020-10-23), cotw/recherche/pdb_2020.py\n' +
                                   '\n'.join(sorted(words)) + '\n', encoding='utf-8', newline='\n')
         print('{} identifiants -> {}'.format(len(words), args.out))
     elif args.cmd == 'structure':

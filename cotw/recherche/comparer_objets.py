@@ -17,7 +17,7 @@ Pour chaque objet :
 Les lignes dont les valeurs different entre objets sont marquees d'un "≠".
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\comparer_objets.py D:\\dev\\work\\hp equipment_ammo_762x54r_sp_01 equipment_ammo_762x54r_fmj_01 ^
+    python cotw\\recherche\\comparer_objets.py D:\\dev\\work\\hp equipment_ammo_762x54r_sp_01 equipment_ammo_762x54r_fmj_01 ^
         equipment_ammo_410ga_slug_01 equipment_ammo_410_slug_01 --out D:\\dev\\audits\\comparaison.md
 """
 import argparse
@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402
 import rtpc_dump as D  # noqa: E402
 import cloner_munition as C  # noqa: E402

@@ -13,9 +13,9 @@ Le script n'utilise que la bibliotheque standard de Python (aucune dependance DE
 et ouvre la base en mode lecture seule : il ne peut pas modifier le projet.
 
 Usage (invite de commandes, depuis C:\\dev\\deca, environnement virtuel active) :
-    python cotw\\deca_audit.py C:\\dev\\work\\hp
-    python cotw\\deca_audit.py C:\\dev\\work\\hp --out C:\\dev\\audits\\00-baseline
-    python cotw\\deca_audit.py C:\\dev\\work\\hp --out C:\\dev\\audits\\01-essai --compare C:\\dev\\audits\\00-baseline\\metrics.json
+    python cotw\\recherche\\deca_audit.py C:\\dev\\work\\hp
+    python cotw\\recherche\\deca_audit.py C:\\dev\\work\\hp --out C:\\dev\\audits\\00-baseline
+    python cotw\\recherche\\deca_audit.py C:\\dev\\work\\hp --out C:\\dev\\audits\\01-essai --compare C:\\dev\\audits\\00-baseline\\metrics.json
 
 Sorties (dans --out ; par defaut <dossier work>\\audits\\<projet>_<date-heure>, donc HORS du
 dossier du projet, pour survivre a sa suppression quand on le recree) :
@@ -49,7 +49,7 @@ from array import array
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _projet import extension_of, to_text  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -756,7 +756,7 @@ def sample_command(row, project_dir, out_dir, n):
 
 
 def write_sample_script(path, rows, project_dir, out_dir, n):
-    repo = Path(__file__).resolve().parent.parent
+    repo = Path(__file__).resolve().parents[2]
     lines = ['@echo off',
              'rem Echantillons des familles de fichiers que COTWed DECA ne sait pas encore lire (deca_audit.py,',
              'rem {}). DECA ferme ; l\'environnement virtuel (venv\\ du depot) est active par ce script.'.format(

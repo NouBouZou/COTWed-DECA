@@ -44,11 +44,11 @@ remet les noeuds sans nom. Une correction remplace un nom existant sur une entre
 deux vrais fichiers de deux archives : 0xf18d95ea) ; son annulation doit rendre l'ancien nom.
 
 Usage, depuis la racine du depot, environnement virtuel active :
-    python cotw\\manifestes.py noms "D:\\dev\\debug files\\latest_cotw_debugfiles\\518790\\archives_win64" ^
+    python cotw\\recherche\\manifestes.py noms "D:\\dev\\debug files\\latest_cotw_debugfiles\\518790\\archives_win64" ^
         --out resources\\deca\\hp\\manifestes.txt
-    python cotw\\manifestes.py verifier "<depot>\\archives_win64" "<jeu>\\archives_win64"
-    python cotw\\manifestes.py auditer "<depot>\\archives_win64" D:\\dev\\work\\hp --out D:\\dev\\audits\\manifestes
-    python cotw\\manifestes.py corriger "<depot>\\archives_win64" D:\\dev\\work\\hp --simulation
+    python cotw\\recherche\\manifestes.py verifier "<depot>\\archives_win64" "<jeu>\\archives_win64"
+    python cotw\\recherche\\manifestes.py auditer "<depot>\\archives_win64" D:\\dev\\work\\hp --out D:\\dev\\audits\\manifestes
+    python cotw\\recherche\\manifestes.py corriger "<depot>\\archives_win64" D:\\dev\\work\\hp --simulation
 """
 import argparse
 import collections
@@ -59,11 +59,11 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402,F401  (chemin de deca)
 from deca.hashes import hash32_func  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 NAMES_OUT = HERE.parent / 'resources' / 'deca' / 'hp' / 'manifestes.txt'
 _RX_LINE = re.compile(r'0x([0-9A-Fa-f]{8}) 0x([0-9A-Fa-f]{8}) 0x([0-9A-Fa-f]{8}) 0x([0-9A-Fa-f]{8}) ([0-9a-f]{40})  (\S.*?)\s*$')
 _RX_FILE = re.compile(r'game_hash_names(\d+)\.txt$')

@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401  (niveau module : les processus spawn reimportent ce fichier)
 import audit_noms_internes as A  # noqa: E402
 import adf_fabrique as F  # noqa: E402

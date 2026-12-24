@@ -33,15 +33,15 @@ connus des noeuds, proprietes et evenements RTPC, par famille de fichiers : le v
 de resoudre_hashes.py) et metrics.json. La base est ouverte en lecture seule.
 
 Usage, depuis la racine du depot, environnement virtuel active, DECA ferme :
-    python cotw\\audit_noms_internes.py D:\\dev\\work\\hp --out D:\\dev\\audits\\02-noms-internes
-    python cotw\\audit_noms_internes.py D:\\dev\\work\\hp --out ... --echantillon 2000      (essai rapide)
-    python cotw\\audit_noms_internes.py D:\\dev\\work\\hp --out D:\\dev\\audits\\03-noms-internes ^
+    python cotw\\recherche\\audit_noms_internes.py D:\\dev\\work\\hp --out D:\\dev\\audits\\02-noms-internes
+    python cotw\\recherche\\audit_noms_internes.py D:\\dev\\work\\hp --out ... --echantillon 2000      (essai rapide)
+    python cotw\\recherche\\audit_noms_internes.py D:\\dev\\work\\hp --out D:\\dev\\audits\\03-noms-internes ^
         --compare D:\\dev\\audits\\02-noms-internes\\metrics.json     (evolution par categorie)
 
 Reprise (2026-10-23) : la lecture prend une demi-heure. Avant d'ecrire les sorties, l'audit enregistre ce qu'il a lu
 dans <out>\\reprise.pkl (efface quand tout est ecrit). Si l'ecriture echoue, la trace va dans <out>\\erreur.txt et
 les sorties se refont en quelques secondes, sans relire les fichiers :
-    python cotw\\audit_noms_internes.py D:\\dev\\work\\hp --out ... --reprendre ...\\reprise.pkl [--compare ...]
+    python cotw\\recherche\\audit_noms_internes.py D:\\dev\\work\\hp --out ... --reprendre ...\\reprise.pkl [--compare ...]
 """
 import argparse
 import collections
@@ -57,7 +57,7 @@ import traceback
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _projet  # noqa: E402  (installe le substitut de zugbruecke sous Linux)
 import familles as FA  # noqa: E402
 import noms_fichiers as NF  # noqa: E402
@@ -473,7 +473,7 @@ def ecrire_echantillons(out_dir: Path, c: Collecte, projet: Optional[str] = None
         chemins += sorted({a for a, *_r in ex})[:5]
     nommes = sorted({x for x in chemins if not x.startswith('(sans nom)')})
     hashes = sorted({x.split()[-1] for x in chemins if x.startswith('(sans nom)')})
-    repo = Path(__file__).resolve().parent.parent
+    repo = Path(__file__).resolve().parents[2]
     lignes = ['@echo off', 'rem Echantillons : ADF a pointeurs, RTPC a types 15 / 16 (audit_noms_internes.py). DECA ferme.',
               'cd /d "{}"'.format(repo),
               'if exist venv\\Scripts\\activate.bat (call venv\\Scripts\\activate.bat) else '

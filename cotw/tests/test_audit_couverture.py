@@ -24,6 +24,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'recherche'))
 import _projet  # noqa: E402,F401  (niveau module : les processus spawn reimportent ce fichier)
 import deca_audit as DA  # noqa: E402
 import demo_projet  # noqa: E402
