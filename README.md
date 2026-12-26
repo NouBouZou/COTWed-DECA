@@ -15,9 +15,9 @@ COTWed DECA has two goals:
 
 ## What works today
 
-### Adding ammunition
+> **Modding is a preview.** Release 1.0 is the reader, and 1.1 adds weapons. The tools may still change.
 
-> **Work in progress.** Release 1.0 is the reader (the section below this one). The modding side is not part of it yet: ammunition works in game, and so do cloning a weapon, reshaping it and building a custom weapon ([command-line tools](docs/fr/armes.md), verified in game since 2026-12-22). There is no weapon workshop in the GUI yet, and the tools may still change.
+### Adding ammunition
 
 A new ammunition type, copied from an existing one, works in game. It shows up in the store, can be bought, and has its own stats, name, description and icon. It loads, fires and uses its own rounds. Its ballistics (penetration, expansion, mass, animal classes…) can be changed, and so can its cartridge model.
 
@@ -26,6 +26,15 @@ All the files go to the game's `dropzone` folder; no original file is overwritte
 - The **Ammo Workshop** (**Rebuilder** tab of the GUI, also **Tools → Ammo Workshop**) edits a mod file (`.cotwmod.json`) that lists the new ammunition. Its **Ballistics** tab edits the `.ammotunec` values and animal classes, its **Icon** tab keeps the source icon, copies another one or builds one from an image. **Build** regenerates the mod's `dropzone` from the original game files in a single pass.
 - **Cartridge model**: a new ammunition can show the round of another one. The model files (`.modelc`, `.meshc`, `.ddsc`) are embedded in the new ammunition's entity, as the game does for its own. Weapons that impose their own round can be converted (`convert_weapons`). Verified in game on 2026-12-19 (test19).
 - Each build ends with a **dependency report**: for each added item, what it still borrows from an original one (shared, inherited, missing, or its own).
+
+### Adding weapons
+
+A new weapon is added next to the game's own, with its own name, price, texts, icon and firing tuning.
+
+- **A copy of a weapon** of the game, with its own tuning, store stats, shot sound, rate of fire, ammunition and sights. Verified in game.
+- **A custom weapon**: your own 3D model on the skeleton, animations and sounds of a weapon of the game, with extra moving parts if you describe their animations. Verified in game with the .243 Ranger and the .30-30 lever-action as bases.
+- The **Weapon Workshop** (**Rebuilder** tab, also **Tools → Weapon Workshop**) does both without the command line. It takes a model exported from Blender (`.glb`): see the [step-by-step guide](docs/en/weapon-workshop.md) and the [guide for modellers](docs/en/blender-models.md). The workshop and the Blender import have not been tried in game yet.
+- The command-line tools are described in [docs/fr/armes.md](docs/fr/armes.md) (French).
 
 ### Reading game files
 
@@ -87,7 +96,7 @@ DECA keeps its projects in a `work` folder next to the repository: `..\work\hp` 
 | Path | Contents |
 |---|---|
 | [`python/deca`](python/deca) | DECA's core library, with the fork's fixes and its new format readers and writers |
-| [`python/deca_gui`](python/deca_gui) | the GUI (PySide6): file viewers, save viewer, Ammo Workshop |
+| [`python/deca_gui`](python/deca_gui) | the GUI (PySide6): file viewers, save viewer, Ammo Workshop, Weapon Workshop |
 | [`cotw`](cotw) | command-line tools for COTW: mod building, audits, naming, dumps |
 | [`cotw/tests`](cotw/tests) | tests, on generated files and a demo project |
 | [`cotw/dictionnaires`](cotw/dictionnaires) | the fork's name dictionaries |
@@ -138,11 +147,14 @@ Le projet part de [DECA](https://github.com/kk49/deca), de Krzysztof Kamieniecki
 - Nommage des fichiers et des hashes internes dans un projet existant, sans rescanner, avec annulation possible. Les manifestes du dépôt Steam de débogage sont à jour du build 3413561 (mise à jour Goodnight Ranch, 151 archives, 96 801 entrées) : au scan complet de ce build, tous les hashes de chemins des archives ont un nom.
 
 **Modding (munitions et armes)**
-- **En cours de développement.** La version 1.0 est la liseuse (section ci-dessus). Le modding n'en fait pas encore partie : les munitions marchent en jeu, de même que cloner une arme, la déformer et fabriquer une arme maison ([outils en ligne de commande](docs/fr/armes.md), validés en jeu depuis le 2026-12-22). Il n'y a pas encore d'atelier d'armes dans l'interface, et les outils peuvent encore changer.
+- **Le modding est un aperçu.** La version 1.0 est la liseuse, la 1.1 ajoute les armes. Les outils peuvent encore changer.
 - Une munition copiée d'une autre marche en jeu : magasin, achat, stats, nom, description et icône propres ; elle se charge, se tire et consomme ses propres cartouches. Tous les fichiers vont dans le dossier `dropzone` du jeu, sans écraser d'original.
 - **Ammo Workshop** (onglet **Rebuilder** de l'interface, aussi **Tools → Ammo Workshop**) : édite un fichier de mod `.cotwmod.json`. Onglet **Ballistics** (valeurs du `.ammotunec`, classes d'animaux), onglet **Icon** (icône de la source, d'une autre munition, ou image choisie). **Build** reconstruit le `dropzone` du mod en une passe.
 - **Modèle de cartouche** : les fichiers du modèle (`.modelc`, `.meshc`, `.ddsc`) sont embarqués dans l'entité de la nouvelle munition, comme le jeu le fait pour les siennes. Vérifié en jeu le 2026-12-19 (test19).
 - Chaque construction se termine par un **rapport de dépendances** : ce que chaque munition ajoutée doit encore à un objet d'origine.
+- **Copie d'arme** : ses propres réglages de tir, stats, textes, icône, son de tir, cadence, munitions et lunettes. Validée en jeu.
+- **Arme maison** : votre modèle 3D sur le squelette, les animations et les sons d'une arme du jeu, avec des pièces mobiles en plus si on décrit leurs animations. Validée en jeu sur la Ranger .243 et le levier .30-30.
+- **Weapon Workshop** (onglet **Rebuilder**, aussi **Tools → Weapon Workshop**) : les deux sans ligne de commande, avec l'import d'un modèle Blender `.glb` ([guide pas à pas](docs/fr/atelier-armes.md), [guide du modeleur](docs/fr/modele-blender.md)). L'atelier et l'import n'ont pas encore été essayés en jeu. Outils en ligne de commande : [armes.md](docs/fr/armes.md).
 
 ### Prérequis
 

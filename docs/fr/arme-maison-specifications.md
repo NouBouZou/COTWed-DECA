@@ -93,8 +93,7 @@ Sait faire (testé) :
 1. **Un import de maillage standard** (glTF avec squelette recommandé : os nommés, poids de peau, deux jeux d'UV, matériaux nommés comme les sous-maillages) à la place du `.npz` propre à la chaîne Blender.
 2. **Un squelette refait de zéro** : une arme garde les os et la hiérarchie de sa source, et n'en gagne que de nouveaux.
 3. **Un son de tir absent du jeu** : une arme peut prendre celui d'une autre, mais DECA n'écrit pas de banque FMOD.
-4. **La cadence des armes dont les gestes sont nommés ailleurs dans les fichiers du joueur** (.308, .30-30, fusils à pompe...).
-5. **Les cartouches, les lunettes et les munitions d'une autre arme que la source** : la BLR les mélange, par un script à elle.
+4. **Les cartouches, les lunettes et les munitions d'une autre arme que la source** : la BLR les mélange, par un script à elle.
 
 ## 10. Non vérifié
 

@@ -295,6 +295,17 @@ class TestConstruire(unittest.TestCase):
                     (base / Path(v)).write_bytes(data)
                 CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, rail=False), base)
 
+    def test_a_listed_sight_that_the_game_never_spawns_is_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for v, data in ((CM.EQUIPMENT_DATA, equipment_with_sights()), (CM.SPAWN_WEAPON, spawn_weapons()),
+                            (CA.SPAWN_SIGHT, spawn_weapons()), (EE, entity_bytes())):
+                (base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
+                (base / Path(v)).write_bytes(data)
+            res = CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, rail=False), base)
+            self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW)])
+            self.assertTrue(any('equipment_sight_a' in x and 'rien a placer' in x for x in res.rapport))
+
     def test_name_checks(self):
         with self.assertRaises(CA.EClone):
             CA.Arme(WEAPON, WEAPON).valider()
@@ -381,7 +392,7 @@ class TestSonEtCadence(unittest.TestCase):
         fichiers = {CM.EQUIPMENT_DATA: T.equipment_tree(), CM.SPAWN_WEAPON: spawn_weapons(), EE: A.entite(),
                     EE.replace('243', '308'): A.entite(A.epe(tir=A.AUTRE), guids=(A.AUTRE,)),
                     AA.FP: A.table_joueur(), AA.TP: A.table_joueur()}
-        fichiers.update({c: b'vide' for c in AA.CITATIONS})
+        fichiers.update({c: b'vide' for c in AA.CITATIONS + AA.AUTRES_JOUEURS})
         self.poser(fichiers.items())
 
     def tearDown(self):

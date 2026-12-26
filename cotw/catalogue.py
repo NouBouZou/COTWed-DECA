@@ -74,6 +74,10 @@ class Item:
     classes: Optional[List[int]] = None                     # munitions : classes d'animaux du .ammotunec
     ballistics_fields: List[object] = field(default_factory=list)   # ammotune.Champ, dans l'ordre du fichier
     ballistics_error: Optional[str] = None                  # pourquoi le reglage n'a pas pu etre lu
+    tuning: Optional[Dict[str, object]] = None              # armes : champ du .wtunec -> valeur (armetune.lire)
+    tuning_fields: List[object] = field(default_factory=list)       # ammotune.Champ, dans l'ordre du fichier
+    tuning_error: Optional[str] = None
+    listed_by: List[str] = field(default_factory=list)      # armes : objets (munitions, lunettes...) qui la nomment
 
     @property
     def availability(self) -> str:
@@ -94,6 +98,7 @@ class Catalogue:
     stats_header: List[object] = field(default_factory=list)
     stats_first_empty_row: Optional[int] = None
     warnings: List[str] = field(default_factory=list)
+    weapon_stats_header: List[object] = field(default_factory=list)      # feuille weapons (charger_armes)
 
     def find(self, name: str) -> Optional[Item]:
         for it in self.ammo + self.weapons:
@@ -171,9 +176,9 @@ def _texts(vfs, items: List[Item], language: str, warnings: List[str]):
                 setattr(it, text_attr, vue.text(off) if off is not None else None)
 
 
-def _spawn(vfs, ammo: List[Item], warnings: List[str]):
+def _spawn(vfs, items: List[Item], warnings: List[str], source: str = CM.SPAWN_AMMO):
     try:
-        tree = W.rtpc_from_bytes(_projet.read_by_path(vfs, CM.SPAWN_AMMO))
+        tree = W.rtpc_from_bytes(_projet.read_by_path(vfs, source))
     except SystemExit as e:
         warnings.append('entites indisponibles : {}'.format(e))
         return
@@ -187,7 +192,7 @@ def _spawn(vfs, ammo: List[Item], warnings: List[str]):
             walk(c)
 
     walk(tree.root_node)
-    for it in ammo:
+    for it in items:
         node = by_name.get(it.name)
         if node is not None:
             path = _str(node, CM.H_ENTITY)
@@ -217,7 +222,9 @@ def _ballistics(vfs, ammo: List[Item], warnings: List[str]):
             len(failed), ', '.join(failed[:5]), '...' if len(failed) > 5 else ''))
 
 
-def _stats(vfs, cat: Catalogue):
+def _sheet(vfs, cat: Catalogue, name: str):
+    """(lignes, rang de la premiere ligne vide) de la feuille ``name`` d'equipment_stats_ui, ou None (avec un
+    avertissement)."""
     import adf_ajouter_ligne as AL
     from lecteur import FileReader
     import xlsbook as X
@@ -226,32 +233,96 @@ def _stats(vfs, cat: Catalogue):
         values = AL.decoder(FileReader(vfs))(data)
     except SystemExit as e:
         cat.warnings.append('equipment_stats_ui indisponible : {}'.format(e))
-        return
+        return None
     if values is None:
         cat.warnings.append('equipment_stats_ui illisible par DECA')
-        return
+        return None
     values = values.table_instance_values[0] if hasattr(values, 'table_instance_values') else values
     try:
         X.require_book(values)
     except X.EXls as e:
         cat.warnings.append('equipment_stats_ui : {}'.format(e))
-        return
+        return None
     sheet = next((i for i, s in enumerate(values['Sheet'])
-                  if bytes(s['Name']).decode('utf-8', 'replace') == STATS_SHEET), None)
+                  if bytes(s['Name']).decode('utf-8', 'replace') == name), None)
     if sheet is None:
-        cat.warnings.append('equipment_stats_ui : pas de feuille "{}"'.format(STATS_SHEET))
-        return
+        cat.warnings.append('equipment_stats_ui : pas de feuille "{}"'.format(name))
+        return None
     rows = X.sheet_rows(values, sheet)
-    if not rows:
-        return
-    cat.stats_header = rows[0]
-    cat.stats_first_empty_row = X.first_empty_row(values, sheet)
+    return (rows, X.first_empty_row(values, sheet)) if rows else None
+
+
+def _rows_to(items: List[Item], rows, first_empty: int):
     by_name = {r[0]: (i, r) for i, r in enumerate(rows) if i > 0 and isinstance(r[0], str)}
-    for it in cat.ammo:
+    for it in items:
         hit = by_name.get(it.name)
         if hit is not None:
             it.stats_row, it.stats = hit
-            it.stats_read_by_game = hit[0] < cat.stats_first_empty_row
+            it.stats_read_by_game = hit[0] < first_empty
+
+
+def _stats(vfs, cat: Catalogue):
+    found = _sheet(vfs, cat, STATS_SHEET)
+    if found is None:
+        return
+    rows, cat.stats_first_empty_row = found
+    cat.stats_header = rows[0]
+    _rows_to(cat.ammo, rows, cat.stats_first_empty_row)
+
+
+def charger_reglage(vfs, it: Item) -> Item:
+    """Reglage de tir d'une arme, lu dans le .wtunec inclus dans son entite ; ``tuning_error`` dit pourquoi s'il manque.
+    A la demande : lire les entites de toutes les armes prendrait une minute."""
+    import cloner_arme as CA
+    try:
+        if not it.entity:
+            raise CA.EClone('pas d\'entite dans {}'.format(CM.SPAWN_WEAPON))
+        it.tuning, it.tuning_fields = CA.reglage_de(_projet.read_by_path(vfs, it.entity))
+        it.tuning_error = None
+    except SystemExit as e:              # _projet.read_by_path : entite absente du projet
+        it.tuning_error = str(e).replace('ERREUR : ', '')
+    except CA.EClone as e:
+        it.tuning_error = str(e)
+    except Exception as e:               # ADF que DECA ne sait pas lire : l'arme reste copiable
+        it.tuning_error = '{} : {}'.format(type(e).__name__, e)
+    return it
+
+
+def _listed_by(root, weapons: List[Item]):
+    """Pour chaque arme, les objets dont la liste de compatibilite la nomme (ceux que cloner_arme complete)."""
+    by_weapon = {it.name: it for it in weapons}
+
+    def walk(node):
+        for item in node.child_table:
+            compat = W.node_get_child(item, CM.H_COMPAT)
+            if compat is not None:
+                named = [_str(c, CM.H_EQUIPMENT_NAME) for c in compat.child_table]
+                named += [bytes(p.data).decode('utf-8', 'replace') for p in compat.prop_table if p.type == k_type_str]
+                label = _str(item, CM.H_NAME) or '0x{:08x}'.format(item.name_hash)
+                for name in dict.fromkeys(named):
+                    if name in by_weapon:
+                        by_weapon[name].listed_by.append(label)
+            walk(item)
+
+    walk(root)
+
+
+def charger_armes(vfs, cat: Catalogue, etape: Optional[Callable[[str], None]] = None) -> Catalogue:
+    """Complete le catalogue pour l'atelier d'armes : entite, stats du magasin et objets compatibles de chaque arme (le
+    reglage de tir : charger_reglage)."""
+    def step(t):
+        if etape is not None:
+            etape(t)
+    step('spawn_weapon_defs')
+    _spawn(vfs, cat.weapons, cat.warnings, CM.SPAWN_WEAPON)
+    step('equipment_stats_ui (armes)')
+    found = _sheet(vfs, cat, CATEGORY_WEAPONS)
+    if found is not None:
+        cat.weapon_stats_header = found[0][0]
+        _rows_to(cat.weapons, *found)
+    step('compatibilites')
+    _listed_by(W.rtpc_from_bytes(_projet.read_by_path(vfs, CM.EQUIPMENT_DATA)).root_node, cat.weapons)
+    return cat
 
 
 def charger(vfs, language: str = 'en', etape: Optional[Callable[[str], None]] = None) -> Catalogue:

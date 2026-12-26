@@ -3,7 +3,10 @@ arme_animee.py -- fichiers synthetiques pour tester le son de tir, la cadence et
 effets, sa table de sons, sa liste .fmod_guids, sa couche d'animation (.asb, .afsmb), son squelette (.bsk) et ses
 animations (.ban), tables d'animations et archive du joueur. Meme structure que dans le jeu, en tout petit.
 """
+import struct
+
 import animations_arme as AA
+import automate_arme as AU
 import ban_ecriture as BE
 import cloner_arme as CA
 import gestes_arme as GA
@@ -13,7 +16,7 @@ import squelette_ecriture as SE
 import test_cloner_arme as TC
 import test_cloner_munition as T
 import deca.ff_rtpc_write as W
-from deca.ff_rtpc import Rtpc, k_type_array_u8, k_type_f32, k_type_str, k_type_u32
+from deca.ff_rtpc import Rtpc, k_type_array_u8, k_type_array_u32, k_type_f32, k_type_str, k_type_u32
 
 S = CA.E.S
 MOD = 'MOD_WEAPON_W018_243'
@@ -126,9 +129,11 @@ def entite(epe_octets=None, asb=None, additive=None, guids=(PERCUTEUR, TIR), aut
 
 
 def lire_de(fichiers):
-    """Fonction ``lire`` d'animations_arme sur un dictionnaire ; les fichiers de CITATIONS absents sont vides."""
+    """Fonction ``lire`` d'animations_arme sur un dictionnaire ; les fichiers du joueur ou le nom d'une arme est seulement
+    cherche (CITATIONS, AUTRES_JOUEURS) sont vides quand ils manquent."""
     def lire(chemin):
-        return fichiers.get(chemin, b'') if chemin in AA.CITATIONS else fichiers[chemin], 'test : ' + chemin
+        facultatif = chemin in AA.CITATIONS + AA.AUTRES_JOUEURS
+        return fichiers.get(chemin, b'') if facultatif else fichiers[chemin], 'test : ' + chemin
     return lire
 
 
@@ -256,7 +261,66 @@ def table_mains(modificateur=MOD) -> bytes:
                   animation(AA.nom_animation('HANDS_IDLE', [modificateur]), 1.0)])
 
 
-def archive_joueur(modificateur=MOD) -> bytes:
+AUTRE_MOD = 'MOD_WEAPON_W031'
+TYPE_MODIFICATEUR, TYPE_SPRINT = 1300149093, 1914961906
+# (conditions, bits attendus) : avec l'arme ; avec l'arme en courant ; une autre arme ; sans condition ; sans courir
+TRANSITIONS = ((('arme',), 1), (('sprint', 'arme'), 3), (('autre',), 1), ((), 0), (('sprint',), 0))
+ETATS = ((0, 1, 3), (2, 4))
+COMMUNES = (0,)
+
+
+def _u16(nom, valeurs):
+    return W.make_prop(nom, k_type_array_u8, struct.pack('>{}H'.format(len(valeurs)), *valeurs))
+
+
+def _u32(nom, valeurs):
+    return W.make_prop(nom, k_type_array_u32, list(valeurs))
+
+
+def automate(modificateur=MOD, cle=None, attendus=()) -> bytes:
+    """Automate du joueur (.afsmb) reduit a la disposition du jeu. ``cle`` : un noeud attend aussi la cle de memoire de
+    ce nom ; ``attendus`` : bits attendus qui remplacent ceux de TRANSITIONS, dans l'ordre."""
+    conditions = []
+    for court, nom, props, type_ in (
+            ('arme', 'C_IS_MODIFIER_ARME', [W.make_prop(AU.H_MODIFICATEUR, k_type_str, modificateur.encode())],
+             TYPE_MODIFICATEUR),
+            ('autre', 'C_IS_MODIFIER_AUTRE', [W.make_prop(AU.H_MODIFICATEUR, k_type_str, AUTRE_MOD.encode())],
+             TYPE_MODIFICATEUR),
+            ('sprint', 'C_IS_SPRINTING', [], TYPE_SPRINT),
+            ('cle', 'BB_KEY_EXISTS', [W.make_prop(AU.H_CLE, k_type_str, (cle or 'x').encode())], TYPE_SPRINT)):
+        conditions.append((court, noeud(nom, [W.make_prop(AU.H_NOM, k_type_str, nom.encode())] + props), type_))
+    conditions.sort(key=lambda c: c[1].name_hash)
+    rang = {c[0]: i for i, c in enumerate(conditions)}
+
+    refs = [rang['cle' if cle else 'sprint']]       # condition d'un noeud qui n'est pas une transition
+    transitions = []
+    for i, (noms, attendu) in enumerate(TRANSITIONS):
+        attendu = attendus[i] if i < len(attendus) else attendu
+        props = [_u32(AU.H_CONDITIONS_DE, [len(refs), len(noms), attendu])] if noms else []
+        refs += [rang[n] for n in noms]
+        transitions.append(T.raw_node(100 + i, props, []))
+    listes, etats = [], []
+    for i, liste in enumerate(ETATS):
+        etats.append(T.raw_node(200 + i, [_u32(AU.H_TRANCHE, [len(listes), len(liste)])], []))
+        listes += liste
+    communes = _u32(AU.H_COMMUNES, [len(listes), len(COMMUNES)])
+    listes += COMMUNES
+
+    types = [c[2] for c in conditions]
+    autre_noeud = T.raw_node(1, [_u32(AU.H_CONDITIONS_DE, [0, 1, 1])], [])
+    machine = T.raw_node(2, [
+        _u16(AU.H_REFS, refs), _u16(AU.H_PAR_TRANSITION[0], [10 + i for i in range(len(transitions))]),
+        _u16(AU.H_PAR_TRANSITION[1], list(range(len(transitions)))), _u16(AU.H_LISTES, listes), communes,
+        _u32(AU.H_TYPES, types), _u32(AU.H_COMPTES, [TYPE_MODIFICATEUR, types.count(TYPE_MODIFICATEUR),
+                                                     TYPE_SPRINT, types.count(TYPE_SPRINT)])],
+        [T.raw_node(3, [], [autre_noeud]), T.raw_node(4, [], []), T.raw_node(5, [], transitions),
+         T.raw_node(6, [], [c[1] for c in conditions]), T.raw_node(7, [], etats), T.raw_node(8, [], [])])
+    return octets(T.raw_node(0, [], [machine]))
+
+
+def archive_joueur(modificateur=MOD, automates=False) -> bytes:
     contenus = [(JA.SQUELETTE, bsk(OS_JOUEUR)), (AA.MAINS, table_mains(modificateur))] + [
         (DOSSIER_JOUEUR + n + '.ban', ban(OS_JOUEUR)) for n in ('aim', 'autre', 'cycle', 'long', 'to_reload')]
+    if automates:
+        contenus += [(chemin, automate(modificateur)) for chemin in AA.AUTOMATES]
     return S.build(S.Sarc(2, [S.Entry(v, d, len(d)) for v, d in contenus]))[0]

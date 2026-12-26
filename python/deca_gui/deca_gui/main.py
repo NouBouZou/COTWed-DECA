@@ -23,12 +23,23 @@ from .main_window import Ui_MainWindow
 from .deca_interfaces import IVfsViewSrc
 from .vfsdirwidget import VfsDirWidget
 from .vfsnodetablewidget import VfsNodeTableWidget
+from .workshop_tab import WorkshopTab
 from .project_task import ProjectTask, start_task, project_scan_state, KIND_NEW, KIND_OPEN, SCAN_STARTED, \
     SCAN_COMPLETE
 from PySide6.QtCore import Slot, QUrl, Signal, QEvent, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMainWindow, QTabBar, QMessageBox, QFileDialog, QStyle, QDockWidget, \
-    QPlainTextEdit, QProgressBar, QLabel
+    QPlainTextEdit, QProgressBar, QLabel, QWidget, QVBoxLayout, QScrollArea, QFrame
 from PySide6.QtGui import QDesktopServices, QKeyEvent, QFont, QCloseEvent, QAction
+
+def _ammo_workshop_class():
+    from .ammo_workshop import AmmoWorkshop
+    return AmmoWorkshop
+
+
+def _weapon_workshop_class():
+    from .weapon_workshop import WeaponWorkshop
+    return WeaponWorkshop
+
 
 LOG_MAX_LINES = 5000
 
@@ -94,16 +105,24 @@ class MainWindow(QMainWindow):
         self.ui.action_exit.triggered.connect(self.exit_app)
 
         # Two top-level tabs: Deconstructor (the file reader, DECA itself) and Rebuilder (modding).
-        # COTW: the Ammo Workshop (ammo_workshop.py) is a sub-tab of Rebuilder. It is created the first time it is
-        # shown with a project open and stays bound to that project; Tools > Ammo Workshop goes to it.
-        self.ammo_workshop = None
+        # COTW: the workshops (ammo_workshop.py, weapon_workshop.py) are sub-tabs of Rebuilder (workshop_tab.py);
+        # Tools > Ammo Workshop and Tools > Weapon Workshop go to them.
         self._tabs_switching = False
+        self.ammo_tab = WorkshopTab(self, 'Ammo Workshop', _ammo_workshop_class, self.ui.tab_ammo_workshop,
+                                    self.ui.ammo_workshop_page, self.ui.ammo_workshop_placeholder)
+        self.weapon_tab = self._add_weapon_workshop_tab()
+        self.workshop_tabs = (self.ammo_tab, self.weapon_tab)
         self.action_ammo_workshop = QAction('Ammo &Workshop', self)
         self.action_ammo_workshop.setToolTip('Rebuilder tab: add new ammunition without overwriting anything '
                                              '(mod file, dropzone)')
         self.action_ammo_workshop.triggered.connect(self.ammo_workshop_open)
-        self.action_ammo_workshop.setEnabled(False)
-        self.ui.menu_Tools.addAction(self.action_ammo_workshop)
+        self.action_weapon_workshop = QAction('Weapon Wor&kshop', self)
+        self.action_weapon_workshop.setToolTip('Rebuilder tab: add new weapons without overwriting anything '
+                                               '(mod file, dropzone)')
+        self.action_weapon_workshop.triggered.connect(self.weapon_workshop_open)
+        for action in (self.action_ammo_workshop, self.action_weapon_workshop):
+            action.setEnabled(False)
+            self.ui.menu_Tools.addAction(action)
         self.ui.tabs_main.currentChanged.connect(self.slot_rebuilder_tab_changed)
         self.ui.tabs_rebuilder.currentChanged.connect(self.slot_rebuilder_tab_changed)
 
@@ -276,8 +295,7 @@ class MainWindow(QMainWindow):
         self._task = None
         self._task_thread = None
         self.update_ui_state()
-        if self.ammo_workshop_tab_current():
-            self._ammo_workshop_ensure()
+        self._workshop_ensure_current()
 
     def project_open_path(self, path: str):
         """Open a project from a project.json file or from the folder that contains it."""
@@ -288,56 +306,66 @@ class MainWindow(QMainWindow):
             return
         self.task_start(KIND_OPEN, path)
 
+    def _add_weapon_workshop_tab(self) -> WorkshopTab:
+        """The Weapon Workshop tab, built like the Ammo Workshop one of main_window.ui."""
+        tab = QWidget()
+        tab.setObjectName('tab_weapon_workshop')
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(tab)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        placeholder = QLabel('The Weapon Workshop works on the open project.\n'
+                             'Open or create one (File > Open Project... or File > New Project...): it appears here '
+                             'once the project is loaded.', page)
+        placeholder.setAlignment(Qt.AlignCenter)
+        placeholder.setWordWrap(True)
+        layout.addWidget(placeholder)
+        scroll.setWidget(page)
+        outer.addWidget(scroll)
+        self.ui.tabs_rebuilder.addTab(tab, 'Weapon Workshop')
+        return WorkshopTab(self, 'Weapon Workshop', _weapon_workshop_class, tab, page, placeholder)
+
+    @property
+    def ammo_workshop(self):
+        return self.ammo_tab.workshop
+
+    @property
+    def weapon_workshop(self):
+        return self.weapon_tab.workshop
+
     def ammo_workshop_tab_current(self) -> bool:
         """True when Rebuilder > Ammo Workshop is the tab shown."""
-        return self.ui.tabs_main.currentWidget() is self.ui.tab_rebuilder and \
-            self.ui.tabs_rebuilder.currentWidget() is self.ui.tab_ammo_workshop
+        return self.ammo_tab.current()
 
     def slot_rebuilder_tab_changed(self, index):
-        if not self._tabs_switching and self.ammo_workshop_tab_current():
-            self._ammo_workshop_ensure()
+        if not self._tabs_switching:
+            self._workshop_ensure_current()
 
-    def ammo_workshop_open(self, checked=False):
-        """Show Rebuilder > Ammo Workshop, with the workshop of the current project (Tools > Ammo Workshop)."""
+    def _workshop_ensure_current(self):
+        for tab in self.workshop_tabs:
+            if tab.current():
+                tab.ensure()
+
+    def _workshop_open(self, tab: WorkshopTab):
         self._tabs_switching = True   # the workshop is created once, below, not by each tab change
         try:
             self.ui.tabs_main.setCurrentWidget(self.ui.tab_rebuilder)
-            self.ui.tabs_rebuilder.setCurrentWidget(self.ui.tab_ammo_workshop)
+            self.ui.tabs_rebuilder.setCurrentWidget(tab.tab)
         finally:
             self._tabs_switching = False
-        self._ammo_workshop_ensure()
+        tab.ensure()
 
-    def _ammo_workshop_ensure(self):
-        """Put the Ammo Workshop of the open project in its tab (the one of another project is closed first)."""
-        if self.vfs is None or self.task_running():
-            return
-        project_dir = self.vfs.working_dir
-        if self.ammo_workshop is not None and \
-                os.path.normpath(self.ammo_workshop.project_dir) != os.path.normpath(project_dir):
-            if not self.ammo_workshop_close():
-                return
-        if self.ammo_workshop is not None:
-            return
-        from .ammo_workshop import AmmoWorkshop   # imported on demand: DECA starts without the COTW tools
-        try:
-            workshop = AmmoWorkshop(project_dir, self.ui.ammo_workshop_page)
-        except RuntimeError as exc:
-            self.error_dialog(str(exc))
-            return
-        workshop.setWindowFlags(Qt.Widget)   # a page of the Rebuilder tab, not a window of its own
-        self.ammo_workshop = workshop
-        self.ui.ammo_workshop_placeholder.hide()
-        self.ui.verticalLayout_6.addWidget(workshop)
-        workshop.windowTitleChanged.connect(self._ammo_workshop_title_changed)
-        self._ammo_workshop_title_changed(workshop.windowTitle())
-        workshop.show()
+    def ammo_workshop_open(self, checked=False):
+        """Show Rebuilder > Ammo Workshop, with the workshop of the current project (Tools > Ammo Workshop)."""
+        self._workshop_open(self.ammo_tab)
 
-    def _ammo_workshop_title_changed(self, title: str):
-        """The workshop's title (mod, file, project) goes to the tooltip of its tab, its unsaved mark to the tab."""
-        index = self.ui.tabs_rebuilder.indexOf(self.ui.tab_ammo_workshop)
-        dirty = self.ammo_workshop is not None and self.ammo_workshop.dirty
-        self.ui.tabs_rebuilder.setTabText(index, 'Ammo Workshop *' if dirty else 'Ammo Workshop')
-        self.ui.tabs_rebuilder.setTabToolTip(index, title)
+    def weapon_workshop_open(self, checked=False):
+        """Show Rebuilder > Weapon Workshop (Tools > Weapon Workshop)."""
+        self._workshop_open(self.weapon_tab)
 
     def save_project(self):
         """Project whose files name the items of a save: the open one, unless it is being opened or scanned."""
@@ -366,21 +394,17 @@ class MainWindow(QMainWindow):
 
     def ammo_workshop_close(self) -> bool:
         """Close the Ammo Workshop and empty its tab; False if it refused (task running, unsaved mod kept)."""
-        if self.ammo_workshop is None:
-            return True
-        # close() even when its tab is not shown: closeEvent asks about the unsaved mod
-        if not self.ammo_workshop.close():
-            return False
-        workshop = self.ammo_workshop
-        self.ammo_workshop = None
-        self.ui.verticalLayout_6.removeWidget(workshop)
-        workshop.deleteLater()
-        self.ui.ammo_workshop_placeholder.show()
-        self._ammo_workshop_title_changed('')
-        return True
+        return self.ammo_tab.close()
+
+    def weapon_workshop_close(self) -> bool:
+        return self.weapon_tab.close()
+
+    def workshops_close(self) -> bool:
+        """Both workshops; False as soon as one refuses."""
+        return all(tab.close() for tab in self.workshop_tabs)
 
     def closeEvent(self, event: QCloseEvent):
-        if not self.ammo_workshop_close():
+        if not self.workshops_close():
             event.ignore()
             return
         if not self.task_running():
@@ -581,11 +605,13 @@ class MainWindow(QMainWindow):
             self.ui.bt_mod_build.setEnabled(False)
             self.ui.action_external_add.setEnabled(False)
             self.action_ammo_workshop.setEnabled(False)
+            self.action_weapon_workshop.setEnabled(False)
         else:
             self.ui.bt_mod_build_folder_show.setEnabled(True)
             self.ui.bt_mod_build.setEnabled(True)
             self.ui.action_external_add.setEnabled(True)
             self.action_ammo_workshop.setEnabled(True)
+            self.action_weapon_workshop.setEnabled(True)
         self.filter_text_changed()
 
     def update_select_state(self, vfs_view):
@@ -894,10 +920,11 @@ class MainWindow(QMainWindow):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return False
-        if self.ammo_workshop is not None and \
-                UniPath.normpath(self.ammo_workshop.project_dir) == UniPath.normpath(working_dir):
-            if not self.ammo_workshop_close():   # it may be reading this project's database
-                return False
+        for tab in self.workshop_tabs:       # they may be reading this project's database
+            if tab.workshop is not None and \
+                    UniPath.normpath(tab.workshop.project_dir) == UniPath.normpath(working_dir):
+                if not tab.close():
+                    return False
         if self.vfs is not None and UniPath.normpath(self.vfs.working_dir) == UniPath.normpath(working_dir):
             # the project shown is the one being deleted: release its database first
             self.project_close()

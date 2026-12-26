@@ -815,6 +815,37 @@ def ajouter_textes(si_bytes: bytes, entrees):
     return strings_out, plan
 
 
+def ecrire_textes(si_bytes: bytes, si_src: str, entrees) -> Tuple[bytes, List[str]]:
+    """string_ids avec toutes les cles d'un mod, ajoutees en une seule reecriture : (octets, lignes du rapport)."""
+    import stringlookup as SL
+    chained = _chain_models(entrees)
+    strings_out, plan = ajouter_textes(si_bytes, chained)
+    report = ['Origine : ' + si_src, 'string_ids : cles ajoutees dans les {} langues, relues (textes d\'origine '
+              'intacts, paires triees, chaine de relocation {})'.format(len(SL.LANGUES), plan.chain)]
+    for e in chained:
+        report.append('  {} (modele {}) :'.format(e.cle, e.modele))
+        report += detail_textes(e)
+    return strings_out, report
+
+
+def appliquer_changements(eq_tree, mod: 'Mod') -> List[str]:
+    """Changements d'objets existants du mod (prix temoins, champs), sur equipment_data : lignes du rapport."""
+    report = []
+    for spec in mod.controle_prix:
+        name, _, value = spec.partition('=')
+        if not value.isdigit():
+            raise EClone('--controle-prix attend NOM=PRIX, recu "{}"'.format(spec))
+        _, node = find_item(eq_tree.root_node, name.strip(), H_NAME)
+        old = set_u32(node, H_PRICE, int(value), 'prix de controle')
+        report.append('Controle : prix de {} : {} -> {}'.format(name.strip(), old, value))
+    for spec in mod.modifier:
+        item, fld, value = parse_field_spec(spec, with_item=True)
+        _, node = find_item(eq_tree.root_node, item, H_NAME)
+        old, new = set_field(node, fld, value, 'modification de ' + item)
+        report.append('Modification : {} : {} : {} -> {}'.format(item, fld, old, new))
+    return report
+
+
 def detail_textes(entree) -> List[str]:
     """Lignes de rapport d'une cle : son texte dans chaque langue."""
     import stringlookup as SL
@@ -822,7 +853,7 @@ def detail_textes(entree) -> List[str]:
 
 
 def construire(vfs, mod: Mod, base: Optional[Path] = None,
-               etape: Optional[Callable[[str], None]] = None) -> Resultat:
+               etape: Optional[Callable[[str], None]] = None, textes: Sequence = ()) -> Resultat:
     """
     Produit en memoire les fichiers du dropzone pour toutes les munitions du mod.
 
@@ -832,6 +863,8 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
     verifie avant d'etre renvoye : retirer les munitions ajoutees redonne les fichiers de depart (aux changements
     d'objets existants pres). ``etape`` recoit un court message avant chaque etape longue (interface).
     Leve EClone avec un message explicite en cas de refus.
+
+    ``textes`` : cles de texte deja preparees par ailleurs (les armes d'un mod), ecrites avec celles des munitions.
     """
     import adf_ajouter_ligne as AL
     import stringlookup as SL
@@ -881,22 +914,11 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
             if item_matches(tree.root_node, m.nom, prop):
                 raise EClone('"{}" existe deja dans {} : nom deja utilise (commande deja lancee sur cette base ?)'.format(
                     m.nom, src))
-    for spec in mod.controle_prix:
-        name, _, value = spec.partition('=')
-        if not value.isdigit():
-            raise EClone('--controle-prix attend NOM=PRIX, recu "{}"'.format(spec))
-        _, node = find_item(eq_tree.root_node, name.strip(), H_NAME)
-        old = set_u32(node, H_PRICE, int(value), 'prix de controle')
-        report.append('Controle : prix de {} : {} -> {}'.format(name.strip(), old, value))
-    for spec in mod.modifier:
-        item, fld, value = parse_field_spec(spec, with_item=True)
-        _, node = find_item(eq_tree.root_node, item, H_NAME)
-        old, new = set_field(node, fld, value, 'modification de ' + item)
-        report.append('Modification : {} : {} : {} -> {}'.format(item, fld, old, new))
+    report += appliquer_changements(eq_tree, mod)
     # reference de la verification : le depart avec les seuls changements volontaires d'objets existants
     eq_reference = W.rtpc_to_binary(eq_tree) if (mod.controle_prix or mod.modifier) else eq_bytes
 
-    text_entries, eq_hashes, sp_hashes, entities, icons = [], [], [], [], []
+    text_entries, eq_hashes, sp_hashes, entities, icons = list(textes), [], [], [], []
     for m in mod.munitions:
         if not single:
             report += ['', '## {} (copie de {})'.format(m.nom, m.source)]
@@ -986,14 +1008,8 @@ def construire(vfs, mod: Mod, base: Optional[Path] = None,
     if text_entries:
         step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(text_entries)))
         si_bytes, si_src = read(SL.STRING_IDS)
-        chained = _chain_models(text_entries)
-        strings_out, plan = ajouter_textes(si_bytes, chained)
-        report += ['Origine : ' + si_src, 'string_ids : cles ajoutees dans les {} langues, relues (textes '
-                   'd\'origine intacts, paires triees, chaine de relocation {})'.format(len(SL.LANGUES), plan.chain)]
-        for e in chained:
-            report.append('  {} (modele {}) :'.format(e.cle, e.modele))
-            report += detail_textes(e)
-        produced[SL.STRING_IDS] = strings_out
+        produced[SL.STRING_IDS], lines = ecrire_textes(si_bytes, si_src, text_entries)
+        report += lines
 
     report += ['', 'Verification : relus, et identiques aux originaux une fois la nouvelle munition retiree.' if single
                else 'Verification : relus, et identiques aux fichiers de depart une fois les nouvelles munitions retirees.']

@@ -6,6 +6,8 @@ est joue par deux tables d'animations (.asb, RTPC), qui doivent changer de vites
   * celle de l'arme (la culasse), embarquee dans son .ee ; le .epe la designe par un chemin .al ;
   * celles du joueur (les mains), vue subjective et vue des autres : FP et TP ci-dessous, environ 25 Mo chacune. Le
     .epe y choisit ses gestes par un nom (animation_modifier, ex : MOD_WEAPON_W018_243).
+Quelques noms sont aussi ecrits dans la table des doigts et dans les automates du joueur (CITATIONS) : ces fichiers sont
+dans son archive (JOUEUR, 118 Mo), refaite dans ce cas pour qu'ils connaissent aussi le nouveau nom (automate_arme.py).
 Le nom et le chemin sont partages par plusieurs armes, et un clone garde ceux de sa source. On cree donc un nom et un
 chemin neufs : toutes les animations de la source sont copiees sous le nouveau nom, et seules les copies du rearmement
 (..._RELOAD_CYCLE...) changent de vitesse. La source et les autres armes gardent les leurs.
@@ -14,12 +16,13 @@ Valide en jeu le 2026-12-23 (la Patriot .243 a 0,94 fois la vitesse de la Ranger
 
 Refuses :
   * une arme sans geste de rearmement (semi-automatique, arc, canon double) ;
-  * une arme dont le nom est aussi ecrit dans les automates ou la table des doigts du joueur (CITATIONS) : une copie
-    sous un autre nom y perdrait ses gestes. Ces fichiers sont dans l'archive du joueur, que l'outil ne refait pas ;
   * une arme dont une deuxieme couche d'animation (animation_layer_additive) suit aussi le rearmement.
 
-Deux armes maison dont la cadence est reglee ecrivent les memes tables FP et TP : fabriquer la deuxieme avec --base sur
-le dropzone de la premiere.
+Pas refaite : la vue qu'ont les autres joueurs des doigts et des automates (network_player_character.ee, AUTRES_JOUEURS).
+Elle ne se verrait que chez un joueur qui a le meme mod.
+
+Deux armes maison dont la cadence est reglee ecrivent les memes fichiers du joueur : fabriquer la deuxieme avec --base
+sur le dropzone de la premiere.
 """
 import gc
 import math
@@ -29,6 +32,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402,F401
+import automate_arme as AU  # noqa: E402
 import sarc as S  # noqa: E402
 import son_arme as SON  # noqa: E402
 import deca.ff_rtpc_write as W  # noqa: E402
@@ -39,9 +43,11 @@ DOSSIER = 'animations/hp_statemachine/humans/elmer/'
 FP = DOSSIER + 'ub_hunter_male_first_person.asb'
 TP = DOSSIER + 'ub_hunter_male_third_person.asb'
 MAINS = DOSSIER + 'ub_hunter_male_hands.asb'        # position des doigts a l'arret, dans l'archive du joueur
-CITATIONS = tuple(DOSSIER + n for n in (
-    'ub_hunter_male_first_person.afsmb', 'ub_hunter_male_third_person.afsmb', 'ub_hunter_male_hands.asb',
-    'ub_hunter_male_hands.afsmb', 'ub_hunter_male_hands_tp.asb', 'ub_hunter_male_hands_tp.afsmb'))
+AUTOMATES = (DOSSIER + 'ub_hunter_male_first_person.afsmb', DOSSIER + 'ub_hunter_male_hands.afsmb')
+CITATIONS = (MAINS,) + AUTOMATES      # fichiers de l'archive du joueur qui peuvent ecrire le nom d'animations d'une arme
+AUTRES_JOUEURS = tuple(DOSSIER + n for n in (
+    'ub_hunter_male_third_person.afsmb', 'ub_hunter_male_hands_tp.asb', 'ub_hunter_male_hands_tp.afsmb'))
+JOUEUR = 'editor/entities/hp_characters/main_characters/local_player_character.ee'
 PREFIXE = 'equipment_weapon_'
 PREFIXE_NOM = 'MOD_WEAPON_'
 REARMEMENT = 'RELOAD_CYCLE'
@@ -195,6 +201,39 @@ def joueur(octets: bytes, ancien: str, nouveau: str, facteur: float) -> Tuple[by
 
 
 # ---------------------------------------------------------------------------
+# Archive du joueur
+# ---------------------------------------------------------------------------
+
+def cite(modificateur: str, octets: bytes) -> bool:
+    return modificateur.encode('utf-8') + b'\0' in octets
+
+
+def completer_archive(entrees: List[S.Entry], ancien: str, nouveau: str, retoucher: Retouche = lambda *_: None
+                      ) -> Tuple[List[S.Entry], int, int]:
+    """Entrees de l'archive du joueur ou tout ce que la table des doigts (MAINS) et les automates disent de ``ancien``
+    vaut aussi pour ``nouveau``. ``retoucher`` : voir copier, pour la table des doigts. Renvoie (entrees, positions de
+    doigts copiees, transitions d'automate ajoutees)."""
+    out, positions, transitions = [], 0, 0
+    for e in entrees:
+        data = e.data
+        if e.path in CITATIONS and not e.is_link and cite(ancien, data):
+            if e.path == MAINS:
+                data, positions = copier(data, ancien, nouveau, retoucher)
+            else:
+                data, ajoutees = AU.ajouter(data, ancien, nouveau)
+                transitions += ajoutees
+        out.append(e if data is e.data else S.Entry(e.path, data, len(data)))
+    return out, positions, transitions
+
+
+def autres_joueurs(ancien: str, lire: Callable[[str], Tuple[bytes, str]]) -> List[str]:
+    """Ligne de rapport si les autres joueurs ont aussi ``ancien`` dans des fichiers que l'outil ne refait pas."""
+    noms = [c.rsplit('/', 1)[-1] for c in AUTRES_JOUEURS if cite(ancien, lire(c)[0])]
+    return ['  vue des autres joueurs : {} nomme aussi {}, pas refait (ne se verrait que chez un joueur qui a le '
+            'mod)'.format(', '.join(noms), ancien)] if noms else []
+
+
+# ---------------------------------------------------------------------------
 # Entite de l'arme
 # ---------------------------------------------------------------------------
 
@@ -326,29 +365,13 @@ def verifier_rearmement(ee: bytes) -> Tuple[str, str]:
     return ancien, couche
 
 
-def verifier_citations(ancien: str, lire: Callable[[str], Tuple[bytes, str]], suivis: Tuple[str, ...] = (),
-                       quoi: str = 'cadence') -> None:
-    """EClone si ``ancien`` est ecrit dans un fichier du joueur (CITATIONS) hors de ceux que l'appelant refait."""
-    marque = ancien.encode('utf-8') + b'\0'
-    cites = [c.rsplit('/', 1)[-1] for c in CITATIONS if c not in suivis and marque in lire(c)[0]]
-    if cites:
-        raise EClone('{} : {} est aussi cite dans {} ; un nouveau nom y perdrait ses gestes, et ce cas n\'est pas '
-                     'encore gere'.format(quoi, ancien, ', '.join(cites)))
-
-
-def verifier_possible(ee: bytes, lire: Callable[[str], Tuple[bytes, str]]) -> Tuple[str, str]:
-    """(nom du jeu d'animations, couche) de l'arme, ou EClone si sa cadence ne peut pas etre reglee (voir en tete)."""
-    ancien, couche = verifier_rearmement(ee)
-    verifier_citations(ancien, lire)
-    return ancien, couche
-
-
 def regler_cadence(ee: bytes, source: str, nom: str, facteur: float, lire: Callable[[str], Tuple[bytes, str]],
                    modificateur: Optional[str] = None) -> Tuple[bytes, Dict[str, bytes], List[str]]:
     """Cadence propre a l'arme clonee ``nom`` : ``facteur`` fois la vitesse de rearmement de ``source``.
-    ``lire(chemin)`` -> (octets, origine) d'un fichier du jeu. Renvoie (entite, {FP: ..., TP: ...}, rapport)."""
+    ``lire(chemin)`` -> (octets, origine) d'un fichier du jeu. Renvoie (entite, {chemin: octets} des tables du joueur et,
+    si elle change, de son archive ; rapport)."""
     valider_facteur(facteur)
-    ancien, couche = verifier_possible(ee, lire)
+    ancien, couche = verifier_rearmement(ee)
     modificateur, neuve = noms_propres(source, nom, couche, modificateur)
     out, rapport = arme(ee, modificateur, neuve, facteur)
     rapport = ['', 'Cadence : {:g} fois la vitesse de rearmement de {}'.format(facteur, source)] + rapport
@@ -358,4 +381,12 @@ def regler_cadence(ee: bytes, source: str, nom: str, facteur: float, lire: Calla
         tables[chemin], neuves, rapides = joueur(octets, ancien, modificateur, facteur)
         rapport += ['Origine : ' + origine, '  {} animations ajoutees, dont {} de rearmement ; relu, identique a '
                     'l\'original sans elles'.format(neuves, rapides)]
+    if any(cite(ancien, lire(c)[0]) for c in CITATIONS):
+        octets, origine = lire(JOUEUR)
+        sarc = S.parse(octets)
+        entrees, positions, transitions = completer_archive(sarc.entries, ancien, modificateur)
+        tables[JOUEUR] = S.reecrire(sarc.version, entrees, EClone)
+        rapport += ['Origine : ' + origine, '  {} position(s) de doigts copiee(s), {} transition(s) d\'automate '
+                    'ajoutee(s)'.format(positions, transitions)]
+    rapport += autres_joueurs(ancien, lire)
     return out, tables, rapport

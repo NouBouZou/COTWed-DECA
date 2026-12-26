@@ -4,17 +4,21 @@
 
 Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by kk49 (`develop` branch, commit `9231177`, 2025-12-10). DECA's own changelog is kept in [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
 
-## Unreleased
+## v1.1.0 (2026-12-26)
 
-### Weapons (preview, command-line tools)
+Adds weapons to the modding side, as a preview.
+
+### Weapons (preview)
 
 - `cloner_arme.py` copies a weapon under a new name, with its own firing settings (`.wtunec`, read and edited by `armetune.py`), store stats, texts, sights and rail, without touching the original.
-- A cloned weapon can use the firing sound of another weapon of the game (`--son-de`, `son_arme.py`) and have its own rate of fire (`--cadence`, `animations_arme.py`), also from the JSON file of a custom weapon. The rate of fire is refused for weapons without a bolt action gesture and for those whose gestures are also named in other player files. Verified in game on 2026-12-23.
+- A cloned weapon can use the firing sound of another weapon of the game (`--son-de`, `son_arme.py`) and have its own rate of fire (`--cadence`, `animations_arme.py`), also from the JSON file of a custom weapon. The rate of fire is refused for weapons without a gesture between two shots. When the game also writes the animation name of the weapon in the player's finger table or state machines (.308, 7 mm, .300, .30-30, pump shotguns), the mod also ships the player archive, where they learn the new name (`automate_arme.py`). Verified in game on 2026-12-23 with the .243, and on 2026-12-26 with the .308, .300 and .30-30; not yet with the 7 mm and the pump shotguns.
 - `deformer_arme.py` moves vertices of a cloned weapon model, and optionally a skeleton bone.
-- `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`), on the skeleton, animations and sounds of a weapon of the game. Twelve of the 13 weapons examined can be that base; the .243 Ranger and the .30-30 lever-action were verified in game. It takes geometry prepared in a 3D software.
+- `arme_maison.py` builds a custom weapon with its own 3D model and textures from a JSON file (`corps_arme.py`, `texture_arme.py`), on the skeleton, animations and sounds of a weapon of the game. Twelve of the 13 weapons examined can be that base; the .243 Ranger and the .30-30 lever-action were verified in game. It takes geometry prepared in a 3D software: a glTF model exported from Blender (`.glb`, `importer_gltf.py`: parts, bones, textures, muzzle), or a `.npz`. Guide for modellers: [English](docs/en/blender-models.md), [French](docs/fr/modele-blender.md). A model imported this way has not been tried in game yet.
 - A custom weapon can have extra bones and its own animations (`gestes_arme.py`, `squelette_ecriture.py`, `ban_ecriture.py`), parts shared by several bones, and its own player gestures (`joueur_arme.py`). Verified in game on 2026-12-24.
 - `--incompatibles` (`"incompatibles"` in the JSON file) leaves out ammunition or sights of the copied weapon that do not suit the new one.
-- All other tools verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)). There is no weapon workshop in the GUI yet.
+- A mod file (`.cotwmod.json`) can add weapons next to ammunition (`"weapons"`: copies of weapons of the game, or custom weapons by their JSON file); `construire_mod.py` rebuilds everything in one command. Not yet tried in game.
+- Weapon Workshop (GUI, **Rebuilder** tab): copy a weapon or add a custom one from a glTF model or a sheet, and set its name, price, firing tuning, store stats, texts, icon, shot sound, rate of fire, ammunition and sights, then build. The Ammo Workshop and the Weapon Workshop edit the same mod file, each its own part. **Check the model** (also run by Build) compares a custom model with its source weapon (materials, bones, size, textures) and says what to fix. Guide: [English](docs/en/weapon-workshop.md), [French](docs/fr/atelier-armes.md). Not yet tried in game.
+- All other tools verified in game on 2026-12-22 ([documentation, French](docs/fr/armes.md)).
 
 ### Safeguards
 
@@ -26,6 +30,7 @@ Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by k
 ### Fixes and speed
 
 - DECA imports again with recent versions of setuptools (no more `pkg_resources`).
+- Ammo Workshop: progress messages of background tasks no longer update the window from the worker thread.
 - Archives (`.ee`) larger than 28 MB made for the dropzone, by the Modding tab or by `cotw/`, no longer crash the game: the game reads them in 28 MB blocks, not 32 MB. An entry that ends exactly on a block boundary is no longer moved.
 - Waiting on a locked database now stops after 5 minutes with an error; some other errors are reported more clearly; `adf_ecriture_controle.py --help` no longer crashes.
 - Faster startup (numba cache) and faster tests.
@@ -85,17 +90,21 @@ First release of COTWed DECA: the full reader for theHunter: Call of the Wild. T
 
 Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc de kk49 (branche `develop`, commit `9231177`, 2025-12-10). Le journal des changements de DECA est conservé dans [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
 
-## Non publié
+## v1.1.0 (2026-12-26)
 
-### Armes (aperçu, outils en ligne de commande)
+Ajoute les armes au modding, en aperçu.
+
+### Armes (aperçu)
 
 - `cloner_arme.py` copie une arme sous un autre nom, avec ses propres réglages de tir (`.wtunec`, lus et modifiés par `armetune.py`), stats du magasin, textes, lunettes et rail, sans toucher à l'original.
-- Une arme copiée peut prendre le son de tir d'une autre arme du jeu (`--son-de`, `son_arme.py`) et avoir sa propre cadence (`--cadence`, `animations_arme.py`), aussi depuis la fiche JSON d'une arme maison. La cadence est refusée pour les armes sans geste de réarmement et pour celles dont les gestes sont aussi nommés dans d'autres fichiers du joueur. Validé en jeu le 2026-12-23.
+- Une arme copiée peut prendre le son de tir d'une autre arme du jeu (`--son-de`, `son_arme.py`) et avoir sa propre cadence (`--cadence`, `animations_arme.py`), aussi depuis la fiche JSON d'une arme maison. La cadence est refusée pour les armes sans geste entre deux coups. Quand le jeu écrit aussi le nom des gestes de l'arme dans la table des doigts ou les automates du joueur (.308, 7 mm, .300, .30-30, fusils à pompe), le mod apporte aussi l'archive du joueur, où ils apprennent le nouveau nom (`automate_arme.py`). Validé en jeu le 2026-12-23 avec la .243, et le 2026-12-26 avec la .308, la .300 et la .30-30 ; pas encore avec la 7 mm ni les fusils à pompe.
 - `deformer_arme.py` déplace des sommets du modèle d'une arme clonée et, au choix, un os du squelette.
-- `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`), sur le squelette, les animations et les sons d'une arme du jeu. Douze des 13 armes examinées peuvent servir de base ; la Ranger .243 et le levier .30-30 sont validés en jeu. La géométrie se prépare dans un logiciel 3D.
+- `arme_maison.py` fabrique une arme maison avec son propre modèle 3D et ses textures à partir d'une fiche JSON (`corps_arme.py`, `texture_arme.py`), sur le squelette, les animations et les sons d'une arme du jeu. Douze des 13 armes examinées peuvent servir de base ; la Ranger .243 et le levier .30-30 sont validés en jeu. La géométrie se prépare dans un logiciel 3D : un modèle glTF exporté de Blender (`.glb`, `importer_gltf.py` : pièces, os, textures, bouche du canon), ou un `.npz`. Guide du modeleur : [français](docs/fr/modele-blender.md), [anglais](docs/en/blender-models.md). Un modèle importé ainsi n'a pas encore été essayé en jeu.
 - Une arme maison peut avoir des os en plus et ses propres animations (`gestes_arme.py`, `squelette_ecriture.py`, `ban_ecriture.py`), des pièces portées par plusieurs os, et ses propres gestes du joueur (`joueur_arme.py`). Validé en jeu le 2026-12-24.
 - `--incompatibles` (`"incompatibles"` dans la fiche JSON) retire des munitions ou des viseurs de l'arme copiée qui ne vont pas sur la nouvelle.
-- Les autres outils validés en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)). Il n'y a pas encore d'atelier d'armes dans l'interface.
+- Un fichier de mod (`.cotwmod.json`) peut ajouter des armes à côté des munitions (`"weapons"` : copies d'armes du jeu, ou armes maison par leur fiche) ; `construire_mod.py` reconstruit tout en une commande. Pas encore essayé en jeu.
+- Weapon Workshop (interface, onglet **Rebuilder**) : copier une arme ou ajouter une arme maison depuis un modèle glTF ou une fiche, et régler nom, prix, réglages de tir, stats du magasin, textes, icône, son de tir, cadence, munitions et lunettes, puis construire. L'Ammo Workshop et le Weapon Workshop éditent le même fichier de mod, chacun sa partie. **Check the model** (lancé aussi par Build) compare un modèle maison avec son arme de départ (matériaux, os, taille, textures) et dit quoi corriger. Guide : [français](docs/fr/atelier-armes.md), [anglais](docs/en/weapon-workshop.md). Pas encore essayé en jeu.
+- Les autres outils validés en jeu le 2026-12-22 ([documentation](docs/fr/armes.md)).
 
 ### Garde-fous
 
@@ -107,6 +116,7 @@ Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc
 ### Corrections et vitesse
 
 - DECA s'importe de nouveau avec les versions récentes de setuptools (plus de `pkg_resources`).
+- Ammo Workshop : les messages d'avancement des tâches de fond ne modifient plus la fenêtre depuis le fil de travail.
 - Les archives (`.ee`) de plus de 28 Mo fabriquées pour le dropzone, par l'onglet Modding ou par `cotw/`, ne font plus planter le jeu : il les lit par blocs de 28 Mo, pas de 32 Mo. Une entrée qui finit exactement sur une limite de bloc n'est plus déplacée.
 - L'attente d'une base verrouillée s'arrête au bout de 5 minutes avec une erreur ; d'autres erreurs sont mieux signalées ; `adf_ecriture_controle.py --help` ne plante plus.
 - Démarrage (cache numba) et tests plus rapides.

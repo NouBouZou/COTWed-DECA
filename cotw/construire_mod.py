@@ -2,8 +2,9 @@
 """
 construire_mod.py -- reconstruit le dropzone d'un mod (fichier .cotwmod.json) depuis les originaux du jeu.
 
-Un mod est une liste de munitions a ajouter (memes reglages que cloner_munition.py) et de changements d'objets
-existants (prix temoin, champs). Chaque construction repart des fichiers d'origine du jeu et refait tout en une
+Un mod est une liste de munitions a ajouter (memes reglages que cloner_munition.py), d'armes (memes reglages que
+cloner_arme.py, ou une fiche d'arme maison pour arme_maison.py) et de changements d'objets existants (prix temoin,
+champs). Chaque construction repart des fichiers d'origine du jeu et refait tout en une
 passe : pas d'option --base a enchainer, pas d'ordre de commandes a respecter (essai test14 : une commande qui
 n'avait rien produit a fait partir la suivante des originaux). Le resultat est reproductible : memes octets a
 chaque construction.
@@ -29,6 +30,11 @@ Fichier de mod (JSON, cles en anglais pour pouvoir le partager) :
          "icon": "icones/ma_munition.png",
          "model_from": "equipment_ammo_12ga_slug_01",
          "tags": ["ammo_cal_243", "ammo_type_test", "ammunition"]}
+      ],
+      "weapons": [
+        {"source": "equipment_weapon_ba_rifle_243_01", "name": "equipment_weapon_ba_rifle_243_test_01",
+         "price": 8000, "display_name": {"all": "RANGER .243 TEST"}, "tuning": {"damage": "260"}, "fire_rate": 0.9},
+        {"sheet": "patriot/patriot.json"}
       ]
     }
   - entity : "own" (entite propre, recommande), "source" (celle de la source : l'arme charge alors la source),
@@ -56,6 +62,17 @@ Fichier de mod (JSON, cles en anglais pour pouvoir le partager) :
     et ses textures, et ecrit aussi dans le dropzone (comme les modeles du jeu, presents dans les archives et dans
     les entites).
 
+Armes ("weapons", facultatif), ajoutees dans l'ordre et avant les munitions : la liste "weapons" d'une munition
+peut donc nommer une arme du mod, et une munition copiee d'une munition de la source la recoit d'elle-meme.
+  - arme copiee : "source" et "name" obligatoires ; "price", "label", "display_name", "description" comme une
+    munition ; "fields" (ligne d'equipment_data), "tuning" (reglage de tir .wtunec, voir armetune.py) ;
+    "compatible_items" (munitions et lunettes qui la recoivent ; absent : celles de la source) et
+    "incompatible_items" ; "tags" ; "shop_stats" (false : pas de ligne de stats), "stats_from", "stats",
+    "stats_own_cells" ; "sights" et "rail" (false : sans) ; "icon" ou "icon_from" ; "sound_from" (son de tir d'une
+    autre arme) ; "fire_rate" (vitesse du rearmement, en fois celle de la source) et "animation_modifier".
+  - arme maison : "sheet", sa fiche (format en tete de arme_maison.py), et au choix "converted_textures", un
+    dossier au format dropzone qui contient deja ses .ddsc et .hmddsc. Tout le reste est dans la fiche.
+
 Le rapport se termine par les dependances restantes (dependances.py) : ce que chaque munition doit encore a un objet
 d'origine du jeu.
 
@@ -77,14 +94,18 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import os
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _projet  # noqa: E402  (installe aussi le substitut de zugbruecke hors Windows)
+import cloner_arme as CA  # noqa: E402
 import cloner_munition as CM  # noqa: E402
+import deca.ff_rtpc_write as W  # noqa: E402
 
 FORMAT = 'cotwed-mod'
 VERSION = 1
@@ -100,11 +121,25 @@ ENTITY_FROM_TOOL = {v: k for k, v in ENTITY_TO_TOOL.items()}
 AMMO_KEYS = {'source', 'name', 'label', 'price', 'weapons', 'entity', 'entity_path', 'stats_from', 'stats',
              'stats_own_cells', 'display_name', 'description', 'fields', 'allow_unknown_weapons', 'ballistics', 'classes',
              'icon', 'icon_from', 'model_from', 'model', 'casing_model', 'convert_weapons', 'tags'}
-TOP_KEYS = {'format', 'version', 'name', 'notes', 'witness_prices', 'changes', 'ammo', 'assets'}
+TOP_KEYS = {'format', 'version', 'name', 'notes', 'witness_prices', 'changes', 'ammo', 'weapons', 'assets'}
+WEAPON_KEYS = {'source', 'name', 'label', 'price', 'display_name', 'description', 'fields', 'tuning',
+               'compatible_items', 'incompatible_items', 'tags', 'shop_stats', 'stats_from', 'stats',
+               'stats_own_cells', 'sights', 'rail', 'icon', 'icon_from', 'sound_from', 'fire_rate',
+               'animation_modifier'}
+SHEET_KEYS = {'sheet', 'converted_textures'}
 
 
 class EMod(Exception):
     """Fichier de mod invalide, ou sortie refusee : le message explique pourquoi."""
+
+
+@dataclass
+class ArmeDuMod:
+    """Une arme du mod : copie d'une arme du jeu (``arme``), ou arme maison decrite par sa fiche (``fiche``, voir
+    arme_maison.py ; ``textures_converties`` : son option --textures-converties)."""
+    arme: Optional[CA.Arme] = None
+    fiche: Optional[str] = None
+    textures_converties: Optional[str] = None
 
 
 @dataclass
@@ -115,6 +150,7 @@ class ModFile:
     notes: str = ''
     dossier: Optional[Path] = None   # dossier du fichier de mod : base des chemins relatifs ("icon")
     assets: Optional[str] = None     # dossier des fichiers propres du mod (format dropzone), relatif au fichier de mod
+    armes: List[ArmeDuMod] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +207,16 @@ def _str_or_none(d: dict, key: str, where: str) -> Optional[str]:
     return v
 
 
+def _names(d: dict, key: str, where: str) -> Optional[List[str]]:
+    """Liste de textes (ou un texte separe par des virgules) ; None si la cle manque ou vaut null."""
+    v = d.get(key)
+    if isinstance(v, str):
+        v = v.split(',')
+    _require(v is None or (isinstance(v, list) and all(isinstance(t, str) for t in v)),
+             '{} : "{}" doit etre null, une liste de textes ou un texte separe par des virgules'.format(where, key))
+    return None if v is None else [t.strip() for t in v if t.strip()]
+
+
 def munition_from_dict(d: dict, index: int) -> CM.Munition:
     where = 'ammo[{}]'.format(index)
     _require(isinstance(d, dict), '{} : objet attendu'.format(where))
@@ -191,11 +237,7 @@ def munition_from_dict(d: dict, index: int) -> CM.Munition:
     ballistics = d.get('ballistics') or {}
     _require(all(isinstance(v, (int, float, str)) and not isinstance(v, bool) for v in ballistics.values()),
              '{} : "ballistics" : valeurs nombres ou textes attendues'.format(where))
-    tags = d.get('tags')
-    if isinstance(tags, str):
-        tags = [t.strip() for t in tags.split(',') if t.strip()]
-    _require(tags is None or (isinstance(tags, list) and all(isinstance(t, str) for t in tags)),
-             '{} : "tags" doit etre null, une liste de textes ou un texte separe par des virgules'.format(where))
+    tags = _names(d, 'tags', where)
     classes = None
     if d.get('classes') is not None:
         import ammotune as AT
@@ -215,7 +257,64 @@ def munition_from_dict(d: dict, index: int) -> CM.Munition:
         icone=_str_or_none(d, 'icon', where), icone_de=_str_or_none(d, 'icon_from', where),
         modele_de=_str_or_none(d, 'model_from', where), modele=_str_or_none(d, 'model', where),
         modele_douille=_str_or_none(d, 'casing_model', where), basculer_armes=bool(d.get('convert_weapons', False)),
-        etiquettes=[t.strip() for t in tags] if tags is not None else None)
+        etiquettes=tags)
+
+
+def arme_from_dict(d: dict, index: int) -> ArmeDuMod:
+    where = 'weapons[{}]'.format(index)
+    _require(isinstance(d, dict), '{} : objet attendu'.format(where))
+    if 'sheet' in d:
+        extra = sorted(set(d) - SHEET_KEYS)
+        _require(not extra, '{} : avec "sheet", tout se regle dans la fiche ; cle(s) en trop : {}'.format(
+            where, ', '.join(extra)))
+        _require(isinstance(d['sheet'], str) and d['sheet'], '{} : "sheet" doit etre un chemin'.format(where))
+        return ArmeDuMod(fiche=d['sheet'], textures_converties=_str_or_none(d, 'converted_textures', where))
+    extra = sorted(set(d) - WEAPON_KEYS)
+    _require(not extra, '{} : cle(s) inconnue(s) : {}'.format(where, ', '.join(extra)))
+    for key in ('source', 'name'):
+        _require(isinstance(d.get(key), str) and d[key], '{} : "{}" obligatoire'.format(where, key))
+    price = d.get('price')
+    _require(price is None or (isinstance(price, int) and not isinstance(price, bool) and price >= 0),
+             '{} : "price" doit etre un entier positif'.format(where))
+    for key in ('fields', 'tuning', 'stats', 'display_name', 'description'):
+        _require(d.get(key) is None or isinstance(d.get(key), dict), '{} : "{}" doit etre un objet'.format(where, key))
+    for key in ('shop_stats', 'stats_own_cells', 'sights', 'rail'):
+        _require(isinstance(d.get(key, False), bool), '{} : "{}" vaut true ou false'.format(where, key))
+    rate = d.get('fire_rate')
+    _require(rate is None or (isinstance(rate, (int, float)) and not isinstance(rate, bool)),
+             '{} : "fire_rate" doit etre un nombre'.format(where))
+    return ArmeDuMod(CA.Arme(
+        source=d['source'], nom=d['name'], libelle=_str_or_none(d, 'label', where), prix=price,
+        nom_affiche=texts_to_specs(d.get('display_name')), description=texts_to_specs(d.get('description')),
+        champs=_field_specs(d.get('fields')), reglages={str(k): str(v) for k, v in (d.get('tuning') or {}).items()},
+        compatibles=_names(d, 'compatible_items', where), incompatibles=_names(d, 'incompatible_items', where) or [],
+        etiquettes=_names(d, 'tags', where), stats=d.get('shop_stats', True),
+        stats_de=_str_or_none(d, 'stats_from', where),
+        stats_valeurs={str(k): str(v) for k, v in (d.get('stats') or {}).items()},
+        stats_cellules_propres=d.get('stats_own_cells', False), lunettes=d.get('sights', True),
+        rail=d.get('rail', True), icone=_str_or_none(d, 'icon', where), icone_de=_str_or_none(d, 'icon_from', where),
+        son_de=_str_or_none(d, 'sound_from', where), cadence=rate,
+        modificateur=_str_or_none(d, 'animation_modifier', where)))
+
+
+def arme_to_dict(w: ArmeDuMod) -> dict:
+    if w.fiche:
+        d = {'sheet': w.fiche}
+        if w.textures_converties:
+            d['converted_textures'] = w.textures_converties
+        return d
+    a = w.arme
+    d = {'source': a.source, 'name': a.nom, 'price': a.prix, 'label': a.libelle,
+         'display_name': specs_to_texts(a.nom_affiche), 'description': specs_to_texts(a.description)}
+    optional = (('fields', dict(s.split('=', 1) for s in a.champs), {}), ('tuning', dict(a.reglages), {}),
+                ('compatible_items', a.compatibles, None), ('incompatible_items', list(a.incompatibles), []),
+                ('tags', a.etiquettes, None), ('shop_stats', a.stats, True), ('stats_from', a.stats_de, None),
+                ('stats', dict(a.stats_valeurs), {}), ('stats_own_cells', a.stats_cellules_propres, False),
+                ('sights', a.lunettes, True), ('rail', a.rail, True), ('icon', a.icone, None),
+                ('icon_from', a.icone_de, None), ('sound_from', a.son_de, None), ('fire_rate', a.cadence, None),
+                ('animation_modifier', a.modificateur, None))
+    d.update({key: value for key, value, default in optional if value != default})
+    return d
 
 
 def munition_to_dict(m: CM.Munition) -> dict:
@@ -276,6 +375,8 @@ def from_dict(d: dict, dossier=None) -> ModFile:
              '"changes" : liste de {"item", "field", "value"} attendue')
     ammo = d.get('ammo') or []
     _require(isinstance(ammo, list), '"ammo" : liste attendue')
+    weapons = d.get('weapons') or []
+    _require(isinstance(weapons, list), '"weapons" : liste attendue')
     assets = d.get('assets')
     _require(assets is None or (isinstance(assets, str) and assets.strip()),
              '"assets" : chemin de dossier attendu (texte), ou null')
@@ -283,7 +384,8 @@ def from_dict(d: dict, dossier=None) -> ModFile:
                  controle_prix=['{}={}'.format(k, v) for k, v in witness.items()],
                  modifier=['{}:{}={}'.format(c['item'], c['field'], c['value']) for c in changes])
     return ModFile(mod, name=str(d.get('name') or ''), notes=str(d.get('notes') or ''),
-                   dossier=Path(dossier) if dossier is not None else None, assets=assets)
+                   dossier=Path(dossier) if dossier is not None else None, assets=assets,
+                   armes=[arme_from_dict(w, i) for i, w in enumerate(weapons)])
 
 
 def to_dict(mf: ModFile) -> dict:
@@ -300,6 +402,8 @@ def to_dict(mf: ModFile) -> dict:
         d['assets'] = mf.assets
     d.update({'witness_prices': witness, 'changes': changes,
               'ammo': [munition_to_dict(m) for m in mf.mod.munitions]})
+    if mf.armes:
+        d['weapons'] = [arme_to_dict(w) for w in mf.armes]
     return d
 
 
@@ -458,9 +562,167 @@ def resolved(mf: ModFile) -> CM.Mod:
     return dataclasses.replace(mf.mod, munitions=munitions, fichiers=lire_assets(mf))
 
 
+def _chemin(mf: ModFile, value: str, what: str) -> Path:
+    """Chemin donne dans le fichier de mod, relatif au dossier de celui-ci."""
+    p = Path(value).expanduser()
+    if p.is_absolute():
+        return p
+    if mf.dossier is None:
+        raise EMod('{} : chemin relatif "{}" et mod jamais enregistre : enregistre-le, ou donne un chemin complet'.format(
+            what, value))
+    return mf.dossier / p
+
+
+def noms_armes(mf: ModFile) -> List[Tuple[str, Dict[str, str]]]:
+    """(nom, textes du nom affiche) de chaque arme du mod ; celui d'une arme maison est lu dans sa fiche."""
+    out = []
+    for i, w in enumerate(mf.armes):
+        if not w.fiche:
+            out.append((w.arme.nom, specs_to_texts(w.arme.nom_affiche)))
+            continue
+        path = _chemin(mf, w.fiche, 'weapons[{}]'.format(i))
+        try:
+            arme = json.loads(path.read_text(encoding='utf-8'))['arme']
+            out.append((arme['nom'], specs_to_texts(arme.get('nom_affiche') or [])))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise EMod('weapons[{}] : fiche illisible : {} ({})'.format(i, path, e))
+    return out
+
+
+def rebase_weapon_paths(mf: ModFile, new_folder: Path) -> None:
+    """Mod enregistre dans un autre dossier : les chemins relatifs des armes restent ceux des memes fichiers."""
+    if mf.dossier is None:
+        return
+    new_folder = Path(os.path.abspath(new_folder))
+
+    def moved(value: Optional[str]) -> Optional[str]:
+        if not value or Path(value).expanduser().is_absolute():
+            return value
+        target = Path(os.path.abspath(mf.dossier / value))
+        try:
+            return target.relative_to(new_folder).as_posix()
+        except ValueError:
+            return str(target)
+
+    for w in mf.armes:
+        w.fiche, w.textures_converties = moved(w.fiche), moved(w.textures_converties)
+        if w.arme is not None:
+            w.arme = dataclasses.replace(w.arme, icone=moved(w.arme.icone))
+
+
+def _preparer_arme(mf: ModFile, w: ArmeDuMod, index: int):
+    """(arme, fiche ou None) : la fiche d'une arme maison est lue, les chemins rendus absolus. Fait avant toute
+    construction, pour qu'une faute dans la deuxieme arme n'attende pas la fin de la premiere."""
+    where = 'weapons[{}]'.format(index)
+    if w.fiche:
+        import arme_maison as AM
+        try:
+            fiche = AM.lire_fiche(_chemin(mf, w.fiche, where))
+        except AM.EArmeMaison as e:
+            raise EMod('{} : {}'.format(where, e))
+        if not w.textures_converties and fiche.textures is None and fiche.geometrie.suffix.lower() not in AM.GLTF:
+            raise EMod('{} : ni "textures" dans la fiche ni "converted_textures" dans le mod'.format(where))
+        arme = fiche.arme
+    else:
+        fiche, arme = None, w.arme
+        if arme.icone:
+            arme = dataclasses.replace(arme, icone=str(_chemin(mf, arme.icone, where + ' "icon"')))
+    try:
+        arme.valider()
+    except CM.EClone as e:
+        raise EMod('{} : {}'.format(where, e))
+    return arme, fiche
+
+
+def _construire_arme(vfs, mf: ModFile, w: ArmeDuMod, arme: CA.Arme, fiche, base: Path, etape, textes: list):
+    """Fichiers d'une arme, a partir de ``base`` (ce que les armes precedentes ont produit) et du jeu."""
+    if fiche is None:
+        return CA.construire(vfs, arme, base, etape, textes)
+    import arme_maison as AM
+    import ban_ecriture as BE
+    import corps_arme as CO
+    import importer_gltf as IG
+    import sarc as S
+    import squelette_ecriture as SE
+    import texture_arme as TA
+    try:
+        converties = (_chemin(mf, w.textures_converties, '"converted_textures"')
+                      if w.textures_converties else None)
+        corps, geo, textures = AM.charger_corps(fiche, converties, etape or (lambda texte: None))
+        return AM.fabriquer(vfs, arme, corps, geo, textures, base, etape, fiche.animations, fiche.joueur, textes)
+    except (AM.EArmeMaison, BE.EBan, CO.ECorps, IG.EImport, S.ESarc, SE.ESquelette, TA.ETextureArme, OSError,
+            ValueError) as e:
+        raise EMod('{} : {}'.format(arme.nom, e))
+
+
+def _construire_avec_armes(vfs, mf: ModFile, etape: Optional[Callable[[str], None]]) -> CM.Resultat:
+    """
+    Les armes une a une, chacune sur le resultat de la precedente (un dossier temporaire au format dropzone : les
+    memes tables servent a toutes), puis les munitions par-dessus, et les textes de tout le mod ajoutes a string_ids
+    en une seule fois (le fichier du jeu grossit a chaque reecriture).
+    """
+    import stringlookup as SL
+    step = etape or (lambda text: None)
+    mod = resolved(mf)
+    if mod.fichiers and not mod.munitions:
+        raise EMod('"assets" ne sert qu\'aux munitions, et ce mod n\'en ajoute pas')
+    pretes = [(w,) + _preparer_arme(mf, w, i) for i, w in enumerate(mf.armes)]
+    noms = [arme.nom for _w, arme, _f in pretes] + [m.nom for m in mod.munitions]
+    doubles = sorted({n for n in noms if noms.count(n) > 1})
+    if doubles:
+        raise EMod('nom present plusieurs fois dans le mod : {}'.format(', '.join(doubles)))
+
+    fichiers: Dict[str, bytes] = {}
+    textes: list = []
+    dependances: list = []
+    rapport = ['# Mod : {} arme(s) ajoutee(s) : {}'.format(len(pretes), ', '.join(a.nom for _w, a, _f in pretes)), '']
+    with tempfile.TemporaryDirectory(prefix='cotwed_mod_') as tmp:
+        base = Path(tmp)
+
+        def poser(produits):
+            for v_path, data in produits:
+                fichiers[v_path] = data
+                target = base / Path(v_path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+
+        if mod.controle_prix or mod.modifier:
+            data, origine = CM.load(vfs, base, CM.EQUIPMENT_DATA)
+            tree = W.rtpc_from_bytes(data)
+            rapport += ['Origine : ' + origine] + CM.appliquer_changements(tree, mod) + ['']
+            poser([(CM.EQUIPMENT_DATA, W.rtpc_to_binary(tree))])
+            mod = dataclasses.replace(mod, controle_prix=[], modifier=[])
+        for w, arme, fiche in pretes:
+            step('arme {}'.format(arme.nom))
+            try:
+                result = _construire_arme(vfs, mf, w, arme, fiche, base, etape, textes)
+            except CM.EClone as e:
+                raise CM.EClone('{} : {}'.format(arme.nom, e))
+            rapport += result.rapport + ['']
+            poser(result.fichiers)
+        if mod.munitions:
+            result = CM.construire(vfs, mod, base=base, etape=etape, textes=textes)
+            rapport += result.rapport
+            dependances = result.dependances
+            poser(result.fichiers)
+        elif textes:
+            step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(textes)))
+            si_bytes, si_src = CM.load(vfs, base, SL.STRING_IDS)
+            strings_out, lines = CM.ecrire_textes(si_bytes, si_src, textes)
+            poser([(SL.STRING_IDS, strings_out)])
+            rapport += lines
+        prefix = str(base) + os.sep
+    order = sorted(fichiers, key=lambda v: v == SL.STRING_IDS)     # tri stable : les textes en dernier
+    return CM.Resultat([(v, fichiers[v]) for v in order], [line.replace(prefix, 'mod : ') for line in rapport],
+                       dependances)
+
+
 def construire(vfs, mf: ModFile, etape: Optional[Callable[[str], None]] = None) -> CM.Resultat:
     """Construit le mod depuis les originaux du jeu (jamais depuis une base)."""
-    result = CM.construire(vfs, resolved(mf), base=None, etape=etape)
+    if mf.armes:
+        result = _construire_avec_armes(vfs, mf, etape)
+    else:
+        result = CM.construire(vfs, resolved(mf), base=None, etape=etape)
     if mf.name:
         result.rapport[0:0] = ['Mod : {}'.format(mf.name)]
     return result

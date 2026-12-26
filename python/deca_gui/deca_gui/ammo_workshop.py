@@ -25,33 +25,28 @@ import struct
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
-from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize, QSortFilterProxyModel, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPixmap, QTextCursor
+from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize, QSortFilterProxyModel
+from PySide6.QtGui import QBrush, QColor, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableView, QTableWidget, QTableWidgetItem,
-    QTabWidget, QToolBar, QVBoxLayout, QWidget)
+    QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
+    QPushButton, QRadioButton, QSpinBox, QSplitter, QTableView, QTableWidget, QTableWidgetItem,
+    QTabWidget, QVBoxLayout, QWidget)
 
 from . import cotw_tools
-from .project_task import CallTask, start_task
+from .mod_window import ALL, IMAGE_FILTER, LANGUAGE_NAMES, LANGUAGES, ModWindow, TextsEditor, small_table  # noqa: F401
 
-LANGUAGES = ['en', 'fr', 'de', 'es', 'ru', 'pl', 'ja', 'pt', 'cs', 'zh']
-LANGUAGE_NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'ru': 'Russian',
-                  'pl': 'Polish', 'ja': 'Japanese', 'pt': 'Portuguese', 'cs': 'Czech', 'zh': 'Chinese'}
 ENTITY_CHOICES = [
     ('propre', 'Own entity (recommended)'),
     ('source', 'Source entity: the weapon loads the source ammo'),
     ('copie', 'Byte copy of the source entity (diagnostic)'),
 ]
-ALL = 'all'
 INSTANCE_NAME_MAX = 31   # .ammotunec instance name: source file name cut to 31 characters (cotw/entite.py)
 NAME_RE = re.compile(r'^[A-Za-z0-9_]+$')
 WINDOW_TITLE = 'Ammo Workshop'
 CLASS_LEVELS = list(range(1, 10))   # animal classes of the game (ammotune.CLASS_MIN to CLASS_MAX)
 FIELD_KINDS = {'reel': 'number', 'entier': 'integer', 'hash': 'hash (0x...)'}
 ICON_PREVIEW = QSize(320, 160)       # game ammo icons: 640 x 320
-IMAGE_FILTER = 'Images (*.png *.jpg *.jpeg *.bmp *.tga *.tif *.tiff *.webp *.gif);;All files (*)'
 
 
 # ---------------------------------------------------------------------------
@@ -384,112 +379,21 @@ class AmmoTableModel(QAbstractTableModel):
         return None
 
 
-class TextsEditor(QWidget):
-    """Text for all languages, plus optional per-language overrides (10 languages of string_ids)."""
-    changed = Signal()
-
-    def __init__(self, title: str, parent=None):
-        super().__init__(parent)
-        self.all_edit = QLineEdit()
-        self.all_edit.setPlaceholderText('Empty: keep the source\'s text')
-        self.hint = QLabel()
-        self.hint.setWordWrap(True)
-        self.hint.setStyleSheet('color: gray')
-        self.table = QTableWidget(len(LANGUAGES), 2)
-        self.table.setHorizontalHeaderLabels(['Language', 'Override (empty: text for all languages)'])
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        for row, code in enumerate(LANGUAGES):
-            item = QTableWidgetItem('{} ({})'.format(LANGUAGE_NAMES[code], code))
-            item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-            self.table.setItem(row, 0, item)
-            self.table.setItem(row, 1, QTableWidgetItem(''))
-        box = QGroupBox(title)
-        form = QFormLayout()
-        form.addRow('All languages:', self.all_edit)
-        form.addRow(self.hint)
-        form.addRow(self.table)
-        box.setLayout(form)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(box)
-        self.all_edit.textChanged.connect(self.changed)
-        self.table.itemChanged.connect(lambda _item: self.changed.emit())
-
-    def set_texts(self, texts: Dict[str, str]):
-        self.blockSignals(True)
-        self.table.blockSignals(True)
-        self.all_edit.setText(texts.get(ALL, ''))
-        for row, code in enumerate(LANGUAGES):
-            self.table.item(row, 1).setText(texts.get(code, ''))
-        self.table.blockSignals(False)
-        self.blockSignals(False)
-
-    def texts(self) -> Dict[str, str]:
-        out = {}
-        if self.all_edit.text():
-            out[ALL] = self.all_edit.text()
-        for row, code in enumerate(LANGUAGES):
-            t = self.table.item(row, 1).text()
-            if t:
-                out[code] = t
-        return out
-
-
-class AmmoWorkshop(QMainWindow):
-    """
-    Sub-tab of the Rebuilder tab of the main window (Tools > Ammo Workshop goes there), bound to one DECA project.
-
-    A QMainWindow for its toolbar: the main window embeds it as a plain widget (Qt.Widget); it also works on its own.
-    """
+class AmmoWorkshop(ModWindow):
+    """Sub-tab of the Rebuilder tab of the main window (Tools > Ammo Workshop goes there), bound to one DECA project."""
+    WINDOW_TITLE = WINDOW_TITLE
+    READING = 'Reading the game ammunition'
 
     def __init__(self, project_dir: str, parent=None):
-        super().__init__(parent)
-        self.setAttribute(Qt.WA_DeleteOnClose, False)
-        self.project_dir = str(Path(project_dir))
-        (self.cmod, self.cm, self.kat, self._projet, self.sl, self.xls) = cotw_tools.modules()
-        self.mf = self.cmod.ModFile(self.cm.Mod([]), name='new_mod')
-        self.mod_path: Optional[str] = None
-        self.dirty = False
-        self.catalogue = None
-        self.language = 'en'
-        self._loading = False
-        self._task = None
-        self._thread = None
-        self._output_is_default = True
+        super().__init__(project_dir, parent)
         self._stats_keys: Dict[int, str] = {}       # column -> key used in the mod file for that column
         self._stats_unresolved: Dict[str, str] = {}  # keys of the mod file that match no column (kept as they are)
         self._ballistics_rows: List[Tuple[str, str]] = []   # row -> (field path, key used in the mod file)
         self._ballistics_unresolved: Dict[str, str] = {}    # keys of the mod file that match no field (kept)
         self._preview_key = None
         self._preview_pixmap = QPixmap()
-        self.last_report: List[str] = []
-
         self._build_ui()
-        self._set_output(os.path.join(cotw_tools.default_mods_dir(), self.mf.name))
-        self._refresh_mod_panel()
-        self._update_title()
-        self.load_catalogue()
-
-    # ----- dialogs (replaced by the tests) -----
-
-    def error_dialog(self, text: str):
-        QMessageBox.critical(self, WINDOW_TITLE, text)
-
-    def info_dialog(self, text: str):
-        QMessageBox.information(self, WINDOW_TITLE, text)
-
-    def ask_save_changes(self) -> str:
-        """'save', 'discard' or 'cancel'."""
-        answer = QMessageBox.question(
-            self, WINDOW_TITLE, 'The mod "{}" has unsaved changes. Save them?'.format(self.mf.name or 'new mod'),
-            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
-        return {QMessageBox.Save: 'save', QMessageBox.Discard: 'discard'}.get(answer, 'cancel')
-
-    def ask_open_path(self) -> Optional[str]:
-        path, _ = QFileDialog.getOpenFileName(self, 'Open mod', self._mods_dir(), 'COTWed mod (*.cotwmod.json *.json)')
-        return path or None
+        self._start_up()
 
     def ask_icon_path(self) -> Optional[str]:
         current = icon_file(self.icon_path_edit.text().strip(), self._mod_folder()) if self.icon_path_edit.text() else None
@@ -497,42 +401,12 @@ class AmmoWorkshop(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, 'Icon image', start, IMAGE_FILTER)
         return path or None
 
-    def ask_save_path(self) -> Optional[str]:
-        start = os.path.join(self._mods_dir(), (self.mf.name or 'mod') + self.cmod.SUFFIX)
-        path, _ = QFileDialog.getSaveFileName(self, 'Save mod', start, 'COTWed mod (*.cotwmod.json)')
-        if not path:
-            return None
-        return path if path.endswith(self.cmod.SUFFIX) else path + (self.cmod.SUFFIX if not path.endswith('.json') else '')
-
-    def _mods_dir(self) -> str:
-        if self.mod_path:
-            return os.path.dirname(self.mod_path)
-        return cotw_tools.default_mods_dir()
-
-    def _mod_folder(self) -> Optional[str]:
-        """Folder of the mod file, base of relative image paths; None for a mod never saved."""
-        return os.path.dirname(os.path.abspath(self.mod_path)) if self.mod_path else None
 
     # ----- layout -----
 
     def _build_ui(self):
         self.resize(1500, 900)
-        tb = QToolBar('Mod')
-        tb.setMovable(False)
-        self.addToolBar(tb)
-        self.action_new = QAction('&New mod', self, shortcut=QKeySequence.New, triggered=self.mod_new)
-        self.action_open = QAction('&Open mod...', self, shortcut=QKeySequence.Open, triggered=self.mod_open)
-        self.action_save = QAction('&Save', self, shortcut=QKeySequence.Save, triggered=self.mod_save)
-        self.action_save_as = QAction('Save &as...', self, shortcut=QKeySequence.SaveAs, triggered=self.mod_save_as)
-        for a in (self.action_new, self.action_open, self.action_save, self.action_save_as):
-            tb.addAction(a)
-        tb.addSeparator()
-        tb.addWidget(QLabel(' Game texts: '))
-        self.language_combo = QComboBox()
-        for code in LANGUAGES:
-            self.language_combo.addItem('{} ({})'.format(LANGUAGE_NAMES[code], code), code)
-        self.language_combo.currentIndexChanged.connect(self._language_changed)
-        tb.addWidget(self.language_combo)
+        self._build_toolbar()
 
         # left: game ammunition
         self.catalogue_model = AmmoTableModel(self)
@@ -583,7 +457,7 @@ class AmmoWorkshop(QMainWindow):
         buttons = QHBoxLayout()
         for b in (self.duplicate_button, self.remove_button, self.up_button, self.down_button):
             buttons.addWidget(b)
-        self.witness_table = self._small_table(['Item', 'Price'])
+        self.witness_table = small_table(['Item', 'Price'])
         self.witness_table.itemChanged.connect(lambda _i: self._tables_to_mod())
         self.witness_add = QPushButton('Add witness price')
         self.witness_add.setToolTip('Changes the price of an existing item to a recognisable value: if it shows in '
@@ -591,7 +465,7 @@ class AmmoWorkshop(QMainWindow):
         self.witness_add.clicked.connect(self.add_witness)
         self.witness_remove = QPushButton('Remove')
         self.witness_remove.clicked.connect(lambda: self._remove_table_row(self.witness_table))
-        self.changes_table = self._small_table(['Item', 'Field', 'Value'])
+        self.changes_table = small_table(['Item', 'Field', 'Value'])
         self.changes_table.itemChanged.connect(lambda _i: self._tables_to_mod())
         self.changes_add = QPushButton('Add change')
         self.changes_add.setToolTip('Changes a field of an existing item (e.g. locked = 5 hides it from the store)')
@@ -606,6 +480,10 @@ class AmmoWorkshop(QMainWindow):
         mv.addLayout(mf)
         mv.addWidget(QLabel('New ammunition (added in this order):'))
         mv.addWidget(self.entry_list, 3)
+        self.weapons_note = QLabel()
+        self.weapons_note.setWordWrap(True)
+        self.weapons_note.setStyleSheet('color: gray')
+        mv.addWidget(self.weapons_note)
         mv.addLayout(buttons)
         mv.addWidget(QLabel('Witness prices (existing items):'))
         mv.addWidget(self.witness_table, 1)
@@ -644,46 +522,7 @@ class AmmoWorkshop(QMainWindow):
         top.addWidget(right)
         top.setSizes([520, 380, 600])
 
-        # bottom: output, build, report
-        self.output_edit = QLineEdit()
-        self.output_edit.textEdited.connect(self._output_edited)
-        browse = QPushButton('Browse...')
-        browse.clicked.connect(self._browse_output)
-        self.overwrite_check = QCheckBox('Replace files not written by the previous build')
-        self.build_button = QPushButton('Build')
-        self.build_button.setDefault(True)
-        self.build_button.clicked.connect(self.build)
-        self.command_button = QPushButton('Copy command line')
-        self.command_button.setToolTip('Equivalent command for the research log (needs the mod to be saved)')
-        self.command_button.clicked.connect(self.copy_command_line)
-        self.busy = QProgressBar()
-        self.busy.setRange(0, 0)
-        self.busy.setMaximumWidth(140)
-        self.busy.setTextVisible(False)
-        self.busy.hide()
-        self.status_label = QLabel()
-        out_row = QHBoxLayout()
-        out_row.addWidget(QLabel('Output folder (dropzone inside):'))
-        out_row.addWidget(self.output_edit, 1)
-        out_row.addWidget(browse)
-        out_row.addWidget(self.overwrite_check)
-        build_row = QHBoxLayout()
-        build_row.addWidget(self.build_button)
-        build_row.addWidget(self.command_button)
-        build_row.addWidget(self.busy)
-        build_row.addWidget(self.status_label, 1)
-        self.report_view = QPlainTextEdit()
-        self.report_view.setReadOnly(True)
-        self.report_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        font = QFont('Courier', 8)
-        font.setStyleHint(QFont.Monospace)
-        self.report_view.setFont(font)
-        bottom = QWidget()
-        bv = QVBoxLayout(bottom)
-        bv.setContentsMargins(0, 0, 0, 0)
-        bv.addLayout(out_row)
-        bv.addLayout(build_row)
-        bv.addWidget(self.report_view)
+        bottom = self._build_bottom()
 
         main = QSplitter(Qt.Vertical)
         main.addWidget(top)
@@ -691,15 +530,6 @@ class AmmoWorkshop(QMainWindow):
         main.setSizes([620, 260])
         self.setCentralWidget(main)
 
-    @staticmethod
-    def _small_table(headers):
-        t = QTableWidget(0, len(headers))
-        t.setHorizontalHeaderLabels(headers)
-        t.verticalHeader().setVisible(False)
-        t.horizontalHeader().setStretchLastSection(True)
-        t.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        t.setSelectionBehavior(QAbstractItemView.SelectRows)
-        return t
 
     def _general_tab(self) -> QWidget:
         w = QWidget()
@@ -717,7 +547,7 @@ class AmmoWorkshop(QMainWindow):
         self.entity_combo = QComboBox()
         for key, text in ENTITY_CHOICES:
             self.entity_combo.addItem(text, key)
-        self.fields_table = self._small_table(['Field', 'Value'])
+        self.fields_table = small_table(['Field', 'Value'])
         self.fields_add = QPushButton('Add field')
         self.fields_add.clicked.connect(lambda: self._add_table_row(self.fields_table, ['locked', '']))
         self.fields_remove = QPushButton('Remove')
@@ -974,46 +804,9 @@ class AmmoWorkshop(QMainWindow):
         self.desc_texts.changed.connect(self._editor_changed)
         return w
 
-    # ----- catalogue -----
 
-    def task_running(self) -> bool:
-        return self._task is not None
-
-    def _start(self, func, on_success, label: str, expected=()):
-        self._task = CallTask(func, expected)
-        self._task.message.connect(lambda t: self.status_label.setText('{}: {}'.format(label, t)))
-        self._task.succeeded.connect(on_success)
-        self._task.failed.connect(lambda reason: self._task_failed(label, reason))
-        self._task.done.connect(self._task_done)
-        self.status_label.setText(label + '...')
-        self.busy.show()
-        self._update_actions()
-        self._thread = start_task(self._task, self)
-
-    def _task_failed(self, label: str, reason: str):
-        self.status_label.setText(label + ': failed')
-        self.report_view.setPlainText(reason)
-        self.error_dialog('{} failed.\n\n{}'.format(label, reason.strip().splitlines()[-1] if reason.strip() else ''))
-
-    def _task_done(self):
-        self._task = None
-        self._thread = None
-        self.busy.hide()
-        self._update_actions()
-        if self.catalogue is not None and self.catalogue.language != self.language:
-            self.load_catalogue()   # language changed while another task was running
-
-    def load_catalogue(self):
-        project, language, kat, projet = self.project_dir, self.language, self.kat, self._projet
-
-        def work(progress):
-            vfs = projet.open_project(project)
-            try:
-                return kat.charger(vfs, language, progress)
-            finally:
-                vfs.db_conn.close()
-
-        self._start(work, self._catalogue_loaded, 'Reading the game ammunition', (kat.ECatalogue,))
+    def _read_catalogue(self, vfs, language: str, progress):
+        return self.kat.charger(vfs, language, progress)
 
     def _catalogue_loaded(self, catalogue):
         self.catalogue = catalogue
@@ -1029,14 +822,6 @@ class AmmoWorkshop(QMainWindow):
         self._fill_weapons()
         self._refresh_mod_panel()
 
-    def _language_changed(self, _index):
-        code = self.language_combo.currentData()
-        if code == self.language:
-            return
-        self.language = code
-        if self.task_running():
-            return   # reloaded when the current task ends (see _task_done)
-        self.load_catalogue()
 
     # ----- mod panel -----
 
@@ -1061,6 +846,9 @@ class AmmoWorkshop(QMainWindow):
                 self.mod_notes_edit.setPlainText(self.mf.notes)
             self.assets_edit.setText(self.mf.assets or '')
             self._update_assets_info()
+            self.weapons_note.setText('This mod also adds {} weapon(s). Build includes them; they are edited in the '
+                                      'Weapon Workshop.'.format(len(self.mf.armes)))
+            self.weapons_note.setVisible(bool(self.mf.armes))
             row = self.current_index() if select is None else select
             self.entry_list.clear()
             for i, m in enumerate(self._entries()):
@@ -1744,110 +1532,29 @@ class AmmoWorkshop(QMainWindow):
         self._problems = problems
         self._update_actions()
 
-    # ----- file -----
 
-    def _set_dirty(self, dirty: bool = True):
-        if self._loading:
-            return
-        self.dirty = dirty
-        self._update_title()
+    # ----- saving and building -----
 
-    def _update_title(self):
-        name = self.mf.name or 'new mod'
-        file = os.path.basename(self.mod_path) if self.mod_path else 'not saved'
-        self.setWindowTitle('{} — {}{} ({}) — {}'.format(WINDOW_TITLE, name, ' *' if self.dirty else '', file,
-                                                                   self.project_dir))
+    def _merge_from_disk(self, saved, on_disk):
+        saved.armes = on_disk.armes                      # edited by the Weapon Workshop
 
-    def _confirm_discard(self) -> bool:
-        if not self.dirty:
-            return True
-        choice = self.ask_save_changes()
-        if choice == 'save':
-            return self.mod_save()
-        return choice == 'discard'
-
-    def mod_new(self):
-        if not self._confirm_discard():
-            return
-        self.mf = self.cmod.ModFile(self.cm.Mod([]), name='new_mod')
-        self.mod_path = None
-        self._output_is_default = True
-        self._set_output(os.path.join(cotw_tools.default_mods_dir(), self.mf.name))
-        self.dirty = False
-        self._refresh_mod_panel(select=-1)
-        self._update_title()
-
-    def mod_open(self, path: Optional[str] = None):
-        if not self._confirm_discard():
-            return False
-        path = path if isinstance(path, str) else self.ask_open_path()
-        if not path:
-            return False
-        try:
-            mf = self.cmod.load(path)
-        except self.cmod.EMod as e:
-            self.error_dialog(str(e))
-            return False
-        self.mf, self.mod_path, self.dirty = mf, path, False
-        self._output_is_default = True
-        self._set_output(os.path.join(cotw_tools.default_mods_dir(), mf.name or Path(path).name.split('.')[0]))
-        self._refresh_mod_panel(select=0)
-        self._update_title()
-        return True
-
-    def mod_save(self) -> bool:
-        if not self.mod_path:
-            return self.mod_save_as()
-        return self._write(self.mod_path)
-
-    def mod_save_as(self) -> bool:
-        path = self.ask_save_path()
-        if not path:
-            return False
-        return self._write(path)
-
-    def _write(self, path: str) -> bool:
-        folder = os.path.dirname(os.path.abspath(path))
-        saved = copy.deepcopy(self.mf)   # image paths follow the new folder only once the file is written
+    def _paths_to(self, saved, folder: str):
         rebase_icon_paths(saved.mod, self._mod_folder(), folder)
-        saved.dossier = Path(folder)
-        try:
-            os.makedirs(folder, exist_ok=True)
-            self.cmod.save(saved, path)
-        except OSError as e:
-            self.error_dialog('Could not save {}:\n{}'.format(path, e))
-            return False
+        super()._paths_to(saved, folder)
+
+    def _after_save(self, saved):
         for m, s in zip(self.mf.mod.munitions, saved.mod.munitions):
             m.icone = s.icone
+        self.mf.armes = saved.armes
         self.mf.dossier = saved.dossier
-        self.mod_path = path
-        self.dirty = False
-        self._update_title()
-        self.status_label.setText('Saved: {}'.format(path))
-        m = self.current_entry()
-        if m is not None:
-            self._loading = True
-            try:
-                self.icon_path_edit.setText(m.icone or '')
-                self._update_icon_view(m)
-            finally:
-                self._loading = False
-        self._refresh_problems()
-        return True
+        self._refresh_mod_panel(select=self.current_index())
 
-    # ----- build -----
-
-    def _set_output(self, path: str):
-        self.output_edit.setText(os.path.normpath(path))
-
-    def _output_edited(self, _text):
-        self._output_is_default = False
-
-    def _browse_output(self):
-        path = QFileDialog.getExistingDirectory(self, 'Output folder', self.output_edit.text() or self._mods_dir())
-        if path:
-            self._set_output(path)
-            self._output_is_default = False
+    def _build_problem(self) -> Optional[str]:
+        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl, self._mod_folder())
+        if problems:
+            return 'Some entries have problems (shown in red):\n\n' + '\n'.join(
+                '{}: {}'.format(self._entries()[i].nom, ' '.join(p)) for i, p in problems.items())
+        return None
 
     def _update_actions(self):
         busy = self.task_running()
@@ -1861,67 +1568,3 @@ class AmmoWorkshop(QMainWindow):
         self.add_button.setEnabled(not busy and self.catalogue is not None)
         for w in (self.duplicate_button, self.remove_button, self.up_button, self.down_button):
             w.setEnabled(not busy and self.current_entry() is not None)
-
-    def build(self):
-        if self.task_running():
-            return
-        problems = mod_problems(self.mf.mod, self.catalogue, self.cm, self.sl, self._mod_folder())
-        if problems:
-            self.error_dialog('Some entries have problems (shown in red):\n\n' + '\n'.join(
-                '{}: {}'.format(self._entries()[i].nom, ' '.join(p)) for i, p in problems.items()))
-            return
-        output = self.output_edit.text().strip()
-        if not output:
-            self.error_dialog('Choose an output folder.')
-            return
-        mod_dict = self.cmod.to_dict(self.mf)   # the worker gets its own copy: editing can go on during the build
-        project, overwrite, cmod, projet = self.project_dir, self.overwrite_check.isChecked(), self.cmod, self._projet
-        # relative icon paths ("icon") are relative to the mod file
-        folder = os.path.dirname(os.path.abspath(self.mod_path)) if self.mod_path else None
-
-        def work(progress):
-            mf = cmod.from_dict(mod_dict, folder)
-            vfs = projet.open_project(project)
-            try:
-                result = cmod.construire(vfs, mf, etape=progress)
-                lines = cmod.ecrire(result, Path(output), overwrite, mf.name)
-            finally:
-                vfs.db_conn.close()
-            return result.rapport + lines
-
-        self.report_view.setPlainText('')
-        self._start(work, self._built, 'Building', (cmod.EMod, self.cm.EClone))
-
-    def _built(self, report: List[str]):
-        self.last_report = report
-        self.report_view.setPlainText('\n'.join(report))
-        self.report_view.moveCursor(QTextCursor.MoveOperation.End)
-        self.status_label.setText('Built: {}'.format(os.path.join(self.output_edit.text(), 'dropzone')))
-
-    def command_line(self) -> Optional[str]:
-        if not self.mod_path:
-            return None
-        return self.cmod.command_line(self.project_dir, self.mod_path, self.output_edit.text().strip(),
-                                      self.overwrite_check.isChecked())
-
-    def copy_command_line(self):
-        if not self.mod_path or self.dirty:
-            if not self.mod_save():
-                return
-        cmd = self.command_line()
-        QGuiApplication.clipboard().setText(cmd)
-        self.status_label.setText('Command copied to the clipboard.')
-        self.report_view.appendPlainText(cmd)
-
-    # ----- closing -----
-
-    def closeEvent(self, event):
-        if self.task_running():
-            self.info_dialog('A task is still running; close the window when it is finished.')
-            event.ignore()
-            return
-        if not self._confirm_discard():
-            event.ignore()
-            return
-        event.accept()
-

@@ -125,18 +125,41 @@ class TestArme(unittest.TestCase):
         epe = next(e.data for e in A.S.parse(out).entries if e.path.endswith('.epe'))
         self.assertEqual(AA.reperes(W.rtpc_from_bytes(epe))[2], zero + '.al')
 
+    def test_name_written_in_the_player_archive_is_added_there(self):
+        jeu = {AA.MAINS: A.table_mains(), AA.AUTOMATES[0]: A.automate(), AA.AUTOMATES[1]: A.automate(),
+               AA.JOUEUR: A.archive_joueur(automates=True)}
+        _, tables, rapport = self.regler(A.entite(), jeu)
+        self.assertEqual(sorted(tables), sorted([AA.FP, AA.TP, AA.JOUEUR]))
+        avant = {e.path: e.data for e in A.S.parse(jeu[AA.JOUEUR]).entries}
+        apres = {e.path: e.data for e in A.S.parse(tables[AA.JOUEUR]).entries}
+        self.assertEqual(list(apres), list(avant))
+        self.assertEqual(sorted(p for p in avant if apres[p] != avant[p]), sorted(AA.CITATIONS))
+        neuf = b'MOD_WEAPON_RIFLE_243_TEST_01\0'
+        self.assertTrue(all(neuf in apres[p] for p in AA.CITATIONS))
+        self.assertIn('1 position(s) de doigts copiee(s), 4 transition(s)', ' '.join(rapport))
+
+    def test_archive_not_read_when_the_name_is_not_written_there(self):
+        _, tables, rapport = self.regler(A.entite())          # pas d'archive dans le faux jeu : la lire echouerait
+        self.assertEqual(sorted(tables), sorted([AA.FP, AA.TP]))
+        self.assertNotIn('autres joueurs', ' '.join(rapport))
+
+    def test_view_of_other_players_is_reported_not_rebuilt(self):
+        _, tables, rapport = self.regler(A.entite(), {AA.AUTRES_JOUEURS[1]: A.MOD.encode() + b'\0'})
+        self.assertEqual(sorted(tables), sorted([AA.FP, AA.TP]))
+        self.assertIn('ub_hunter_male_hands_tp.asb', ' '.join(rapport))
+
     def test_refusals(self):
         chien = 'animations/hp_statemachine/weapons/w001/hammer'
-        cas = (('semi-automatique', A.entite(asb=A.asb_arme(rearmement=False)), {}),
-               ('chien a part', A.entite(A.epe(additive=chien), additive=(chien, A.asb_arme())), {}),
-               ('nom cite ailleurs', A.entite(), {AA.CITATIONS[2]: b'..' + A.MOD.encode() + b'\0..'}))
-        for quoi, ee, fichiers in cas:
+        cas = (('semi-automatique', A.entite(asb=A.asb_arme(rearmement=False))),
+               ('chien a part', A.entite(A.epe(additive=chien), additive=(chien, A.asb_arme()))))
+        for quoi, ee in cas:
             with self.subTest(quoi):
                 with self.assertRaisesRegex(EClone, '^cadence : '):
-                    self.regler(ee, fichiers)
+                    self.regler(ee)
 
     def test_longer_name_in_the_other_files_is_not_a_citation(self):
-        self.regler(A.entite(), {AA.CITATIONS[0]: A.MOD.encode() + b'_EXISTS\0'})
+        _, tables, _ = self.regler(A.entite(), {AA.CITATIONS[1]: A.MOD.encode() + b'_EXISTS\0'})
+        self.assertNotIn(AA.JOUEUR, tables)
 
 
 if __name__ == '__main__':

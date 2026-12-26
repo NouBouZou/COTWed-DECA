@@ -42,6 +42,7 @@
   - à droite, la munition sélectionnée : nom, source, prix, entité, armes compatibles, ligne de stats (valeurs copiées et nouvelles), balistique (champs du `.ammotunec` et classes d'animaux, valeurs copiées et nouvelles), icône (de la source, copiée d'une autre munition ou fabriquée depuis une image, avec aperçu), nom et description par langue ;
   - les problèmes connus avant construction sont signalés en rouge (nom déjà pris, instance du `.ammotunec` identique à celle de la source, valeur balistique invalide, balistique sans entité propre, image introuvable…) ;
   - **Build** tourne en arrière-plan et affiche le rapport ; **Copy command line** donne la commande `construire_mod` équivalente.
+- **Weapon Workshop** (**Tools → Weapon Workshop**, `deca_gui/weapon_workshop.py`) : copier une arme du jeu ou ajouter une arme maison depuis un modèle glTF ou une fiche ; réglages de tir, stats, textes, icône, son, cadence, munitions et lunettes ; même fichier de mod et même construction que l'Ammo Workshop ([armes.md](armes.md)).
 
 ## Outils COTW (`cotw/`)
 Les outils de recherche (noms, contrôles, enquêtes) sont dans `cotw/recherche/` ; la liseuse et le modding restent dans `cotw/`.
@@ -49,7 +50,8 @@ Les outils de recherche (noms, contrôles, enquêtes) sont dans `cotw/recherche/
 | Outil | Rôle |
 |---|---|
 | `cloner_munition.py` | ajoute une munition copiée d'une autre (equipment_data, spawn defs, entité propre, ligne de stats, nom et description, témoin de prix) ; sa fonction `construire` sert aussi à `construire_mod` et à l'interface |
-| `construire_mod.py` | reconstruit le dropzone d'un fichier de mod (`.cotwmod.json`, plusieurs munitions) depuis les originaux, en une passe ; manifeste des fichiers écrits ; `--comparer` avec un dropzone déployé |
+| `importer_gltf.py` | modèle d'arme glTF exporté de Blender → géométrie et textures du corps d'une arme maison ; vérifie un modèle sans fichier du jeu ([guide](modele-blender.md)) |
+| `construire_mod.py` | reconstruit le dropzone d'un fichier de mod (`.cotwmod.json`, plusieurs munitions et armes) depuis les originaux, en une passe ; manifeste des fichiers écrits ; `--comparer` avec un dropzone déployé |
 | `catalogue.py` | munitions et armes du jeu telles que l'atelier les montre (noms affichés, disponibilité, ligne de stats, entité, icône, réglage balistique) |
 | `entite.py`, `sarc.py` | copie d'entité `.ee` ; lecture et écriture SARC v2/v3 |
 | `adf_ecriture.py`, `xlsbook.py` | agrandit des tableaux d'un ADF sans déplacer les données existantes ; ajoute une ligne à une feuille XLSBook |

@@ -35,4 +35,4 @@ L'onglet **Structure** affiche l'en-tête, les paramètres, les chaînes, la tab
 
 ## Hors de la version 1.0
 
-Le modding (Ammo Workshop, mods de munitions) est en cours de développement et ne fait pas partie de la 1.0. Voir [Ajouter une munition](munitions.md).
+Le modding (munitions, et armes depuis la 1.1) est en cours de développement et ne fait pas partie de la 1.0. Voir [Ajouter une munition](munitions.md) et [les armes](armes.md).

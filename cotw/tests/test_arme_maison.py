@@ -175,7 +175,7 @@ class TestFabriquer(unittest.TestCase):
                             'os.parents': np.array(['bolt']), 'os.positions': np.zeros((1, 3))})
         joueur = JA.GestesJoueur({'to_reload/RightHand.r': np.array([0, 0, 1.0, 0])})
         tables = [(AM.CA.AA.FP, F.table_gestes()), (AM.CA.AA.TP, F.table_gestes()), (JA.JOUEUR, F.archive_joueur())]
-        tables += [(c, b'') for c in AM.CA.AA.CITATIONS if c != AM.CA.AA.MAINS]
+        tables += [(c, b'') for c in AM.CA.AA.AUTOMATES + AM.CA.AA.AUTRES_JOUEURS]
         corps, res, r = self.fabriquer(geo, tables, animations=gestes, joueur=joueur)
         self.assertEqual(SE.noms_os(r[corps.squelette + '.bsk'])[-1], 'ressort')
         self.assertIn('animations/hp_weapons/cotwed_essai_x/essai_idle.ban', r)

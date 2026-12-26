@@ -8,6 +8,9 @@ Ces pages reprennent le détail de l'ancien README du dépôt (état au 2026-10-
 | Page | Contenu |
 |---|---|
 | [La liseuse (1.0)](liseuse.md) | onglets et formats lus, exports, noms, arbres de comportement `.btc`, limites |
+| [Armes](armes.md) | cloner une arme, fabriquer une arme maison, armes dans un fichier de mod |
+| [Weapon Workshop, pas à pas](atelier-armes.md) | dans l'interface : ce que le modèle 3D doit respecter, messages d'erreur et solutions ([en anglais](../en/weapon-workshop.md)) |
+| [Votre modèle Blender dans le jeu](modele-blender.md) | guide pour le modeleur : modéliser, matériaux, os, export glTF ([en anglais](../en/blender-models.md)) |
 | [Ajouter une munition](munitions.md) | ce qui marche en jeu, fichiers écrits dans `dropzone`, balistique, icône, modèle de cartouche, dépendances restantes |
 | [Lire et nommer les fichiers du jeu](lecture-et-nommage.md) | visionneuses, formats lus, nommage des fichiers et des hashes internes, ajouts depuis le 2026-10-11 |
 | [Contenu du fork](contenu.md) | modifications du cœur DECA, de l'interface, et liste des outils de `cotw/` |

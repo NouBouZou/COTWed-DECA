@@ -6,6 +6,7 @@ existe pour celui de la source est copie sous un nom neuf, puis les copies sont 
 Trois tables :
   * FP et TP (animations_arme.py) : gestes en vue subjective, et vus par les autres joueurs ;
   * MAINS : position des doigts a l'arret, dans l'archive du joueur (JOUEUR, 118 Mo).
+L'archive contient aussi les automates : si l'un d'eux ecrit le nom de l'arme, il apprend le nouveau (automate_arme.py).
 Les animations du joueur (.ban) sont toutes dans cette archive : un geste neuf y est ajoute, a cote de celui qu'il remplace.
 L'archive n'est refaite que s'il le faut. Le jeu la lit par morceaux de 28 Mo dans le dropzone (voir sarc.py).
 
@@ -44,7 +45,7 @@ import squelette_ecriture as SE  # noqa: E402
 import deca.ff_rtpc_write as W  # noqa: E402
 from objets import EClone  # noqa: E402
 
-JOUEUR = 'editor/entities/hp_characters/main_characters/local_player_character.ee'
+JOUEUR = AA.JOUEUR
 SQUELETTE = 'animations/skeletons/hp_characters/elmer.bsk'
 TABLES = {'premiere': AA.FP, 'troisieme': AA.TP, 'mains': AA.MAINS}
 ORDRE = b'weapon_msg_do_act'                      # message qui transmet un ordre a l'arme
@@ -171,28 +172,26 @@ class Retoucheur:
 
 
 def archive(octets: bytes, ancien: str, nouveau: str, corps: str, gestes: GestesJoueur
-            ) -> Tuple[Optional[bytes], Dict[str, str], Retoucheur, int]:
-    """Archive du joueur avec les gestes neufs et la table des doigts completee. Renvoie (octets, ou None si rien n'y
-    change ; {chemin du geste remplace: chemin du neuf} ; retoucheur de la table des doigts ; positions copiees)."""
+            ) -> Tuple[Optional[bytes], Dict[str, str], Retoucheur, int, int]:
+    """Archive du joueur avec les gestes neufs, la table des doigts et les automates completes. Renvoie (octets, ou None
+    si rien n'y change ; {chemin du geste remplace: chemin du neuf} ; retoucheur de la table des doigts ; positions
+    copiees ; transitions d'automate ajoutees)."""
     sarc = S.parse(octets)
     noms_os = SE.noms_os(AA.entree(sarc.entries, SQUELETTE).data)
     if GA.os_neufs(gestes.pistes):
         raise EClone('joueur : pas d\'os neufs, le squelette du joueur est commun a toutes les armes')
     copies = GA.nouvelles(sarc.entries, noms_os, gestes.pistes, gestes.fichiers, corps)
     chemins = {a: n for a, (n, _d) in copies.items()}
-    mains = AA.entree(sarc.entries, AA.MAINS)
     retoucheur = Retoucheur('mains', chemins, gestes.retouches)
-    table, positions = mains.data, 0
-    if ancien.encode('utf-8') + b'\0' in table:
-        table, positions = AA.copier(table, ancien, nouveau, retoucheur)
-    if not copies and not positions:
-        return None, chemins, retoucheur, 0
+    completees, positions, transitions = AA.completer_archive(sarc.entries, ancien, nouveau, retoucheur)
+    if not copies and not positions and not transitions:
+        return None, chemins, retoucheur, 0, 0
     entrees = []
-    for e in sarc.entries:
-        entrees.append(S.Entry(e.path, table, len(table)) if e is mains else e)
+    for e in completees:
+        entrees.append(e)
         if e.path in copies:
             entrees.append(S.Entry(copies[e.path][0], copies[e.path][1], len(copies[e.path][1])))
-    return S.reecrire(sarc.version, entrees, EClone), chemins, retoucheur, positions
+    return S.reecrire(sarc.version, entrees, EClone), chemins, retoucheur, positions, transitions
 
 
 def regler(ee: bytes, source: str, nom: str, corps: str, gestes: GestesJoueur, facteur: Optional[float],
@@ -207,7 +206,6 @@ def regler(ee: bytes, source: str, nom: str, corps: str, gestes: GestesJoueur, f
     else:
         AA.valider_facteur(facteur)
         ancien, couche = AA.verifier_rearmement(ee)
-    AA.verifier_citations(ancien, lire, (AA.MAINS,), 'joueur')
     modificateur, neuve = AA.noms_propres(source, nom, couche, modificateur)
     rapport = ['', 'Gestes du joueur propres a l\'arme : {} -> {}'.format(ancien, modificateur)]
     if facteur is None:
@@ -217,11 +215,13 @@ def regler(ee: bytes, source: str, nom: str, corps: str, gestes: GestesJoueur, f
         ee, lignes = AA.arme(ee, modificateur, neuve, facteur)
         rapport += ['  cadence : {:g} fois la vitesse de rearmement de {}'.format(facteur, source)] + lignes
     octets, origine = lire(JOUEUR)
-    neuf, chemins, retoucheur, positions = archive(octets, ancien, modificateur, corps, gestes)
+    neuf, chemins, retoucheur, positions, transitions = archive(octets, ancien, modificateur, corps, gestes)
     fichiers: Dict[str, bytes] = {}
     if neuf is not None:
-        rapport += ['Origine : ' + origine, '  {} position(s) de doigts copiee(s), {} geste(s) neuf(s)'.format(
-            positions, len(chemins))] + ['  {} -> {}'.format(a, n) for a, n in chemins.items()]
+        rapport += ['Origine : ' + origine, '  {} position(s) de doigts copiee(s), {} geste(s) neuf(s), {} transition(s) '
+                    'd\'automate ajoutee(s)'.format(positions, len(chemins), transitions)]
+        rapport += ['  {} -> {}'.format(a, n) for a, n in chemins.items()]
+    rapport += AA.autres_joueurs(ancien, lire)
     retoucheurs = [retoucheur]
     for cle in ('premiere', 'troisieme'):
         octets, origine = lire(TABLES[cle])

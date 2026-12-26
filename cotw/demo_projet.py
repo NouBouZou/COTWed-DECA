@@ -267,9 +267,13 @@ def weapon_entity_path(name: str, sep: str = '/') -> str:
     return sep.join(['editor', 'entities', 'hp_weapons', 'weapon_rifles_01', name + '.ee'])
 
 
+def weapon_tuning_path(name: str) -> str:
+    return 'editor/entities/hp_weapons/weapon_rifles_01/tuning/{}.wtunec'.format(name)
+
+
 def weapon_entity(name: str) -> bytes:
     """Entite .ee d'une arme : SARC v2 avec un .epe (RTPC v1) : objet CBulletWeaponBase, un composant de rail sans
-    point d'attache, et ses composants de cartouche (WEAPON_PARTS)."""
+    point d'attache, et ses composants de cartouche (WEAPON_PARTS) ; puis son reglage de tir (.wtunec)."""
     oid = 0xffff000000000000 | int(hash32_func(name.encode()))
     parts = [model_component(0xe1995a19, 'model.rail', None, 1, oid ^ 0x3333, 'models/hp_weapons/demo_rail.modelc')]
     parts += [model_component(h, n, point, 1, oid ^ (k + 0x4444), model, show, hide)
@@ -277,11 +281,14 @@ def weapon_entity(name: str) -> bytes:
     epe = rtpc_bytes(W.make_node(0, [], [W.make_node(name, [
         W.make_prop('_class', k_type_str, b'CBulletWeaponBase'),
         W.make_prop('base_model', k_type_str, b'models/hp_weapons/demo_rifle_body.modelc'),
-        W.make_prop('_object_id', k_type_objid, oid)], parts)]), version=1)
+        W.make_prop('_object_id', k_type_objid, oid),
+        W.make_prop('tuning_file', k_type_str, (weapon_tuning_path(name)[:-1]).encode())], parts)]), version=1)
     path = weapon_entity_path(name)[:-3] + '.epe'
     # comme la Ranger du jeu : les modeles de cartouche de ses composants sont embarques dans l'entite
     embedded = model_files(model for _h, _n, _p, model, _s, _e in WEAPON_PARTS[name])
-    data, _ = S.build(S.Sarc(2, [S.Entry(p, d, len(d)) for p, d in embedded] + [S.Entry(path, epe, len(epe))]))
+    tuning = adf_fabrique.armetune()
+    data, _ = S.build(S.Sarc(2, [S.Entry(p, d, len(d)) for p, d in embedded] +
+                             [S.Entry(path, epe, len(epe)), S.Entry(weapon_tuning_path(name), tuning, len(tuning))]))
     return data
 
 

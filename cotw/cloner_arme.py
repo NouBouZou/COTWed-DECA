@@ -244,6 +244,27 @@ def _tuning_text(rtpc_bytes: bytes) -> Optional[str]:
     return found[0] if found else None
 
 
+def reglage_de(data: bytes):
+    """(valeurs, champs) du reglage de tir embarque dans l'entite d'une arme (armetune.lire)."""
+    try:
+        s = E.S.parse(data)
+    except E.S.ESarc as e:
+        raise EClone('entite : {}'.format(e))
+    for epe in (e for e in s.entries if not e.is_link and e.path.endswith('.epe') and e.data[:4] == W.RTPC_MAGIC):
+        text = _tuning_text(epe.data)
+        if text is None:
+            continue
+        entry = text.replace('\\', '/') + 'c'
+        for e in s.entries:
+            if not e.is_link and e.path.replace('\\', '/') == entry:
+                try:
+                    return AR.lire(e.data)
+                except (AR.EArmetune, AR.AT.EAmmotune) as err:
+                    raise EClone('reglage : {}'.format(err))
+        raise EClone('entite : le reglage {} n\'est pas embarque dans l\'entite'.format(entry))
+    raise EClone('entite : pas de reglage de tir (tuning_file)')
+
+
 def cloner_entite(data: bytes, source: str, new: str, reglages: Dict[str, str]) -> Tuple[bytes, List[str]]:
     """Copie l'entite d'une arme : entrees portant le nom de la source renommees (E.clone_entity), puis son .wtunec
     renomme <new>.wtunec, tuning_file du .epe corrige, valeurs ``reglages`` ecrites. Renvoie (octets, rapport)."""
@@ -271,7 +292,9 @@ def cloner_entite(data: bytes, source: str, new: str, reglages: Dict[str, str]) 
     if len(tun) != 1:
         raise EClone('entite : le reglage {} n\'est pas embarque dans l\'entite (SARC : {} entree(s))'.format(
             old_entry, len(tun)))
-    if any(e.path.replace('\\', '/') == new_entry for e in s.entries):
+    # source deja clonee (une arme copiee d'une arme maison) : son reglage porte son nom, clone_entity l'a renomme
+    renomme = old_entry == new_entry
+    if not renomme and any(e.path.replace('\\', '/') == new_entry for e in s.entries):
         raise EClone('entite : l\'entree {} existe deja'.format(new_entry))
     tuning, lines = tun[0].data, []
     if reglages:
@@ -279,12 +302,15 @@ def cloner_entite(data: bytes, source: str, new: str, reglages: Dict[str, str]) 
             tuning, lines = AR.modifier(tuning, reglages)
         except (AR.EArmetune, AR.AT.EAmmotune) as e:
             raise EClone('reglage : {}'.format(e))
-    epe_new, changes = E.patch_rtpc(epe[0].data, {old_text.encode('utf-8'): new_text.encode('utf-8')})
-    back, _ = E.patch_rtpc(epe_new, {new_text.encode('utf-8'): old_text.encode('utf-8')})
-    if back != epe[0].data:
-        raise EClone('verification : le .epe corrige ne redonne pas l\'original une fois tuning_file remis')
-    report = list(report) + ['  {} : tuning_file "{}" -> "{}"'.format(epe[0].path, old_text, new_text),
-                             '  entree renommee : {} -> {}'.format(tun[0].path, new_entry)]
+    epe_new = epe[0].data
+    report = list(report)
+    if not renomme:
+        epe_new, _changes = E.patch_rtpc(epe[0].data, {old_text.encode('utf-8'): new_text.encode('utf-8')})
+        back, _ = E.patch_rtpc(epe_new, {new_text.encode('utf-8'): old_text.encode('utf-8')})
+        if back != epe[0].data:
+            raise EClone('verification : le .epe corrige ne redonne pas l\'original une fois tuning_file remis')
+        report += ['  {} : tuning_file "{}" -> "{}"'.format(epe[0].path, old_text, new_text),
+                   '  entree renommee : {} -> {}'.format(tun[0].path, new_entry)]
     report += ['  reglage ' + l for l in lines]
     entries = []
     for e in s.entries:
@@ -406,11 +432,14 @@ def attacher_lunette(ee: bytes, source: str, new: str) -> Tuple[bytes, List[str]
 # ---------------------------------------------------------------------------
 
 def construire(vfs, arme: Arme, base: Optional[Path] = None,
-               etape: Optional[Callable[[str], None]] = None) -> Resultat:
+               etape: Optional[Callable[[str], None]] = None, textes: Optional[list] = None) -> Resultat:
     """
     Produit en memoire les fichiers du dropzone pour la nouvelle arme : equipment_data.bin, spawn_weapon_defs.bin,
     l'entite .ee (avec son reglage propre) et, si des textes sont donnes, string_ids.stringlookup. Tout est relu et
     verifie : retirer l'arme et ses entrees de compatibilite redonne l'original. Leve EClone en cas de refus.
+
+    ``textes`` : liste ou ranger les cles de texte au lieu d'ecrire string_ids.stringlookup ; l'appelant les ecrit
+    alors en une fois (construire_mod : plusieurs armes, et le fichier du jeu grossit a chaque reecriture).
     """
     import stringlookup as SL
     arme.valider()
@@ -467,7 +496,7 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
         extras += ['', 'Son de tir de {}'.format(arme.son_de), 'Origine : ' + son_src] + lines
     player_files: List[str] = []
     if arme.cadence is not None:
-        step('cadence : les deux tables d\'animations du joueur (environ 1 min)')
+        step('cadence : les animations du joueur (environ 1 min)')
         entity_out, tables, lines = AA.regler_cadence(entity_out, arme.source, arme.nom, arme.cadence,
                                                       lambda v: CM.load(vfs, base, v), arme.modificateur)
         extras += lines
@@ -484,6 +513,10 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
     if arme.rail or sight_names:
         sg_bytes, sg_src = CM.load(vfs, base, SPAWN_SIGHT)
         sg_tree = W.rtpc_from_bytes(sg_bytes)
+    sans_entite = [n for n in sight_names if not CM.item_matches(sg_tree.root_node, n, CM.H_SPAWN_NAME)]
+    for name in sans_entite:                     # cas du fusil a pompe : une lunette listee que le jeu ne fabrique pas
+        report += ['', 'Lunette "{}" absente de {} : rien a placer'.format(name, sg_src)]
+    sight_names = [n for n in sight_names if n not in sans_entite]
     if sight_names:
         step('lunettes : placement de l\'arme')
         report += ['', 'Lunettes : entree d\'arme ajoutee au .attachtunec de {} lunette(s) (leur entite est '
@@ -537,7 +570,9 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
                    'ligne, rien d\'autre)'] + lines
         produced[AL.STATS_UI] = st_out
         order.append(AL.STATS_UI)
-    if text_entries:
+    if text_entries and textes is not None:
+        textes.extend(text_entries)
+    elif text_entries:
         step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(text_entries)))
         si_bytes, si_src = CM.load(vfs, base, SL.STRING_IDS)
         strings_out, _plan = CM.ajouter_textes(si_bytes, text_entries)

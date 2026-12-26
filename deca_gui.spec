@@ -7,7 +7,7 @@
 # Result: dist\COTWed-DECA\COTWed-DECA.exe and dist\COTWed-DECA-v<version>-win64.zip.
 #
 # The executable reads its data next to it, in COTWed-DECA\_internal (resources\deca, the name dictionaries and the
-# cotw tools used by the viewers and the Ammo Workshop). Projects go to COTWed-DECA\work, mods to COTWed-DECA\mods.
+# cotw tools used by the viewers and the workshops). Projects go to COTWed-DECA\work, mods to COTWed-DECA\mods.
 # The game's Oodle library is never bundled: DECA loads it from the game folder.
 import os
 import re

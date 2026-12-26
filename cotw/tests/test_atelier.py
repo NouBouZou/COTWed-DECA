@@ -589,6 +589,24 @@ class TestWorkshopWindow(Tmp):
         self.assertEqual(reloaded.mod.munitions[1].armes, [RIFLE])
         self.assertEqual(reloaded.mod.munitions[0].stats, STATS_MOD)   # cles du fichier gardees telles quelles
 
+    def test_weapons_of_a_mod_survive_opening_and_saving(self):
+        source = self.tmp / 'armes.cotwmod.json'
+        weapon = {'source': RIFLE, 'name': 'equipment_weapon_ba_rifle_243_test_01', 'icon': 'icone.png'}
+        source.write_text(json.dumps({'format': 'cotwed-mod', 'version': 1, 'name': 'armes',
+                                      'weapons': [weapon, {'sheet': 'fiche/a.json'}]}), encoding='utf-8')
+        self.assertTrue(self.ws.mod_open(str(source)))
+        self.assertIn('2 weapon(s)', self.ws.weapons_note.text())
+        self.assertTrue(self.ws.weapons_note.isVisibleTo(self.ws))
+        target = self.tmp / 'ailleurs' / 'armes.cotwmod.json'
+        self.ws.ask_save_path = lambda: str(target)
+        self.assertTrue(self.ws.mod_save_as())
+        saved = json.loads(target.read_text(encoding='utf-8'))['weapons']
+        self.assertEqual(saved[1], {'sheet': str(self.tmp / 'fiche' / 'a.json')})   # les memes fichiers qu'avant
+        self.assertEqual(saved[0]['icon'], str(self.tmp / 'icone.png'))
+        self.assertEqual(self.ws.mf.armes[1].fiche, saved[1]['sheet'])
+        self.assertTrue(self.ws.mod_open(str(EXAMPLE)))
+        self.assertFalse(self.ws.weapons_note.isVisibleTo(self.ws))
+
     def test_problems_block_build(self):
         self.ws.select_game_item(SP)
         self.ws.add_from_selected()

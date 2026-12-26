@@ -119,10 +119,13 @@ class TestJoueur(unittest.TestCase):
             with self.subTest(mot=mot), self.assertRaisesRegex(EClone, mot):
                 self.regler(gestes)
 
-    def test_modifier_cited_in_a_file_that_is_not_rebuilt(self):
-        cite = 'animations/hp_statemachine/humans/elmer/ub_hunter_male_hands_tp.asb'
-        with self.assertRaisesRegex(EClone, 'joueur : .*hands_tp'):
-            self.regler(JA.GestesJoueur(GESTE), jeu={**self.jeu, cite: F.MOD.encode() + b'\0'})
+    def test_automata_of_the_archive_learn_the_new_name(self):
+        jeu = {**self.jeu, JA.JOUEUR: F.archive_joueur(automates=True)}
+        _, fichiers, rapport = self.regler(JA.GestesJoueur(GESTE), jeu=jeu)
+        donnees = {e.path: e.data for e in S.parse(fichiers[JA.JOUEUR]).entries}
+        for chemin in AA.AUTOMATES:
+            self.assertIn(NEUF.encode() + b'\0', donnees[chemin])
+        self.assertIn('4 transition(s)', ' '.join(rapport))
 
 
 if __name__ == '__main__':

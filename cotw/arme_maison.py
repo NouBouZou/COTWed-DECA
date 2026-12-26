@@ -28,9 +28,12 @@ Tout tient dans une fiche JSON. Les chemins relatifs sont ceux du dossier de la 
 n'importe quelle arme du jeu dont corps_arme.py sait remplacer le corps ; "incompatibles" : objets de la source (une mire
 faite pour elle, par exemple) qui ne vont pas sur la nouvelle arme ; "son_de" : arme du jeu dont prendre le son de tir ;
 "cadence" : vitesse du rearmement, en fois celle de la source.
-"corps" : voir corps_arme.Corps ; "geometrie" : le .npz que decrit corps_arme.py ; "textures" : dossier des PNG, 4 par
-matiere (texture_arme.py). Avec --textures-converties DOSSIER, les .ddsc et .hmddsc deja convertis (dossier au format
-dropzone) sont repris tels quels : c'est bien plus rapide.
+"corps" : voir corps_arme.Corps ; "geometrie" : un modele glTF exporte de Blender (.glb ou .gltf, voir importer_gltf.py)
+ou le .npz que decrit corps_arme.py ; "textures" : dossier des PNG, 4 par matiere (texture_arme.py). Avec un glTF, les
+textures viennent de ses materiaux et "textures" est facultatif : une image presente dans ce dossier remplace celle du
+modele ; la bouche du canon vient aussi du modele (objet vide "muzzle"), sauf si "corps" la donne. Avec
+--textures-converties DOSSIER, les .ddsc et .hmddsc deja convertis (dossier au format dropzone) sont repris tels quels :
+c'est bien plus rapide.
 "animations" (facultatif) : voir gestes_arme.Gestes ; "pistes" est un .npz, "fichiers" un dossier de .ban.
 "joueur" (facultatif) : voir joueur_arme.GestesJoueur ; memes "pistes" et "fichiers", pour les animations du joueur.
 
@@ -39,13 +42,15 @@ Usage, depuis la racine du depot, environnement virtuel active :
 PROJET : projet DECA (dossier contenant db\\core.db). Les fichiers vont dans DOSSIER\\dropzone, le rapport dans
 DOSSIER\\rapport_arme.txt. Le dossier de sortie doit etre vide : le mod remplace en entier equipment_data.bin,
 equipment_stats_ui.bin, string_ids.stringlookup, spawn_weapon_defs.bin et spawn_sight_defs.bin (avec "cadence" ou
-"joueur", les deux tables d'animations du joueur ; avec "joueur", au besoin, son archive), et ne se cumule pas avec un
-autre mod qui les touche (--base : dropzone d'un autre mod dont partir, pour les reunir).
+"joueur", les deux tables d'animations du joueur et, au besoin, son archive), et ne se cumule pas avec un autre mod qui
+les touche (--base : dropzone d'un autre mod dont partir, pour les reunir).
 """
 import argparse
 import dataclasses
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
@@ -57,8 +62,11 @@ import cloner_arme as CA  # noqa: E402
 import cloner_munition as CM  # noqa: E402
 import corps_arme as CO  # noqa: E402
 import gestes_arme as GA  # noqa: E402
+import importer_gltf as IG  # noqa: E402
 import joueur_arme as JA  # noqa: E402
 import sarc as S  # noqa: E402
+
+GLTF = ('.glb', '.gltf')
 
 
 class EArmeMaison(Exception):
@@ -69,7 +77,7 @@ class EArmeMaison(Exception):
 class Fiche:
     arme: CA.Arme
     corps: CO.Corps
-    geometrie: Path                                 # .npz
+    geometrie: Path                                 # .npz, ou modele .glb / .gltf
     textures: Optional[Path] = None                 # dossier des PNG
     animations: Optional[GA.Gestes] = None
     joueur: Optional[JA.GestesJoueur] = None
@@ -130,17 +138,51 @@ def lire_fiche(chemin: Path) -> Fiche:
                  _gestes('joueur', f['joueur'], JA.GestesJoueur, relatif) if 'joueur' in f else None)
 
 
+def charger_corps(fiche: Fiche, converties: Optional[Path] = None, dire: Callable[[str], None] = print):
+    """(corps, geometrie, textures) d'une fiche : le .npz et ses PNG, ou un modele glTF (importer_gltf.py), qui donne
+    aussi les textures et la bouche du canon. ``converties`` : dossier au format dropzone des textures deja
+    converties."""
+    corps, modele = fiche.corps, None
+    if fiche.geometrie.suffix.lower() in GLTF:
+        dire('modele glTF : {}'.format(fiche.geometrie.name))
+        modele = IG.importer(fiche.geometrie, corps.prefixe)
+        for ligne in modele.rapport:
+            dire(ligne)
+        if modele.bouche is not None:                # la fiche passe avant le modele
+            y, z = (round(v, 4) for v in modele.bouche)
+            corps = dataclasses.replace(corps, y_bouche=y if corps.y_bouche is None else corps.y_bouche,
+                                        z_bouche=z if corps.z_bouche is None else corps.z_bouche)
+        geo = modele.geometrie
+    else:
+        with np.load(fiche.geometrie) as f:
+            geo = {k: f[k] for k in f.files}
+    if converties is not None:
+        return corps, geo, CO.lire_textures(corps, converties, geo)
+    if modele is None:
+        if fiche.textures is None:
+            raise EArmeMaison('ni "textures" dans la fiche ni textures deja converties')
+        return corps, geo, CO.convertir_textures(corps, fiche.textures, geo)
+    with tempfile.TemporaryDirectory() as tmp:       # images du modele, puis celles de la fiche par-dessus
+        for png in IG.ecrire_textures(modele, corps.prefixe, Path(tmp)):
+            autre = fiche.textures / png.name if fiche.textures is not None else None
+            if autre is not None and autre.is_file():
+                dire('texture reprise du dossier de la fiche : ' + png.name)
+                shutil.copyfile(autre, png)
+        return corps, geo, CO.convertir_textures(corps, Path(tmp), geo)
+
+
 def fabriquer(vfs, arme: CA.Arme, corps: CO.Corps, geometrie, textures: Dict[str, bytes],
               base: Optional[Path] = None, etape: Optional[Callable[[str], None]] = None,
-              animations: Optional[GA.Gestes] = None, joueur: Optional[JA.GestesJoueur] = None) -> CA.Resultat:
+              animations: Optional[GA.Gestes] = None, joueur: Optional[JA.GestesJoueur] = None,
+              textes: Optional[list] = None) -> CA.Resultat:
     """Arme clonee (cloner_arme.construire), puis gestes du joueur, animations et corps remplaces dans son entite.
-    ``geometrie`` : mapping du .npz."""
+    ``geometrie`` : mapping du .npz ; ``textes`` : voir cloner_arme.construire."""
     dire = etape or (lambda texte: None)
     corps.valider()
     if joueur is not None:                       # la cadence se regle dans les memes tables que les gestes
-        res = CA.construire(vfs, dataclasses.replace(arme, cadence=None, modificateur=None), base, etape)
+        res = CA.construire(vfs, dataclasses.replace(arme, cadence=None, modificateur=None), base, etape, textes)
     else:
-        res = CA.construire(vfs, arme, base, etape)
+        res = CA.construire(vfs, arme, base, etape, textes)
     fichiers, ordre = dict(res.fichiers), res.chemins()
     chemin_ee = ordre[2]
     if not chemin_ee.endswith('.ee'):
@@ -184,17 +226,12 @@ def main(argv=None):
         raise SystemExit('ERREUR : {} n\'est pas vide'.format(drop))
     try:
         fiche = lire_fiche(Path(args.fiche))
-        geo = np.load(fiche.geometrie)
-        if args.textures_converties:
-            textures = CO.lire_textures(fiche.corps, Path(args.textures_converties), geo)
-        elif fiche.textures is not None:
-            textures = CO.convertir_textures(fiche.corps, fiche.textures, geo)
-        else:
-            raise EArmeMaison('ni "textures" dans la fiche ni --textures-converties')
+        corps, geo, textures = charger_corps(
+            fiche, Path(args.textures_converties) if args.textures_converties else None)
         vfs = _projet.open_project(args.projet)
-        res = fabriquer(vfs, fiche.arme, fiche.corps, geo, textures, _projet.base_dir(args.base), print, fiche.animations,
+        res = fabriquer(vfs, fiche.arme, corps, geo, textures, _projet.base_dir(args.base), print, fiche.animations,
                         fiche.joueur)
-    except (EArmeMaison, CA.EClone, CO.ECorps, S.ESarc, OSError) as e:
+    except (EArmeMaison, CA.EClone, CO.ECorps, IG.EImport, S.ESarc, OSError) as e:
         raise SystemExit('ERREUR : {}'.format(e))
     rapport = res.rapport + [''] + CM.ecrire_fichiers(res.fichiers, drop)
     sortie.mkdir(parents=True, exist_ok=True)

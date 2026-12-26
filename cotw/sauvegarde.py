@@ -231,17 +231,18 @@ class Index:
         return n
 
     def ajouter_mod(self, path) -> int:
-        """Munitions ajoutees par un fichier de mod (.cotwmod.json) : leur hash peut rester dans la sauvegarde."""
+        """Munitions et armes ajoutees par un fichier de mod (.cotwmod.json) : leur hash peut rester dans la
+        sauvegarde."""
         import construire_mod as CMOD
         from noms import hash32
         mf = CMOD.load(path)
         n = 0
-        for m in mf.mod.munitions:
-            h = hash32(m.nom)
+        ajoutes = [('ammo (mod)', m.nom, CMOD.specs_to_texts(m.nom_affiche)) for m in mf.mod.munitions]
+        ajoutes += [('weapons (mod)', nom, textes) for nom, textes in CMOD.noms_armes(mf)]
+        for categorie, nom, shown in ajoutes:
+            h = hash32(nom)
             if h not in self.objets:
-                shown = CMOD.specs_to_texts(m.nom_affiche) if m.nom_affiche else {}
-                self.objets[h] = Objet(h, m.nom, 'ammo (mod)', nom_affiche=shown.get('') or next(iter(shown.values()),
-                                                                                                  None),
+                self.objets[h] = Objet(h, nom, categorie, nom_affiche=shown.get('') or next(iter(shown.values()), None),
                                        source='mod {}'.format(Path(path).name))
                 n += 1
         self.sources.append('mod {} ({} objets)'.format(Path(path).name, n))
