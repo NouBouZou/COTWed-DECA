@@ -539,18 +539,28 @@ def construire(vfs, arme: Arme, base: Optional[Path] = None,
             if rail_src not in rail_entity:
                 raise EClone('le chemin de l\'entite du rail ne contient pas son nom : {}'.format(rail_entity))
             rail_entity_new = rail_entity.replace(rail_src, rail_new)
-            rail_ee, rail_ee_src = CM.load(vfs, base, rail_entity)
             try:
-                rail_out, _renames, rail_lines = E.clone_entity(rail_ee, rail_src, rail_new)
-            except (E.EEntite, E.S.ESarc) as e:
-                raise EClone('rail : entite : {}'.format(e))
+                rail_ee, rail_ee_src = CM.load(vfs, base, rail_entity)
+            except SystemExit:          # fusils de chasse : l'entree d'origine nomme un fichier que le jeu n'a pas
+                rail_ee = None
+            if rail_ee is not None:
+                try:
+                    rail_out, _renames, rail_lines = E.clone_entity(rail_ee, rail_src, rail_new)
+                except (E.EEntite, E.S.ESarc) as e:
+                    raise EClone('rail : entite : {}'.format(e))
             _, sg_item, lines = CM.clone_spawn(sg_tree, rail_src, rail_new, rail_entity_new, None)
             sg_out = W.rtpc_to_binary(sg_tree)
             CM.verify_addition(sg_bytes, sg_out, sg_item.name_hash)
             report += ['', 'Rail : {} copie sous {}'.format(rail_src, rail_new), 'Origine : ' + sg_src] + lines
-            report += ['Origine : ' + rail_ee_src] + rail_lines
-            produced[SPAWN_SIGHT], produced[rail_entity_new] = sg_out, rail_out
-            rail_files = [SPAWN_SIGHT, rail_entity_new]
+            produced[SPAWN_SIGHT] = sg_out
+            rail_files = [SPAWN_SIGHT]
+            if rail_ee is None:
+                report += ['Entite du rail : {} n\'existe pas dans le jeu ; seule l\'entree est copiee, comme pour '
+                           'l\'arme d\'origine'.format(rail_entity)]
+            else:
+                report += ['Origine : ' + rail_ee_src] + rail_lines
+                produced[rail_entity_new] = rail_out
+                rail_files.append(rail_entity_new)
 
     step('verification equipment_data, spawn_weapon_defs')
     eq_out, sp_out = W.rtpc_to_binary(eq_tree), W.rtpc_to_binary(sp_tree)

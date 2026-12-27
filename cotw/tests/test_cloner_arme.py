@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -305,6 +306,25 @@ class TestConstruire(unittest.TestCase):
             res = CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, rail=False), base)
             self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW)])
             self.assertTrue(any('equipment_sight_a' in x and 'rien a placer' in x for x in res.rapport))
+
+    def test_a_rail_whose_entity_the_game_does_not_have_keeps_only_its_entry(self):
+        rails = T.raw_node(0, [], [T.raw_node(W.name_hash(WEAPON + '_rail_01'), [W.make_prop(CM.H_SPAWN_NAME, k_type_str, (WEAPON + '_rail_01').encode()),
+                                                  W.make_prop(CM.H_ENTITY, k_type_str, b'editor\\x\\' +
+                                                              (WEAPON + '_rail_01.ee').encode()),
+                                                  T.none_prop()])])
+        arbre = W.rtpc_from_bytes(spawn_weapons())
+        arbre.root_node = rails
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for v, data in ((CM.EQUIPMENT_DATA, T.equipment_tree()), (CM.SPAWN_WEAPON, spawn_weapons()),
+                            (CA.SPAWN_SIGHT, W.rtpc_to_binary(arbre)), (EE, entity_bytes())):
+                (base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
+                (base / Path(v)).write_bytes(data)
+            with mock.patch.object(_projet, 'read_by_path', side_effect=SystemExit('ERREUR : absent')):
+                res = CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, lunettes=False), base)
+            self.assertEqual(res.chemins(),
+                             [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW), CA.SPAWN_SIGHT])
+            self.assertTrue(any('n\'existe pas dans le jeu' in x for x in res.rapport))
 
     def test_name_checks(self):
         with self.assertRaises(CA.EClone):
