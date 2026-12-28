@@ -4,7 +4,7 @@
 
 This guide is for someone who can model a gun in Blender and has never used DECA. Your model replaces the **body** of a game weapon, which is copied first: the copy is a weapon of its own (name, price, store entry) and the original is left untouched. The copy keeps the original's skeleton, animations, player hand movements, sounds and scopes.
 
-Tested in game with the .243 Ranger and the .30-30 lever rifle as bases. The Blender import was checked by comparing its output with what Blender shows (Blender 5.3); a model coming from a `.glb` has not been tried in game yet. DECA's commands and sheet keys are in French.
+Tested in game with the .243 Ranger and the .30-30 lever rifle as bases. The Blender import was checked by comparing its output with what Blender shows (Blender 5.3), and a model coming from a `.glb` was tried in game on 2026-12-27. DECA's commands and sheet keys are in French.
 
 ## 1. Pick a base weapon
 

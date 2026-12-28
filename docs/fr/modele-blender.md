@@ -4,7 +4,7 @@
 
 Ce guide s'adresse à quelqu'un qui sait modéliser une arme dans Blender et ne connaît pas DECA. Votre modèle remplace le **corps** d'une arme du jeu, que l'on copie : la copie est une arme à part entière (nom, prix, fiche dans la boutique), et l'arme d'origine ne change pas. Elle garde de l'arme d'origine le squelette, les animations, les gestes du joueur, les sons et les lunettes.
 
-Essayé en jeu avec la Ranger .243 et le levier .30-30 comme bases. L'import depuis Blender a été vérifié en comparant sa sortie à ce que Blender affiche (Blender 5.3), pas encore en jeu avec un modèle venu d'un `.glb`.
+Essayé en jeu avec la Ranger .243 et le levier .30-30 comme bases. L'import depuis Blender a été vérifié en comparant sa sortie à ce que Blender affiche (Blender 5.3), puis en jeu le 2026-12-27 avec un modèle venu d'un `.glb`.
 
 ## 1. Choisir l'arme de départ
 

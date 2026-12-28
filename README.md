@@ -33,7 +33,7 @@ A new weapon is added next to the game's own, with its own name, price, texts, i
 
 - **A copy of a weapon** of the game, with its own tuning, store stats, shot sound, rate of fire, ammunition and sights. Verified in game.
 - **A custom weapon**: your own 3D model on the skeleton, animations and sounds of a weapon of the game, with extra moving parts if you describe their animations. Verified in game with the .243 Ranger and the .30-30 lever-action as bases.
-- The **Weapon Workshop** (**Rebuilder** tab, also **Tools → Weapon Workshop**) does both without the command line. It takes a model exported from Blender (`.glb`): see the [step-by-step guide](docs/en/weapon-workshop.md) and the [guide for modellers](docs/en/blender-models.md). The workshop and the Blender import have not been tried in game yet.
+- The **Weapon Workshop** (**Rebuilder** tab, also **Tools → Weapon Workshop**) does both without the command line. It takes a model exported from Blender (`.glb`): see the [step-by-step guide](docs/en/weapon-workshop.md) and the [guide for modellers](docs/en/blender-models.md). The workshop and the Blender import were tried in game on 2026-12-27.
 - The command-line tools are described in [docs/fr/armes.md](docs/fr/armes.md) (French).
 
 ### Reading game files
@@ -154,7 +154,7 @@ Le projet part de [DECA](https://github.com/kk49/deca), de Krzysztof Kamieniecki
 - Chaque construction se termine par un **rapport de dépendances** : ce que chaque munition ajoutée doit encore à un objet d'origine.
 - **Copie d'arme** : ses propres réglages de tir, stats, textes, icône, son de tir, cadence, munitions et lunettes. Validée en jeu.
 - **Arme maison** : votre modèle 3D sur le squelette, les animations et les sons d'une arme du jeu, avec des pièces mobiles en plus si on décrit leurs animations. Validée en jeu sur la Ranger .243 et le levier .30-30.
-- **Weapon Workshop** (onglet **Rebuilder**, aussi **Tools → Weapon Workshop**) : les deux sans ligne de commande, avec l'import d'un modèle Blender `.glb` ([guide pas à pas](docs/fr/atelier-armes.md), [guide du modeleur](docs/fr/modele-blender.md)). L'atelier et l'import n'ont pas encore été essayés en jeu. Outils en ligne de commande : [armes.md](docs/fr/armes.md).
+- **Weapon Workshop** (onglet **Rebuilder**, aussi **Tools → Weapon Workshop**) : les deux sans ligne de commande, avec l'import d'un modèle Blender `.glb` ([guide pas à pas](docs/fr/atelier-armes.md), [guide du modeleur](docs/fr/modele-blender.md)). L'atelier et l'import ont été essayés en jeu le 2026-12-27. Outils en ligne de commande : [armes.md](docs/fr/armes.md).
 
 ### Prérequis
 
