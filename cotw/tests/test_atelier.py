@@ -147,16 +147,16 @@ class TestModFormat(Tmp):
     def test_refusals(self):
         good = {'format': CMOD.FORMAT, 'version': 1, 'ammo': [{'source': SP, 'name': 'equipment_ammo_x_01'}]}
         bad = [
-            ({**good, 'format': 'autre'}, 'pas un fichier de mod'),
+            ({**good, 'format': 'autre'}, 'not a COTWed DECA mod file'),
             ({**good, 'version': 2}, 'version'),
-            ({**good, 'extra': 1}, 'cle(s) inconnue(s)'),
-            ({**good, 'ammo': [{'source': SP}]}, '"name" obligatoire'),
+            ({**good, 'extra': 1}, 'unknown key(s)'),
+            ({**good, 'ammo': [{'source': SP}]}, '"name" is required'),
             ({**good, 'ammo': [{'source': SP, 'name': 'n', 'price': -1}]}, 'price'),
             ({**good, 'ammo': [{'source': SP, 'name': 'n', 'entity': 'autre'}]}, 'entity'),
-            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'nom': 'x'}]}, 'cle(s) inconnue(s)'),
-            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'display_name': {'xx': 'y'}}]}, 'langue'),
+            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'nom': 'x'}]}, 'unknown key(s)'),
+            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'display_name': {'xx': 'y'}}]}, 'language'),
             ({**good, 'witness_prices': {S270: 'cher'}}, 'witness_prices'),
-            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'classes': []}]}, 'au moins une'),
+            ({**good, 'ammo': [{'source': SP, 'name': 'n', 'classes': []}]}, 'at least one'),
         ]
         CMOD.from_dict(good)
         for d, message in bad:
@@ -217,8 +217,8 @@ class TestBuild(Tmp):
         shutil.copytree(self.tmp / 't77' / 'dropzone', self.tmp / 'deploye', dirs_exist_ok=True)
         report = run_cli(CMOD.main, [self.project, mod, '--sortie', self.tmp / 'mod2', '--comparer', self.tmp / 'deploye'])
         verdicts = [line for line in report.splitlines() if line.startswith('  ')][-6:]
-        self.assertEqual(sum(v.startswith('  identique') for v in verdicts), 5, verdicts)
-        self.assertTrue(any(v.startswith('  different   : ' + SL.STRING_IDS) and v.endswith(': identiques')
+        self.assertEqual(sum(v.startswith('  identical') for v in verdicts), 5, verdicts)
+        self.assertTrue(any(v.startswith('  different   : ' + SL.STRING_IDS) and v.endswith(': identical')
                             for v in verdicts), verdicts)
         self.assertEqual(sorted(built), sorted(cli))
         for path in built:
@@ -232,7 +232,7 @@ class TestBuild(Tmp):
     def test_example_builds_and_rebuilds(self):
         out = self.tmp / 'sortie'
         report = run_cli(CMOD.main, [self.project, EXAMPLE, '--sortie', out])
-        self.assertIn('Mod : test14', report)
+        self.assertIn('Mod: test14', report)
         first = files_of(out)
         self.assertEqual(len(first), 6)   # 4 fichiers communs + 2 entites
         manifest = json.loads((out / CMOD.MANIFEST).read_text(encoding='utf-8'))
@@ -258,7 +258,7 @@ class TestBuild(Tmp):
         ee = [p for p in files_of(out) if p.endswith(removed.nom + '.ee')]
         self.assertEqual(len(ee), 1)
         report = run_cli(CMOD.main, [self.project, self.tmp / 'reduit.cotwmod.json', '--sortie', out])
-        self.assertIn('Supprime (plus produit par le mod)', report)
+        self.assertIn('Deleted (no longer produced by the mod)', report)
         self.assertNotIn(ee[0], files_of(out))
         # un autre fichier deja present, pas de nous : jamais supprime
         other = out / 'dropzone' / 'settings' / 'autre_mod.bin'
@@ -274,14 +274,14 @@ class TestBuild(Tmp):
              'display_name': {'all': 'B'}}
         mod = write_mod(self.tmp / 'm.cotwmod.json', [a, b])
         report = run_cli(CMOD.main, [self.project, mod, '--sortie', self.tmp / 'mod'])
-        self.assertIn('Origine : mod : editor/entities/hp_weapons/ammunition/rifles/equipment_ammo_243_moda_01.ee',
+        self.assertIn('Origin: mod: editor/entities/hp_weapons/ammunition/rifles/equipment_ammo_243_moda_01.ee',
                       report)
-        self.assertIn('equipment_ammo_243_modb_01_name (modele equipment_ammo_243_sp_name)', report)
+        self.assertIn('equipment_ammo_243_modb_01_name (model equipment_ammo_243_sp_name)', report)
         built = files_of(self.tmp / 'mod')
         ee_b = built['editor/entities/hp_weapons/ammunition/rifles/equipment_ammo_243_modb_01.ee']
         self.assertIn(b'equipment_ammo_243_modb_01', ee_b)
         self.assertNotIn(b'equipment_ammo_243_moda_01', ee_b)
-        cat_rows = [line for line in report.splitlines() if 'ligne ajoutee :' in line]
+        cat_rows = [line for line in report.splitlines() if 'row added:' in line]
         self.assertEqual(len(cat_rows), 2)
         self.assertIn("['equipment_ammo_243_modb_01', 150.0, 18.0, 20.0, -1.0, '3;4;5;6', 'x']", cat_rows[1])
         vue = SL.Vue(built[SL.STRING_IDS])
@@ -291,12 +291,12 @@ class TestBuild(Tmp):
         vfs = _projet.open_project(self.project)
         try:
             for ammo, message in (
-                    ([CM.Munition(SP, 'equipment_ammo_x_01'), CM.Munition(SP, 'equipment_ammo_x_01')], 'plusieurs fois'),
-                    ([CM.Munition(SP, PT)], 'existe deja'),
-                    ([CM.Munition('equipment_ammo_absente_01', 'equipment_ammo_x_01')], 'introuvable'),
+                    ([CM.Munition(SP, 'equipment_ammo_x_01'), CM.Munition(SP, 'equipment_ammo_x_01')], 'several times'),
+                    ([CM.Munition(SP, PT)], 'already exists'),
+                    ([CM.Munition('equipment_ammo_absente_01', 'equipment_ammo_x_01')], 'not found'),
                     ([CM.Munition(SP, 'nom avec espaces')], 'ASCII'),
                     ([CM.Munition(SP, 'equipment_ammo_x_01', stats={'Penetration': '1'})], '--stats-de'),
-                    ([], 'aucune munition')):
+                    ([], 'no ammunition')):
                 with self.subTest(message=message):
                     with self.assertRaises(CM.EClone) as ctx:
                         CM.construire(vfs, CM.Mod(ammo))
@@ -318,7 +318,7 @@ class TestCatalogue(unittest.TestCase):
         finally:
             vfs.db_conn.close()
         self.assertEqual(steps[0], 'equipment_data')
-        self.assertIn('reglages balistiques (5 entites)', steps)
+        self.assertIn('ballistic tunings (5 entities)', steps)
         self.assertEqual(len(cat.ammo), 5)
         self.assertEqual(len(cat.weapons), 4)
         sp = cat.find(SP)
@@ -353,7 +353,7 @@ class TestCatalogue(unittest.TestCase):
         self.assertIsNone(cat.ammo[0].ballistics)
         self.assertIn('absente.ee', cat.ammo[0].ballistics_error)
         self.assertIsNone(cat.ammo[1].ballistics_error)   # pas d'entite : rien a lire, rien a signaler
-        self.assertEqual(cat.warnings, ['reglage balistique illisible pour 1 munition(s) : ' + SP])
+        self.assertEqual(cat.warnings, ['ballistic tuning unreadable for 1 ammunition: ' + SP])
 
     def test_availability_rule(self):
         self.assertEqual(K.Item('ammo', 'a', dlc=['-1'], locked=5).availability, K.HIDDEN)
@@ -426,7 +426,7 @@ class TestBallisticsAndIconLogic(unittest.TestCase):
                 (self.own(balistique={'projectiles_per_shot': '256'}), None, 'from 0 to 255'),
                 (self.own(balistique={'projectile_model_path': 'zz'}), None, 'or 0x...'),
                 (self.own(balistique={'projectile_penetration': 'x'}), None, 'is not a number'),
-                (self.own(balistique={'inconnu': '1'}), None, 'no field "inconnu"'),
+                (self.own(balistique={'unknown': '1'}), None, 'no field "unknown"'),
                 (self.own(balistique={'enabled': '1'}), self.catalogue(fields=ambiguous), 'matches several fields'),
                 (self.own(balistique={'enabled': '1', 'tracer_settings.enabled': '0'}), None, 'given twice'),
                 (self.own(classes=[]), None, 'tick at least one'),
@@ -437,7 +437,7 @@ class TestBallisticsAndIconLogic(unittest.TestCase):
                 self.assertIn(message, problems[0])
 
     def test_unknown_tuning_skips_field_checks(self):
-        m = CM.Munition(PT, 'equipment_ammo_243_new_01', entite=CM.ENTITE_PROPRE, balistique={'inconnu': 'x'})
+        m = CM.Munition(PT, 'equipment_ammo_243_new_01', entite=CM.ENTITE_PROPRE, balistique={'unknown': 'x'})
         self.assertEqual(self.problems(m), [])
         from deca_gui.ammo_workshop import source_tuning
         self.assertIsNone(source_tuning(CM.Mod([m]), 0, self.catalogue(), CM))
@@ -554,7 +554,7 @@ class TestWorkshopWindow(Tmp):
         self.build(self.tmp / 'gui')
         TestBuild.cli_88(self, self.tmp / 'cli')
         self.assertEqual(files_of(self.tmp / 'gui'), files_of(self.tmp / 'cli'))
-        self.assertIn('Verification', '\n'.join(ws.last_report))
+        self.assertIn('Check', '\n'.join(ws.last_report))
 
     def test_open_example_build_equals_construire_mod(self):
         self.assertTrue(self.ws.mod_open(str(EXAMPLE)))
@@ -588,6 +588,21 @@ class TestWorkshopWindow(Tmp):
         self.assertEqual(CMOD.to_dict(reloaded), CMOD.to_dict(self.ws.mf))
         self.assertEqual(reloaded.mod.munitions[1].armes, [RIFLE])
         self.assertEqual(reloaded.mod.munitions[0].stats, STATS_MOD)   # cles du fichier gardees telles quelles
+
+    def test_entity_path_only_with_the_source_entity(self):
+        self.ws.select_game_item(SP)
+        self.ws.add_from_selected()
+        edit, combo = self.ws.entity_path_edit, self.ws.entity_combo
+        self.assertFalse(edit.isEnabled())
+        combo.setCurrentIndex(combo.findData('source'))
+        self.assertTrue(edit.isEnabled())
+        edit.setText('editor\\entities\\autre.epe')
+        self.assertIn('ending in .ee', self.ws.problems_label.text())
+        edit.setText('editor\\entities\\autre.ee')
+        self.assertEqual(self.ws.current_entry().entite_chemin, 'editor/entities/autre.ee')
+        self.assertEqual(CMOD.to_dict(self.ws.mf)['ammo'][0]['entity_path'], 'editor/entities/autre.ee')
+        combo.setCurrentIndex(combo.findData('propre'))            # ailleurs, l'outil fixe lui-meme le chemin
+        self.assertIsNone(self.ws.current_entry().entite_chemin)
 
     def test_weapons_of_a_mod_survive_opening_and_saving(self):
         source = self.tmp / 'armes.cotwmod.json'
@@ -731,7 +746,7 @@ class TestWorkshopWindow(Tmp):
         self.build(self.tmp / 'gui')
         run_cli(CMOD.main, [self.project, EXAMPLE_BALLISTICS, '--sortie', self.tmp / 'cli'])
         self.assertEqual(files_of(self.tmp / 'gui'), files_of(self.tmp / 'cli'))
-        self.assertIn('balistique : tracer_settings.enabled : 0 -> 1', '\n'.join(ws.last_report))
+        self.assertIn('ballistics: tracer_settings.enabled: 0 -> 1', '\n'.join(ws.last_report))
 
     def test_edit_ballistics_and_icon_build_equals_mod_file(self):
         ws = self.ws

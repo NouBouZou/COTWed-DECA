@@ -106,7 +106,7 @@ class TestReadByPath(unittest.TestCase):
 
     def test_different_copies_are_reported(self):
         _data, err = self.read([self.Node(1, 4, 'h1'), self.Node(2, 6, 'h2')])
-        self.assertIn('2 versions differentes', err)
+        self.assertIn('2 different versions', err)
 
 
 class TestRefs(unittest.TestCase):

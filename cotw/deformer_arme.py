@@ -59,15 +59,15 @@ def _verifier(d: Deformation):
     for nom, chemin in (('modele', d.modele), ('nouveau-modele', d.nouveau_modele), ('squelette', d.squelette),
                         ('nouveau-squelette', d.nouveau_squelette)):
         if chemin is not None and (chemin.endswith(('.meshc', '.modelc', '.bsk')) or '\\' in chemin):
-            raise EDeformer('--{} : chemin du jeu, avec des /, sans extension ({})'.format(nom, chemin))
+            raise EDeformer('--{}: game path, with /, without extension ({})'.format(nom, chemin))
     if d.modele == d.nouveau_modele:
-        raise EDeformer('le nouveau modele doit avoir un autre chemin que le modele d\'origine')
+        raise EDeformer('the new model must have another path than the original model')
     if d.os is not None and not (d.squelette and d.nouveau_squelette):
-        raise EDeformer('--os demande --squelette et --nouveau-squelette')
+        raise EDeformer('--os requires --squelette and --nouveau-squelette')
     if bool(d.squelette) != bool(d.nouveau_squelette):
-        raise EDeformer('--squelette et --nouveau-squelette vont ensemble')
+        raise EDeformer('--squelette and --nouveau-squelette go together')
     if d.squelette is not None and d.os is None:
-        raise EDeformer('un nouveau squelette sans os a deplacer serait une copie : donner --os')
+        raise EDeformer('a new skeleton without bones to move would be a copy: give --os')
 
 
 def deformer(ee: bytes, chemin_ee: str, d: Deformation, journal: Optional[List[str]] = None) -> Dict[str, bytes]:
@@ -80,11 +80,11 @@ def deformer(ee: bytes, chemin_ee: str, d: Deformation, journal: Optional[List[s
     voulus = [d.modele + '.meshc', d.modele + '.modelc'] + ([d.squelette + '.bsk'] if d.squelette else [])
     for p in voulus:
         if chemins.count(p) != 1:
-            raise EDeformer('l\'entite contient {} fois "{}" (une fois attendue)'.format(chemins.count(p), p))
+            raise EDeformer('the entity contains "{}" {} times (once expected)'.format(chemins.count(p), p))
     deja = [p for p in (d.nouveau_modele + '.meshc', d.nouveau_modele + '.modelc',
                         (d.nouveau_squelette + '.bsk') if d.nouveau_squelette else None) if p in chemins]
     if deja:
-        raise EDeformer('l\'entite contient deja {}'.format(deja))
+        raise EDeformer('the entity already contains {}'.format(deja))
     propres: Dict[str, bytes] = {}
     changes = {(d.modele + '.modelc').encode(): (d.nouveau_modele + '.modelc').encode()}
     if d.squelette:
@@ -96,7 +96,7 @@ def deformer(ee: bytes, chemin_ee: str, d: Deformation, journal: Optional[List[s
             if chemin == d.modele + '.meshc':
                 chemin = d.nouveau_modele + '.meshc'
                 data, n, total = MM.deplacer_sommets(data, d.decalage, d.seuil, d.axe, d.maillage, not d.au_dessus)
-                log.append('{} : {} sommets deplaces sur {}'.format(chemin, n, total))
+                log.append('{}: {} vertices moved out of {}'.format(chemin, n, total))
                 propres[chemin] = data
             elif chemin == d.modele + '.modelc':
                 chemin = d.nouveau_modele + '.modelc'
@@ -105,20 +105,20 @@ def deformer(ee: bytes, chemin_ee: str, d: Deformation, journal: Optional[List[s
             elif d.squelette and chemin == d.squelette + '.bsk':
                 chemin = d.nouveau_squelette + '.bsk'
                 data = MM.deplacer_os(data, d.os, d.decalage, d.axe)
-                log.append('{} : os "{}" deplace'.format(chemin, d.os))
+                log.append('{}: bone "{}" moved'.format(chemin, d.os))
                 propres[chemin] = data
             elif chemin.endswith('.epe') and data is not None:
                 data, faits = E.patch_rtpc(data, changes)
-                log.extend('{} : {}'.format(chemin, f) for f in faits)
+                log.extend('{}: {}'.format(chemin, f) for f in faits)
                 if len(faits) != len(changes):
-                    raise EDeformer('{} : {} remplacement(s) au lieu de {} (le RTPC ne nomme pas tous les chemins)'.format(
+                    raise EDeformer('{}: {} replacement(s) instead of {} (the RTPC does not name all the paths)'.format(
                         chemin, len(faits), len(changes)))
         except (MM.EModeleMaillage, AW.EAmfEcriture) as ex:
-            raise EDeformer('{} : {}'.format(e.path, ex))
+            raise EDeformer('{}: {}'.format(e.path, ex))
         entrees.append(S.Entry(chemin, data, e.length if data is None else len(data)))
     sortie = S.reecrire(s.version, entrees, EDeformer)
     modifiees = sum(1 for x, y in zip(s.entries, entrees) if x.path != y.path or x.data != y.data)
-    log.append('{} : {} entrees, {} changees'.format(chemin_ee, len(entrees), modifiees))
+    log.append('{}: {} entries, {} changed'.format(chemin_ee, len(entrees), modifiees))
     propres[chemin_ee] = sortie
     return propres
 
@@ -127,7 +127,7 @@ def _chemin_ee(fichier: Path) -> str:
     parts = fichier.resolve().parts
     if 'editor' in parts:
         return '/'.join(parts[parts.index('editor'):])
-    raise EDeformer('chemin de l\'entite dans le jeu introuvable (pas de dossier "editor" dans {}) : donner --chemin-ee'.format(
+    raise EDeformer('path of the entity in the game not found (no "editor" folder in {}): give --chemin-ee'.format(
         fichier))
 
 
@@ -158,14 +158,14 @@ def main(argv=None):
         if not args.ecraser:
             CM.verifier_absents(fichiers, racine)
     except (EDeformer, S.ESarc, OSError) as e:  # OSError : fichier deja present, entre autres
-        print('Refus : {}'.format(e), file=sys.stderr)
+        print('Refused: {}'.format(e), file=sys.stderr)
         return 1
     for chemin, data in fichiers.items():
         cible = racine / chemin
         cible.parent.mkdir(parents=True, exist_ok=True)
         cible.write_bytes(data)
     print('\n'.join(log))
-    print('{} fichiers ecrits sous {}'.format(len(fichiers), racine))
+    print('{} files written under {}'.format(len(fichiers), racine))
     return 0
 
 

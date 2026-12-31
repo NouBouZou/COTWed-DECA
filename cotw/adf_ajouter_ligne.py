@@ -46,16 +46,16 @@ def add_rows(decode: Callable[[bytes], object], data: bytes, pairs: List[Tuple[s
     for template, new_name in pairs:
         adf = decode(data)
         if adf is None:
-            raise X.EXls('ADF illisible par DECA (types manquants ?)')
+            raise X.EXls('ADF unreadable by DECA (missing types?)')
         new_data, plan = X.add_row(adf, data, template, new_name, sheet, values=values, own_cells=own_cells)
         X.verify(decode, data, new_data, plan)
-        report.append('  "{}" -> nouvelle ligne "{}" : feuille "{}", ligne {} copiee en ligne {} ; chaine n.{}, '
-                      'cellule n.{} ; chaine de relocation : {} ; {} -> {} octets'.format(
+        report.append('  "{}" -> new row "{}": sheet "{}", row {} copied to row {}; string no. {}, cell no. {}; '
+                      'relocation chain: {}; {} -> {} bytes'.format(
                           template, new_name, plan.match.sheet_name, plan.match.row, plan.new_row,
                           plan.string_index, plan.cell_index, plan.chain, len(data), len(new_data)))
         if plan.changed:
-            report.append('    valeurs donnees : ' + ' ; '.join(plan.changed))
-        report.append('    ligne ajoutee : {}'.format(plan.expected_row))
+            report.append('    given values: ' + ' ; '.join(plan.changed))
+        report.append('    row added: {}'.format(plan.expected_row))
         data = new_data
     return data, report
 
@@ -66,7 +66,7 @@ def parse_values(specs: List[str]) -> Dict[str, str]:
     for spec in specs:
         col, sep, val = spec.partition('=')
         if not sep or not col.strip():
-            raise SystemExit('ERREUR : attendu COLONNE=VALEUR, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: expected COLUMN=VALUE, got "{}"'.format(spec))
         out[col.strip()] = val.strip()
     return out
 
@@ -76,7 +76,7 @@ def parse_pairs(specs: List[str]) -> List[Tuple[str, str]]:
     for spec in specs:
         old, sep, new = spec.partition('=')
         if not sep or not old.strip() or not new.strip():
-            raise SystemExit('ERREUR : attendu MODELE=NOUVEAU, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: expected TEMPLATE=NEW, got "{}"'.format(spec))
         pairs.append((old.strip(), new.strip()))
     return pairs
 
@@ -105,7 +105,7 @@ def main(argv=None):
     pairs = parse_pairs(args.ajouter)
     target = Path(args.sortie).expanduser().resolve() / 'dropzone' / Path(args.fichier)
     if target.exists() and not args.ecraser:
-        raise SystemExit('ERREUR : {} existe deja (option --ecraser pour le remplacer)'.format(target))
+        raise SystemExit('ERROR: {} already exists (--ecraser option to replace it)'.format(target))
     vfs = _projet.open_project(args.projet)
     base = _projet.base_dir(args.base)
     data, src = C.load(vfs, base, args.fichier)
@@ -113,12 +113,12 @@ def main(argv=None):
         out, lines = add_rows(decoder(FileReader(vfs)), data, pairs, args.feuille,
                               parse_values(args.valeur), args.cellules_propres)
     except (X.EXls, AE.EAdfEcriture) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(out)
-    print('\n'.join(['Origine : {}'.format(src)] + lines + [
-        'Verification : relu par DECA : l\'original plus {} ligne(s), rien d\'autre.'.format(len(pairs)),
-        'Ecrit : {}'.format(target)]))
+    print('\n'.join(['Origin: {}'.format(src)] + lines + [
+        'Check: read back by DECA: the original plus {} row(s), nothing else.'.format(len(pairs)),
+        'Written: {}'.format(target)]))
     return 0
 
 

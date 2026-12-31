@@ -27,6 +27,8 @@ Tout tient dans une fiche JSON. Les chemins relatifs sont ceux du dossier de la 
 "arme" reprend les champs de cloner_arme.Arme (source, nom et le reste, tous facultatifs sauf ces deux-la). "source" :
 n'importe quelle arme du jeu dont corps_arme.py sait remplacer le corps ; "incompatibles" : objets de la source (une mire
 faite pour elle, par exemple) qui ne vont pas sur la nouvelle arme ; "son_de" : arme du jeu dont prendre le son de tir ;
+"munitions_de", "lunettes_de" (listes d'armes dont elle recoit aussi les munitions, les lunettes), "zerotage_de" et
+"cartouches_de" (arme dont prendre les distances de zerotage, les modeles de cartouche) ;
 "cadence" : vitesse du rearmement, en fois celle de la source.
 "corps" : voir corps_arme.Corps ; "geometrie" : un modele glTF exporte de Blender (.glb ou .gltf, voir importer_gltf.py)
 ou le .npz que decrit corps_arme.py ; "textures" : dossier des PNG, 4 par matiere (texture_arme.py). Avec un glTF, les
@@ -86,14 +88,14 @@ class Fiche:
 def _choisir(quoi: str, valeurs, classe, obligatoires=()):
     """Champs d'une partie de la fiche, controles contre ceux de sa classe."""
     if not isinstance(valeurs, dict):
-        raise EArmeMaison('fiche, "{}" : un objet {{...}} est attendu'.format(quoi))
+        raise EArmeMaison('sheet, "{}": an object {{...}} is expected'.format(quoi))
     connus = [x.name for x in dataclasses.fields(classe)]
     mauvais = sorted(set(valeurs) - set(connus))
     if mauvais:
-        raise EArmeMaison('fiche, "{}" : champs inconnus {} (possibles : {})'.format(quoi, mauvais, ', '.join(connus)))
+        raise EArmeMaison('sheet, "{}": unknown fields {} (possible: {})'.format(quoi, mauvais, ', '.join(connus)))
     manque = [k for k in obligatoires if k not in valeurs]
     if manque:
-        raise EArmeMaison('fiche, "{}" : {} obligatoire(s)'.format(quoi, ', '.join('"{}"'.format(k) for k in manque)))
+        raise EArmeMaison('sheet, "{}": {} required'.format(quoi, ', '.join('"{}"'.format(k) for k in manque)))
     return dict(valeurs)
 
 
@@ -108,9 +110,9 @@ def _gestes(quoi: str, valeurs, classe, relatif: Callable[[str], Path]):
             dossier = relatif(v['fichiers'])
             v['fichiers'] = {f.stem: f.read_bytes() for f in sorted(dossier.glob('*.ban'))}
             if not v['fichiers']:
-                raise EArmeMaison('fiche, "{}" : aucun .ban dans {}'.format(quoi, dossier))
+                raise EArmeMaison('sheet, "{}": no .ban in {}'.format(quoi, dossier))
     except (OSError, ValueError) as e:
-        raise EArmeMaison('fiche, "{}" : {}'.format(quoi, e))
+        raise EArmeMaison('sheet, "{}": {}'.format(quoi, e))
     return classe(**v)
 
 
@@ -119,11 +121,11 @@ def lire_fiche(chemin: Path) -> Fiche:
     try:
         f = json.loads(chemin.read_text(encoding='utf-8'))
     except (OSError, ValueError) as e:
-        raise EArmeMaison('fiche illisible : {} ({})'.format(chemin, e))
+        raise EArmeMaison('sheet unreadable: {} ({})'.format(chemin, e))
     inconnus = sorted(set(f) - {'arme', 'icone', 'corps', 'geometrie', 'textures', 'animations', 'joueur'})
     manque = [k for k in ('arme', 'corps', 'geometrie') if k not in f]
     if inconnus or manque:
-        raise EArmeMaison('fiche : clefs inconnues {} / manquantes {}'.format(inconnus, manque))
+        raise EArmeMaison('sheet: unknown keys {} / missing {}'.format(inconnus, manque))
 
     def relatif(p: str) -> Path:
         return (chemin.parent / Path(p)).expanduser().resolve()
@@ -144,7 +146,7 @@ def charger_corps(fiche: Fiche, converties: Optional[Path] = None, dire: Callabl
     converties."""
     corps, modele = fiche.corps, None
     if fiche.geometrie.suffix.lower() in GLTF:
-        dire('modele glTF : {}'.format(fiche.geometrie.name))
+        dire('glTF model: {}'.format(fiche.geometrie.name))
         modele = IG.importer(fiche.geometrie, corps.prefixe)
         for ligne in modele.rapport:
             dire(ligne)
@@ -160,13 +162,13 @@ def charger_corps(fiche: Fiche, converties: Optional[Path] = None, dire: Callabl
         return corps, geo, CO.lire_textures(corps, converties, geo)
     if modele is None:
         if fiche.textures is None:
-            raise EArmeMaison('ni "textures" dans la fiche ni textures deja converties')
+            raise EArmeMaison('neither "textures" in the sheet nor already converted textures')
         return corps, geo, CO.convertir_textures(corps, fiche.textures, geo)
     with tempfile.TemporaryDirectory() as tmp:       # images du modele, puis celles de la fiche par-dessus
         for png in IG.ecrire_textures(modele, corps.prefixe, Path(tmp)):
             autre = fiche.textures / png.name if fiche.textures is not None else None
             if autre is not None and autre.is_file():
-                dire('texture reprise du dossier de la fiche : ' + png.name)
+                dire('texture taken from the folder of the sheet: ' + png.name)
                 shutil.copyfile(autre, png)
         return corps, geo, CO.convertir_textures(corps, Path(tmp), geo)
 
@@ -186,10 +188,10 @@ def fabriquer(vfs, arme: CA.Arme, corps: CO.Corps, geometrie, textures: Dict[str
     fichiers, ordre = dict(res.fichiers), res.chemins()
     chemin_ee = ordre[2]
     if not chemin_ee.endswith('.ee'):
-        raise EArmeMaison('entite de l\'arme introuvable parmi les fichiers produits : {}'.format(ordre[:3]))
+        raise EArmeMaison('entity of the weapon not found among the produced files: {}'.format(ordre[:3]))
     ee, log = fichiers[chemin_ee], []
     if joueur is not None:
-        dire('gestes du joueur : ses deux tables d\'animations et son archive (environ 1 min)')
+        dire('player animations: its two animation tables and its archive (about 1 min)')
         ee, neufs, lignes = JA.regler(ee, arme.source, arme.nom, corps.nom, joueur, arme.cadence,
                                       lambda v: CM.load(vfs, base, v), arme.modificateur)
         fichiers.update(neufs)
@@ -197,12 +199,12 @@ def fabriquer(vfs, arme: CA.Arme, corps: CO.Corps, geometrie, textures: Dict[str
         log += lignes
     os_neufs = []
     if animations is not None:
-        dire('animations de l\'arme')
+        dire('animations of the weapon')
         ee, lignes = GA.arme(ee, corps.nom, arme.source, arme.nom, animations, arme.cadence is not None)
         os_neufs = GA.os_neufs(animations.pistes)
         log += lignes
     dire('corps')
-    log += ['', 'Corps de l\'arme remplace dans ' + chemin_ee]
+    log += ['', 'Body of the weapon replaced in ' + chemin_ee]
     neuf = CO.assembler(ee, chemin_ee, geometrie, corps, textures, log, os_neufs)
     ordre += [p for p in neuf if p not in fichiers]
     fichiers.update(neuf)
@@ -223,7 +225,7 @@ def main(argv=None):
     sortie = Path(args.sortie).expanduser().resolve()
     drop = sortie / 'dropzone'
     if drop.exists() and any(drop.iterdir()):
-        raise SystemExit('ERREUR : {} n\'est pas vide'.format(drop))
+        raise SystemExit('ERROR: {} is not empty'.format(drop))
     try:
         fiche = lire_fiche(Path(args.fiche))
         corps, geo, textures = charger_corps(
@@ -232,11 +234,11 @@ def main(argv=None):
         res = fabriquer(vfs, fiche.arme, corps, geo, textures, _projet.base_dir(args.base), print, fiche.animations,
                         fiche.joueur)
     except (EArmeMaison, CA.EClone, CO.ECorps, IG.EImport, S.ESarc, OSError) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     rapport = res.rapport + [''] + CM.ecrire_fichiers(res.fichiers, drop)
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / 'rapport_arme.txt').write_text('\n'.join(rapport) + '\n', encoding='utf-8')
-    print('{} fichiers dans {}'.format(len(res.fichiers), drop))
+    print('{} files in {}'.format(len(res.fichiers), drop))
     return 0
 
 

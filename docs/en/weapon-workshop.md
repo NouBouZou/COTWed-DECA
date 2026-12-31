@@ -26,11 +26,26 @@ The Weapon Workshop adds weapons to the game without changing the original ones.
 | General → Shot sound | the shot sound of another game weapon |
 | General → Rate of fire | speed of the gesture between two shots, times the copied weapon's (1 = same, 0.5 = twice slower). Above 1 it quickly looks unrealistic. Refused on semi-automatics. |
 | General → Copy the scope rail | keep it ticked: the game needs it for scopes |
-| Ammo and sights | untick what should not fit the weapon. Keep at least one ammunition. |
+| Ammo and sights | untick what should not fit the weapon. Keep at least one ammunition. You can also take from another weapon: see [Mixing several weapons](#mixing-several-weapons). |
 | Tuning | shooting settings: leave empty to keep the original value, otherwise a number |
 | Stats | the bars shown in the store. They do not change how it shoots. |
 | Icon | the source's icon, another weapon's, or your image (PNG with transparent background, side view, ideally 640 × 320) |
 | Texts | displayed name and description, for all languages or one by one |
+| Animations | custom weapons only (optional): the weapon's own animations and player gestures (see [armes.md](../fr/armes.md), French) |
+
+## Mixing several weapons
+
+At the bottom of the **Ammo and sights** tab:
+
+| Control | Effect |
+|---|---|
+| Another weapon + **Add its ammunition** | the new weapon also fires that weapon's ammunition, even of another caliber. Untick the copied weapon's own to change caliber altogether. |
+| Another weapon + **Add its sights** | it also takes its scopes, placed as on that weapon: check in game. Fixed iron sights are never taken. |
+| **Remove the added ones** | removes everything added this way |
+| Zeroing distances of | the sight-in distances of another weapon, to take along with its ammunition |
+| Cartridge models of | the cartridge and casing of another weapon. Only weapons that show them qualify (.243, .308, semi-automatic .308, .44 revolver); others are refused. |
+
+Several weapons can be added, one after the other. The shot sound of another weapon is chosen in the **General** tab.
 
 ## Way 2: your own 3D model
 
@@ -42,7 +57,7 @@ Check this list **before** exporting. Almost every error comes from one of these
 
 - [ ] **Only the weapon is in the file.** Delete Blender's default Cube, any floor, and the imported original weapon. Cameras and lights are ignored, and so are objects whose name starts with `_`.
 - [ ] **In meters, barrel towards +Y, top towards +Z**, where the original weapon is (a rifle is about 1.1 m long).
-- [ ] **Every face has a material.** For the rifles with two materials (.243, .223, .300, .30-30, .308 semi-automatic): `metal` and `crosse` (or `stock`), with a prefix if you like (`rifle_metal`). For the .270, .30-06, .308, .338, 6.5 mm, 7 mm and pump shotgun: **one** material only, any name.
+- [ ] **Every face has a material.** For the rifles with two materials (.243, .223, .300, .30-30, .308 semi-automatic): `metal` and `crosse` (or `stock`), with a prefix if you like (`rifle_metal`). For the .270, .30-06, .308, .338, 6.5 mm, 7 mm, pump shotgun and .44 revolver: **one** material only, any name.
 - [ ] **Every object is UV unwrapped.**
 - [ ] **65,535 vertices at most per material.**
 - [ ] No shape keys, 4 bones at most per vertex.
@@ -63,14 +78,14 @@ Export: **File → Export → glTF 2.0**, format **glTF Binary (.glb)**, *Data �
 4. Set the name, price and icon as in way 1.
 5. **Build**. Textures of 4096 × 4096 take a few minutes.
 
-Do not pick a `.npz` file unless you know where it comes from: it is an internal format, and the intermediate files of a script are not geometries. The sheet keeps its animations and player gestures, but they cannot be edited in the workshop.
+Do not pick a `.npz` file unless you know where it comes from: it is an internal format, and the intermediate files of a script are not geometries. The animations and player gestures of a sheet are edited in the **Animations** tab.
 
 ## Build and install
 
 - **Build** writes a `dropzone` folder in the output folder (by default `mods\<mod name>`, next to the DECA folder).
 - Copy **the content** of this `dropzone` into the game's `dropzone` folder.
 - Steam launch options: `--vfs-fs dropzone --vfs-archive archives_win64 --vfs-archive patch_win64 --vfs-archive dlc_win64 --vfs-fs .`
-- Two mods that replace the same files do not add up: put your weapons and ammunition in **one** mod file.
+- Two mods that replace the same files do not add up: put your weapons and ammunition in **one** mod file. For someone else's mod, see [Merging mods](mod-merger.md).
 
 ## Error messages and fixes
 
@@ -88,12 +103,12 @@ Do not pick a `.npz` file unless you know where it comes from: it is an internal
 | *Two different materials count as "metal"* | The game has one set of textures per material: merge them. |
 | *Shape keys are not supported* | Apply or remove the shape keys. |
 | *vertices, the game takes 65535 at most* | Simplify the mesh (*Decimate* modifier) or reduce UV seams. |
-| *The source weapon cannot take a custom model* | Pick another source weapon (the .44 revolver is refused). |
+| *The source weapon cannot take a custom model* | Pick another source weapon. |
 | *3D model not found* / *Textures folder not found* / *Icon image not found* | The file has moved: **Browse...** again. |
 | *This name already exists in the game* / *Two weapons of the mod have the same internal name* | Change the **Internal name**. |
 | *No ammunition fits this weapon* | **Ammo and sights** tab: tick one ammunition. |
-| *cadence : cette arme n'a pas de geste de rearmement* or *la deuxieme couche d'animation* | This weapon cannot have its own rate of fire: untick **Own rate of fire**. |
-| *fichiers deja presents dans ...* (on Build) | The output folder holds other files: choose another folder, or tick **Replace files not written by the previous build**. |
+| *rate of fire: this weapon has no cycling animation* or *the second animation layer* | This weapon cannot have its own rate of fire: untick **Own rate of fire**. |
+| *files already in ...* (on Build) | The output folder holds other files: choose another folder, or tick **Replace files not written by the previous build**. |
 | *the game was updated since this project was scanned* | Scan the project again. |
 
 Warnings of **Check the model**:
@@ -105,4 +120,4 @@ Warnings of **Check the model**:
 | *No muzzle position* | The muzzle flash will be where the original weapon's muzzle is. |
 | *mirrored UVs* | The relief of these faces may look wrong. |
 
-Another message? Keep the text of the report at the bottom of the window and attach it to a [GitHub issue](https://github.com/NouBouZou/COTWed-DECA/issues). Some script messages are still in French.
+Another message? Keep the text of the report at the bottom of the window and attach it to a [GitHub issue](https://github.com/NouBouZou/COTWed-DECA/issues).

@@ -59,7 +59,7 @@ class TestLecture(unittest.TestCase):
         self.assertEqual(T.resolve(fields, 'enabled').chemin, 'tracer_settings.enabled')
         self.assertEqual(T.resolve(fields, 'color.red').chemin, 'tracer_settings.color.red')
         self.assertEqual(T.resolve(fields, 'projectile_model_path').chemin, 'projectile_model_path')   # exact d'abord
-        with self.assertRaisesRegex(T.EAmmotune, 'inconnu'):
+        with self.assertRaisesRegex(T.EAmmotune, 'unknown'):
             T.resolve(fields, 'model_path')
         twins = [T.Champ('a.level', 0, '<B', 'entier'), T.Champ('b.level', 1, '<B', 'entier')]
         with self.assertRaisesRegex(T.EAmmotune, 'ambigu'):
@@ -93,14 +93,14 @@ class TestModifier(unittest.TestCase):
         changed = {i for i, (a, b) in enumerate(zip(data, out)) if a != b}
         allowed = {start + o + k for o, n in ((84, 1), (40, 4), (104, 4), (108, 4), (60, 1), (68, 4)) for k in range(n)}
         self.assertTrue(changed and changed <= allowed, sorted(changed - allowed))
-        self.assertIn('balistique : tracer_settings.enabled : 0 -> 1', lines)
-        self.assertIn('balistique : projectile_penetration : 0.106935985 -> 0.0799999982', lines)
+        self.assertIn('ballistics: tracer_settings.enabled: 0 -> 1', lines)
+        self.assertIn('ballistics: projectile_penetration: 0.106935985 -> 0.0799999982', lines)
 
     def test_classes_in_place_and_resized(self):
         data = tune()
         same, lines = T.modifier(data, {}, '3;4;5;6;7')                 # meme nombre : sur place
         self.assertEqual((len(same), T.lire(same)[1]), (len(data), [3, 4, 5, 6, 7]))
-        self.assertEqual(lines, ['balistique : ammunition_class : 2;3;4;5;6 -> 3;4;5;6;7'])
+        self.assertEqual(lines, ['ballistics: ammunition_class: 2;3;4;5;6 -> 3;4;5;6;7'])
         fewer, _l = T.modifier(data, {}, '3-6')                         # moins de classes : sur place
         self.assertEqual((len(fewer), T.lire(fewer)[1]), (len(data), [3, 4, 5, 6]))
         AE.verify_chain(T.decode(fewer), fewer, 0, head=0, exact=True)
@@ -125,12 +125,12 @@ class TestModifier(unittest.TestCase):
         for values, classes in cases:
             with self.subTest(values=values, classes=classes), self.assertRaises(T.EAmmotune):
                 T.modifier(data, values, classes)
-        with self.assertRaisesRegex(T.EAmmotune, 'deux fois'):
+        with self.assertRaisesRegex(T.EAmmotune, 'twice'):
             T.modifier(data, {'enabled': '1', 'tracer_settings.enabled': '0'})
         # reglage sans classe (tableau vide, pas de chaine de relocation) : ajout refuse, autres champs possibles
         empty = tune(())
         self.assertEqual(T.lire(empty)[1], [])
-        with self.assertRaisesRegex(T.EAmmotune, 'aucune'):
+        with self.assertRaisesRegex(T.EAmmotune, 'none'):
             T.modifier(empty, {}, '3')
         self.assertEqual(T.lire(T.modifier(empty, {'enabled': '1'})[0])[0]['tracer_settings.enabled'], 1)
         with self.assertRaises(T.EAmmotune):
@@ -160,8 +160,8 @@ class TestEntite(unittest.TestCase):
         self.assertTrue(b.entries[2].is_link and b.entries[2].length == a.entries[2].length)
         path, values, levels, _f = T.lire_entite(out)
         self.assertEqual((path, values['tracer_settings.enabled'], levels), (TE.DIR + TE.SRC + '.ammotunec', 1, [3, 4, 5, 6]))
-        self.assertTrue(all(line.startswith(TE.DIR + TE.SRC + '.ammotunec : balistique') for line in lines))
-        with self.assertRaisesRegex(T.EAmmotune, '0 reglage'):
+        self.assertTrue(all(line.startswith(TE.DIR + TE.SRC + '.ammotunec: ballistics') for line in lines))
+        with self.assertRaisesRegex(T.EAmmotune, '0 ballistic tuning'):
             T.modifier_entite(TE.entity(TE.SRC), {'enabled': '1'})     # ADF d'adf_minimal : pas un reglage
 
 
@@ -206,8 +206,8 @@ class TestOutils(unittest.TestCase):
         _p, values, levels, _f = self.entity_tuning(out, new)
         self.assertEqual((values['tracer_settings.enabled'], values['tracer_settings.color.red'], levels), (1, 1.0, [3, 4, 5, 6]))
         report = (out / 'rapport_clonage.txt').read_text(encoding='utf-8')
-        self.assertIn('balistique : tracer_settings.enabled : 0 -> 1', report)
-        self.assertIn('balistique : ammunition_class : 2;3;4;5;6 -> 3;4;5;6', report)
+        self.assertIn('ballistics: tracer_settings.enabled: 0 -> 1', report)
+        self.assertIn('ballistics: ammunition_class: 2;3;4;5;6 -> 3;4;5;6', report)
         # la source n'est pas touchee : son entite n'est pas dans le dropzone, celle du jeu garde ses valeurs
         self.assertFalse((out / 'dropzone' / Path(self.TE.DIR + self.src + '.ee')).exists())
         # lecture par ammotune.py : la copie depuis le dropzone, la source depuis le jeu

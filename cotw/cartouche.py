@@ -431,18 +431,18 @@ def controler_conventions(m: Maillage):
     p0, p1, p2 = m.pos[tri[:, 0]], m.pos[tri[:, 1]], m.pos[tri[:, 2]]
     fn = np.cross(p1 - p0, p2 - p0)
     if ((fn * m.nrm[tri].sum(axis=1)).sum(axis=1) <= 0).any():
-        raise ECartouche('triangle a l\'envers')
+        raise ECartouche('inside-out triangle')
     d1, d2 = m.uv[tri[:, 1]] - m.uv[tri[:, 0]], m.uv[tri[:, 2]] - m.uv[tri[:, 0]]
     det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
     if (det >= 0).any():
-        raise ECartouche('{} triangle(s) avec des UV dans le mauvais sens (determinant >= 0)'.format(int((det >= 0).sum())))
+        raise ECartouche('{} triangle(s) with UV in the wrong direction (determinant >= 0)'.format(int((det >= 0).sum())))
     e1, e2 = p1 - p0, p2 - p0
     r = 1.0 / det
     dpdu = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r[:, None]
     tm = m.tan[tri].mean(axis=1)
     cos = (dpdu * tm).sum(axis=1) / (np.linalg.norm(dpdu, axis=1) * np.linalg.norm(tm, axis=1) + 1e-30)
     if np.median(cos) < 0.95:
-        raise ECartouche('tangentes non alignees sur dP/du (mediane {:.3f})'.format(float(np.median(cos))))
+        raise ECartouche('tangents not aligned with dP/du (median {:.3f})'.format(float(np.median(cos))))
 
 
 # ---------------------------------------------------------------------------
@@ -464,7 +464,7 @@ class Tampons:
 def tampons(m: Maillage) -> Tampons:
     n = len(m.pos)
     if n >= 65536:
-        raise ECartouche('{} sommets : indices 16 bits impossibles'.format(n))
+        raise ECartouche('{} vertices: 16-bit indices impossible'.format(n))
     sp = float(np.abs(m.pos).max())
     su = float(np.abs(m.uv[:, 0]).max())
     sv = float(np.abs(m.uv[:, 1]).max())
@@ -505,7 +505,7 @@ def _enum(types: dict, type_name: bytes, value: bytes) -> int:
             for k, mb in enumerate(td.members):
                 if mb.name == value:
                     return mb.value
-    raise ECartouche('valeur {} absente de l\'enumeration {}'.format(value, type_name))
+    raise ECartouche('value {} missing from the enumeration {}'.format(value, type_name))
 
 
 def valeurs_maillage(types: dict, chemin: str, materiau: str, t: Tampons) -> List[Tuple[str, int, object]]:
@@ -828,13 +828,13 @@ def ddsc_bc1(img: np.ndarray, couleur: bool, normales: bool = False) -> bytes:
 def relire_ddsc(data: bytes) -> List[np.ndarray]:
     """Niveaux d'une texture BC1 produite ici, relus par la table des flux (decodage de reference)."""
     if data[:4] != b'AVTX':
-        raise ECartouche('pas une texture AVTX')
+        raise ECartouche('not an AVTX texture')
     fmt = struct.unpack_from('<I', data, 8)[0]
     w, h = struct.unpack_from('<HH', data, 12)
     mips, in_file = data[20], data[21]
     off, size = struct.unpack_from('<II', data, 32)
     if fmt != BC1_UNORM or mips != in_file or off + size != len(data):
-        raise ECartouche('texture inattendue (format {}, niveaux {} / {})'.format(fmt, mips, in_file))
+        raise ECartouche('unexpected texture (format {}, levels {} / {})'.format(fmt, mips, in_file))
     out, pos = [], off
     for _ in range(mips):
         n = 8 * max(1, (w + 3) // 4) * max(1, (h + 3) // 4)
@@ -842,7 +842,7 @@ def relire_ddsc(data: bytes) -> List[np.ndarray]:
         pos += n
         w, h = max(1, w // 2), max(1, h // 2)
     if pos != len(data):
-        raise ECartouche('taille des niveaux incoherente')
+        raise ECartouche('inconsistent level sizes')
     return out
 
 
@@ -881,7 +881,7 @@ def fabriquer(gabarit_modele: bytes, gabarit_maillage: bytes, nom: str = 'ammo_b
         modelc = AW.ecrire(sc_modele, valeurs_modele(base + '.meshc', materiau, [tex['dif'], tex['nrm'], tex['mpm']]))
         fichiers += [(base + '.meshc', meshc), (base + '.modelc', modelc)]
         chemins[cle] = base + '.modelc'
-        rapport.append('{} : {} sommets, {} triangles, boite {} .. {} mm ; {} ({} octets), {} ({} octets)'.format(
+        rapport.append('{}: {} vertices, {} triangles, box {} .. {} mm; {} ({} bytes), {} ({} bytes)'.format(
             cle, t.n_sommets, t.n_indices // 3, [round(x * 1000, 2) for x in t.boite[0]],
             [round(x * 1000, 2) for x in t.boite[1]], base + '.meshc', len(meshc), base + '.modelc', len(modelc)))
     p = peindre(e, b, p_c, p_d)
@@ -890,7 +890,7 @@ def fabriquer(gabarit_modele: bytes, gabarit_maillage: bytes, nom: str = 'ammo_b
                 (tex['nrm'], ddsc_bc1(carte_normales(p.hauteur, mm_texel), couleur=False, normales=True)),
                 (tex['mpm'], ddsc_bc1(p.matiere, couleur=False))]
     for path, data in textures:
-        rapport.append('texture {} : {} x {}, BC1, 11 niveaux ({} octets)'.format(path, TEX_L, TEX_H, len(data)))
+        rapport.append('texture {}: {} x {}, BC1, 11 levels ({} bytes)'.format(path, TEX_L, TEX_H, len(data)))
     return Modele3D(textures + fichiers, chemins['cartouche'], chemins['douille'],
                     {'cartouche': m_c, 'douille': m_d}, p, rapport)
 
@@ -910,11 +910,11 @@ def verifier(m3d: Modele3D) -> List[str]:
         model = AmfModel(adf, adf.table_instance_full_values[0])
         meshc = model.mesh.decode()
         if meshc not in files:
-            raise ECartouche('{} : maillage {} absent des fichiers produits'.format(chemin, meshc))
+            raise ECartouche('{}: mesh {} missing from the produced files'.format(chemin, meshc))
         deps = MM.dependances(files[chemin])
         missing = [d for d in deps if d not in files and not d.startswith('textures/dummies/')]
         if missing:
-            raise ECartouche('{} : fichiers declares absents : {}'.format(chemin, ', '.join(missing)))
+            raise ECartouche('{}: files declared but missing: {}'.format(chemin, ', '.join(missing)))
         adf2 = AW.lire_adf(files[meshc])
         hdr = AmfMeshHeader(adf2, adf2.table_instance_full_values[0])
         buf = AmfMeshBuffers(adf2, adf2.table_instance_full_values[1])
@@ -923,29 +923,29 @@ def verifier(m3d: Modele3D) -> List[str]:
         vb = bytes(buf.vertexBuffers[0].data)
         n = mesh.vertexCount
         if n != len(m.pos) or mesh.indexCount != m.tri.size:
-            raise ECartouche('{} : nombres de sommets / indices relus differents'.format(meshc))
+            raise ECartouche('{}: numbers of vertices / indices read back differ'.format(meshc))
         attrs = {(a.usage[1], a.streamOffset): a for a in mesh.streamAttributes}
         a = attrs[(b'AmfUsage_Position', 0)]
         pos = np.frombuffer(vb, dtype='<i2', count=4 * n).reshape(n, 4)[:, :3] / 32767.0 * a.packingData[0]
         err = np.abs(pos - m.pos).max()
         if err > a.packingData[0] / 32767.0:
-            raise ECartouche('{} : positions relues a {:.2e} m des positions voulues'.format(meshc, err))
+            raise ECartouche('{}: positions read back {:.2e} m away from the wanted positions'.format(meshc, err))
         s1 = np.frombuffer(vb, dtype=np.uint8, count=20 * n, offset=8 * n).reshape(n, 20)
         f = s1[:, 8:12].copy().view('<f4')[:, 0].astype(np.float64)
         dec = np.stack([f, f / 256, f / 65536], 1)
         dec = (dec - np.floor(dec)) * 256.0 / 127.0 - 1.0          # c / 127 - 1
         dot = (dec / np.linalg.norm(dec, axis=1, keepdims=True) * m.nrm).sum(axis=1)
         if dot.min() < 0.995:
-            raise ECartouche('{} : normales relues ecartees (cos min {:.4f})'.format(meshc, dot.min()))
+            raise ECartouche('{}: normals read back differ (min cos {:.4f})'.format(meshc, dot.min()))
         uva = attrs[(b'AmfUsage_TextureCoordinate', 0)]
         uv = s1[:, 0:4].copy().view('<i2').reshape(n, 2) / 32767.0 * np.array(uva.packingData)
         if np.abs(uv - m.uv).max() > 1.5 / 32767.0:
-            raise ECartouche('{} : UV relues differentes'.format(meshc))
+            raise ECartouche('{}: UV read back differ'.format(meshc))
         idx = np.frombuffer(bytes(buf.indexBuffers[0].data), dtype='<u2')
         if not np.array_equal(idx, m.tri.reshape(-1)):
-            raise ECartouche('{} : indices relus differents'.format(meshc))
-        lines.append('relu par DECA : {} -> {} ({} sommets, ecart de position {:.1e} m, normales cos min {:.4f}) ; '
-                     'textures declarees : {}'.format(chemin, meshc, n, err, dot.min(),
+            raise ECartouche('{}: indices read back differ'.format(meshc))
+        lines.append('read back by DECA: {} -> {} ({} vertices, position error {:.1e} m, min cos of normals '
+                     '{:.4f}); declared textures: {}'.format(chemin, meshc, n, err, dot.min(),
                                                       ', '.join(d for d in deps if 'dummies' not in d)))
     for path, data in m3d.fichiers:
         if not path.endswith('.ddsc'):
@@ -959,8 +959,8 @@ def verifier(m3d: Modele3D) -> List[str]:
             dd.load_ddsc(fh, save_raw_data=True)
         d0 = np.asarray(dd.mips[0].data)[:TEX_H, :TEX_L, :3]
         if np.abs(d0.astype(int) - levels[0].astype(int)).max() > 1:
-            raise ECartouche('{} : lecture DECA differente du decodage de reference'.format(path))
-        lines.append('relu par DECA : {} ({} niveaux, {} x {})'.format(path, len(levels), TEX_L, TEX_H))
+            raise ECartouche('{}: DECA reading differs from the reference decoding'.format(path))
+        lines.append('read back by DECA: {} ({} levels, {} x {})'.format(path, len(levels), TEX_L, TEX_H))
     return lines
 
 
@@ -1073,12 +1073,12 @@ def main(argv=None):
     ap.add_argument('--icone', help='icone PNG 640 x 320 rendue a partir du modele (fond transparent)')
     args = ap.parse_args(argv)
     if not args.projet and not args.gabarits:
-        ap.error('donner le projet DECA ou --gabarits')
+        ap.error('give the DECA project or --gabarits')
     try:
         m3d = fabriquer(*lire_gabarits(args.projet, args.gabarits), nom=args.nom)
         lines = m3d.rapport + verifier(m3d)
     except (ECartouche, AW.EAmfEcriture) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     import cloner_munition as CM
     lines += CM.ecrire_fichiers(m3d.fichiers, Path(args.sortie))
     if args.apercu:
@@ -1087,8 +1087,8 @@ def main(argv=None):
     if args.icone:
         from PIL import Image
         Image.fromarray(icone(m3d), 'RGBA').save(args.icone)
-        lines.append('Icone : ' + args.icone)
-    sys.stdout.write('\n'.join(lines + ['Cartouche : ' + m3d.cartouche, 'Douille : ' + m3d.douille]) + '\n')
+        lines.append('Icon: ' + args.icone)
+    sys.stdout.write('\n'.join(lines + ['Cartridge: ' + m3d.cartouche, 'Casing: ' + m3d.douille]) + '\n')
     return 0
 
 

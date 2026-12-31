@@ -119,9 +119,9 @@ class TestInsert(unittest.TestCase):
 
     def test_refuses_without_chain_and_on_head_change(self):
         legacy = F.xlsbook(F.STATS_SHEETS, chain=False)      # longueurs et flags a la place des liens
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'chaine de relocation'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'relocation chain'):
             AE.InstanceEditor(decode(legacy), legacy, 0)
-        with self.assertRaisesRegex(X.EXls, 'chaine de relocation'):
+        with self.assertRaisesRegex(X.EXls, 'relocation chain'):
             try:
                 X.add_row(decode(legacy), legacy, SP, NEW)
             except AE.EAdfEcriture as e:
@@ -137,7 +137,7 @@ class TestInsert(unittest.TestCase):
         adf = decode(tiny)
         ed = AE.InstanceEditor(adf, tiny, 0)
         ed.grow(adf.table_instance_full_values[0].value['A'], [struct.pack('<I', 5)])
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'tete de la chaine'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'head of the relocation chain'):
             ed.result()
 
     def test_refusals(self):
@@ -147,15 +147,15 @@ class TestInsert(unittest.TestCase):
         original = data[start:start + size]
         bad_total = bytearray(data)
         struct.pack_into('<I', bad_total, AE.Header.TOTAL_POSITION, len(data) + 4)
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'taille totale'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'total size'):
             AE.insert(bytes(bad_total), 0, original + b'x')
         inside = bytearray(data)
         struct.pack_into('<I', inside, AE.Header.offset_position(0, 2), start + 8)   # StringHash dans l'instance
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'interieur'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'inside'):
             AE.insert(bytes(inside), 0, original + b'x')
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'raccourcie'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'shortened'):
             AE.insert(data, 0, original[:-1])
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'absente'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'missing'):
             AE.insert(data, 3, original)
         with self.assertRaises(AE.EAdfEcriture):
             AE.adf_base(b'RTPC' + b'\0' * 60)
@@ -164,16 +164,16 @@ class TestInsert(unittest.TestCase):
         buf = bytearray(64)
         struct.pack_into('<II', buf, 0, 40, 8)          # 0 -> 8
         struct.pack_into('<II', buf, 8, 40, 100)        # 8 -> 108 : hors de l'instance
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'hors de l'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'outside the'):
             AE.walk_chain(bytes(buf), 0)
         struct.pack_into('<II', buf, 8, 40, 6)          # lien non multiple de 4
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'invalide'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'invalid'):
             AE.walk_chain(bytes(buf), 0)
         struct.pack_into('<II', buf, 8, 40, 0)
         self.assertEqual(AE.walk_chain(bytes(buf), 0), [0, 8])
         self.assertEqual(AE.read_chain(bytes(buf), [0, 8, 24]), ([0, 8], []))   # 24 : cible 0, hors chaine
         struct.pack_into('<I', buf, 16, 40)                                      # 16 : cible non nulle, non rattache
-        with self.assertRaisesRegex(AE.EAdfEcriture, 'non rattache'):
+        with self.assertRaisesRegex(AE.EAdfEcriture, 'not attached'):
             AE.read_chain(bytes(buf), [0, 8, 16])
         self.assertEqual(AE.read_chain(bytes(buf), [0]), ([0, 8], [8]))         # 8 : en trop (ancienne copie)
 
@@ -274,13 +274,13 @@ class TestAddRow(unittest.TestCase):
 
     def test_value_errors(self):
         data = F.xlsbook(F.STATS_SHEETS)
-        with self.assertRaisesRegex(X.EXls, 'introuvable'):
+        with self.assertRaisesRegex(X.EXls, 'not found'):
             X.add_row(decode(data), data, SP, NEW, values={'calibre': '1'})
-        with self.assertRaisesRegex(X.EXls, 'nombre attendu'):
+        with self.assertRaisesRegex(X.EXls, 'number expected'):
             X.add_row(decode(data), data, SP, NEW, values={'expansion': 'beaucoup'})
-        with self.assertRaisesRegex(X.EXls, 'colonne du nom'):
+        with self.assertRaisesRegex(X.EXls, 'name column'):
             X.add_row(decode(data), data, SP, NEW, values={'name': 'x'})
-        with self.assertRaisesRegex(X.EXls, 'ambigue'):
+        with self.assertRaisesRegex(X.EXls, 'ambiguous'):
             X.add_row(decode(data), data, SP, NEW, values={'n': '1'})
 
     def test_empty_string_cell_is_copied(self):
@@ -307,7 +307,7 @@ class TestAddRow(unittest.TestCase):
     def test_two_rows_in_sequence(self):
         data = F.xlsbook(F.STATS_SHEETS, order='donnees_avant', extra_instance=True)
         out, lines = AL.add_rows(decode, data, [(SP, NEW), ('equipment_ammo_762x54r_fmj_01', 'equipment_ammo_243_test_04')])
-        self.assertEqual(len([line for line in lines if 'nouvelle ligne' in line]), 2)
+        self.assertEqual(len([line for line in lines if 'new row' in line]), 2)
         r = rows(out)
         self.assertEqual(r[-2][0], NEW)
         self.assertEqual(r[-1], ['equipment_ammo_243_test_04', '3-7', 0.5, 0.5, 'fmj'])
@@ -315,21 +315,21 @@ class TestAddRow(unittest.TestCase):
 
     def test_refusals(self):
         data = F.xlsbook(F.STATS_SHEETS)
-        with self.assertRaisesRegex(X.EXls, 'deja une ligne'):
+        with self.assertRaisesRegex(X.EXls, 'already has a row'):
             X.add_row(decode(data), data, SP, 'equipment_ammo_243_pt_01')
-        with self.assertRaisesRegex(X.EXls, 'aucune ligne'):
+        with self.assertRaisesRegex(X.EXls, 'no row'):
             X.add_row(decode(data), data, 'equipment_absent_01', NEW)
-        with self.assertRaisesRegex(X.EXls, 'identique'):
+        with self.assertRaisesRegex(X.EXls, 'identical'):
             X.add_row(decode(data), data, SP, SP)
         # modele present dans deux feuilles : la feuille doit etre precisee
         sheets = F.STATS_SHEETS + [('ammo_copy', [['name', 'x'], [SP, 1.0]])]
         data2 = F.xlsbook(sheets)
-        with self.assertRaisesRegex(X.EXls, 'preciser la feuille'):
+        with self.assertRaisesRegex(X.EXls, 'name the sheet'):
             X.add_row(decode(data2), data2, SP, NEW)
         out, plan = X.add_row(decode(data2), data2, SP, NEW, sheet_name='ammo_copy')
         X.verify(decode, data2, out, plan)
         self.assertEqual(rows(out, 2)[-1], [NEW, 1.0])
-        with self.assertRaisesRegex(X.EXls, 'pas XLSBook'):
+        with self.assertRaisesRegex(X.EXls, 'not XLSBook'):
             meta = F.xlsbook(F.STATS_SHEETS, extra_instance=True)
             X.add_row(decode(meta), meta, SP, NEW, instance=1)
 
@@ -341,7 +341,7 @@ class TestAddRow(unittest.TestCase):
         broken = bytearray(out)
         base = AE.adf_base(out) + adf.table_instance[0].offset
         struct.pack_into('<I', broken, base + chain[-2] + 4, 0)                 # chaine coupee avant le nouveau nom
-        with self.assertRaisesRegex(X.EXls, 'non rattache'):
+        with self.assertRaisesRegex(X.EXls, 'not attached'):
             X.verify(decode, data, bytes(broken), plan)
 
     def test_verify_detects_tampering(self):
@@ -438,7 +438,7 @@ class TestTools(unittest.TestCase):
                         '--sortie', str(Path(root) / 'mod4')])
             self.assertTrue((dz / 'settings' / 'hp_settings' / 'equipment_data.bin').is_file())
             report = (out2 / 'rapport_clonage.txt').read_text(encoding='utf-8')
-            self.assertIn('equipment_stats_ui : ligne ajoutee', report)
+            self.assertIn('equipment_stats_ui: row added', report)
             with self.assertRaises(SystemExit):        # modele sans ligne de stats : refus explicite
                 C.main([project, '--source', SP, '--nom', 'equipment_ammo_243_test_05', '--stats-de',
                         'equipment_absent_01', '--sortie', str(Path(root) / 'mod3')])

@@ -70,6 +70,29 @@ class TestAutomate(unittest.TestCase):
         self.assertIs(apres, avant)
         self.assertEqual(ajoutees, 0)
 
+    def test_automata_of_two_mods_are_reunited(self):
+        avant = F.automate()
+        une = AU.ajouter(avant, F.MOD, NEUF)[0]
+        autre = AU.ajouter(avant, F.MOD, NEUF + '_2')[0]
+        deux = AU.reunir(avant, [une, autre])
+        self.assertEqual(deux, AU.ajouter(une, F.MOD, NEUF + '_2')[0])
+        self.assertEqual(AU.reunir(avant, [deux, une]), deux)           # un mod a deux armes, et l'une d'elles seule
+        ailleurs = AU.ajouter(avant, F.AUTRE_MOD, NEUF)[0]
+        with self.assertRaises(EClone):                                 # meme nom, autre arme copiee
+            AU.reunir(avant, [une, ailleurs])
+        remplaces = []                                                  # la derniere l'emporte pour ce nom seul
+        reunies = AU.reunir(avant, [deux, ailleurs], remplaces)
+        self.assertEqual(remplaces, [NEUF])
+        self.assertEqual(reunies, AU.ajouter(AU.ajouter(avant, F.AUTRE_MOD, NEUF)[0], F.MOD, NEUF + '_2')[0])
+
+    def test_first_take_out_memory_is_shared(self):
+        avant = F.automate(cle=F.MOD)
+        apres, ajoutees = AU.ajouter(avant, F.MOD, NEUF)
+        self.assertEqual(ajoutees, 2)
+        self.assertEqual(vues(apres, NEUF), vues(avant, F.MOD))
+        self.assertTrue(AU.suit_une_cle(apres, F.MOD))
+        self.assertFalse(AU.suit_une_cle(apres, NEUF))
+
     def test_second_weapon_on_the_first(self):
         une = AU.ajouter(F.automate(), F.MOD, NEUF)[0]
         deux, ajoutees = AU.ajouter(une, F.MOD, NEUF + '_2')
@@ -79,9 +102,8 @@ class TestAutomate(unittest.TestCase):
 
     def test_refusals(self):
         une = AU.ajouter(F.automate(), F.MOD, NEUF)[0]
-        for quoi, octets, mot in (('nom deja pris', une, 'y est deja'),
-                                  ('condition niee', F.automate(attendus=(0,)), 'n\'est pas'),
-                                  ('cle de memoire', F.automate(cle=F.MOD), 'MOD_EQUIPPED_FIRSTTIME')):
+        for quoi, octets, mot in (('nom deja pris', une, 'already in it'),
+                                  ('condition niee', F.automate(attendus=(0,)), 'is not')):
             with self.subTest(quoi):
                 with self.assertRaisesRegex(EClone, mot):
                     AU.ajouter(octets, F.MOD, NEUF)

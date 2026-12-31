@@ -6,8 +6,8 @@ file is edited in the Ammo Workshop. An entry is either:
   * a copy of a game weapon, described in the mod file (cotw/cloner_arme.py): name, price, firing tuning, store
     stats, texts, icon, shot sound, rate of fire, ammunition and sights that fit it;
   * a custom weapon: its own 3D model (glTF exported from Blender, or .npz) on a game weapon, described by a sheet
-    file (cotw/arme_maison.py) that the workshop writes next to the mod. The sections of a sheet that the workshop
-    does not edit (animations, player gestures) are kept as they are.
+    file (cotw/arme_maison.py) that the workshop writes next to the mod. Its animations and player gestures are
+    edited in the Animations tab (deca_gui/animations_editor.py).
 "Build" rebuilds the whole mod from the game's original files, like the command line.
 """
 import copy
@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QSplitter,
     QTableView, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from . import cotw_tools, weapon_check
+from . import animations_editor, cotw_tools, weapon_check
 from .ammo_workshop import NAME_RE, find_field, icon_file, show_value, suggest_name
 from .mod_window import IMAGE_FILTER, ModWindow, TextsEditor, small_table
 
@@ -154,8 +154,9 @@ class WeaponWorkshop(ModWindow):
         import corps_arme
         import gestes_arme
         import importer_gltf
+        import joueur_arme
         self.am, self.ca, self.ig = arme_maison, cloner_arme, importer_gltf
-        self.co, self.ga = corps_arme, gestes_arme
+        self.co, self.ga, self.ja = corps_arme, gestes_arme, joueur_arme
         self._sheets: Dict[str, Sheet] = {}
         self._problems: Dict[int, List[str]] = {}
         self._tuning_rows: List[tuple] = []          # row -> (field path, key used in the mod file)
@@ -268,6 +269,9 @@ class WeaponWorkshop(ModWindow):
         self.editor_tabs.addTab(self._stats_tab(), 'Stats')
         self.editor_tabs.addTab(self._icon_tab(), 'Icon')
         self.editor_tabs.addTab(self._model_tab(), '3D model')
+        self.animations_editor = animations_editor.SheetAnimationsEditor()
+        self.animations_editor.changed.connect(self._animations_changed)
+        self.editor_tabs.addTab(self.animations_editor, 'Animations')
         self.editor_tabs.addTab(self._texts_tab(), 'Texts')
         self.problems_label = QLabel()
         self.problems_label.setWordWrap(True)
@@ -346,12 +350,37 @@ class WeaponWorkshop(ModWindow):
         w = QWidget()
         v = QVBoxLayout(w)
         note = QLabel('Items of the game that list the source weapon (ammunition, sights...). Untick those that '
-                      'should not fit the new weapon.')
+                      'should not fit the new weapon. You can also take the ammunition or the sights of other '
+                      'weapons.')
         note.setWordWrap(True)
         self.items_list = QListWidget()
         self.items_list.itemChanged.connect(self._item_toggled)
         v.addWidget(note)
         v.addWidget(self.items_list)
+        lend = QHBoxLayout()
+        self.lender_combo = QComboBox()
+        self.add_ammo_button = QPushButton('Add its ammunition')
+        self.add_sights_button = QPushButton('Add its sights')
+        self.add_sights_button.setToolTip('Placed as on that weapon: check their position in game. Fixed iron sights '
+                                          'are never taken.')
+        self.drop_lent_button = QPushButton('Remove the added ones')
+        self.add_ammo_button.clicked.connect(lambda: self._lend('munitions_de'))
+        self.add_sights_button.clicked.connect(lambda: self._lend('lunettes_de'))
+        self.drop_lent_button.clicked.connect(self._drop_lent)
+        lend.addWidget(self.lender_combo, 1)
+        for button in (self.add_ammo_button, self.add_sights_button, self.drop_lent_button):
+            lend.addWidget(button)
+        form = QFormLayout()
+        self.zeroing_combo = QComboBox()
+        self.zeroing_combo.setToolTip('Sight-in distances: take those of the weapon whose ammunition you added')
+        self.cartridge_combo = QComboBox()
+        self.cartridge_combo.setToolTip('Cartridge and casing seen on reload; only for a source that shows them')
+        form.addRow('Another weapon:', lend)
+        form.addRow('Zeroing distances of:', self.zeroing_combo)
+        form.addRow('Cartridge models of:', self.cartridge_combo)
+        for combo in (self.zeroing_combo, self.cartridge_combo):
+            combo.currentIndexChanged.connect(self._editor_changed)
+        v.addLayout(form)
         return w
 
     def _tuning_tab(self) -> QWidget:
@@ -492,13 +521,16 @@ class WeaponWorkshop(ModWindow):
     def _fill_combos(self):
         self._loading = True
         try:
-            for combo in (self.source_combo, self.sound_combo, self.icon_from_combo):
+            for combo in (self.source_combo, self.sound_combo, self.icon_from_combo, self.lender_combo,
+                          self.zeroing_combo, self.cartridge_combo):
                 combo.clear()
-            self.sound_combo.addItem('Same as the source', None)
+            for combo in (self.sound_combo, self.zeroing_combo, self.cartridge_combo):
+                combo.addItem('Same as the source', None)
             for it in sorted(self.catalogue.weapons, key=lambda x: x.name):
                 label = '{}  ({})'.format(it.name, it.display_name) if it.display_name else it.name
                 self.source_combo.addItem(label, it.name)
-                self.sound_combo.addItem(label, it.name)
+                for combo in (self.sound_combo, self.lender_combo, self.zeroing_combo, self.cartridge_combo):
+                    combo.addItem(label, it.name)
                 if it.icon:
                     self.icon_from_combo.addItem(label, it.name)
         finally:
@@ -748,16 +780,75 @@ class WeaponWorkshop(ModWindow):
         self.sights_check.setChecked(a.lunettes)
         self.shop_check.setChecked(a.stats)
 
+    def _lent_items(self, a) -> dict:
+        """{item: lending weapon} for what other weapons add to the source's own items."""
+        src = self._weapon(a.source)
+        own = set(src.listed_by) if src else set()
+        out = {}
+        for lenders, sights in ((a.munitions_de, False), (a.lunettes_de, True)):
+            for lender in lenders:
+                it = self._weapon(lender)
+                for name in (it.listed_by if it else []):
+                    if ('_sight_' in name) == sights and not (sights and '_iron_' in name) and name not in own:
+                        out.setdefault(name, lender)
+        return out
+
+    def _lend(self, field_name: str):
+        w = self.current_entry()
+        a = self.arme(w) if w is not None else None
+        lender = self.lender_combo.currentData()
+        if a is None or lender is None or lender == a.source or lender in getattr(a, field_name):
+            return
+        before = set(self._lent_items(a))
+        setattr(a, field_name, getattr(a, field_name) + [lender])
+        added = [n for n in self._lent_items(a) if n not in before]
+        if not added:
+            setattr(a, field_name, [x for x in getattr(a, field_name) if x != lender])
+            self.error_dialog('This weapon has no {} that the new weapon does not already take.'.format(
+                'sight to lend' if field_name == 'lunettes_de' else 'ammunition'))
+            return
+        if a.compatibles is not None:
+            a.compatibles = a.compatibles + added
+        self._refresh_items(a)
+        self._touched(w)
+
+    def _drop_lent(self):
+        w = self.current_entry()
+        a = self.arme(w) if w is not None else None
+        if a is None or not (a.munitions_de or a.lunettes_de):
+            return
+        lent = set(self._lent_items(a))
+        a.munitions_de, a.lunettes_de = [], []
+        a.incompatibles = [n for n in a.incompatibles if n not in lent]
+        if a.compatibles is not None:
+            a.compatibles = [n for n in a.compatibles if n not in lent]
+        self._refresh_items(a)
+        self._touched(w)
+
+    def _refresh_items(self, a):
+        loading, self._loading = self._loading, True
+        try:
+            self._show_items(a)
+        finally:
+            self._loading = loading
+
     def _show_items(self, a):
         src = self._weapon(a.source)
         listed = list(src.listed_by) if src else []
-        for name in list(a.compatibles or []) + list(a.incompatibles):
+        lent = self._lent_items(a)
+        for name in list(lent) + list(a.compatibles or []) + list(a.incompatibles):
             if name not in listed:
                 listed.append(name)
+        self._combo_select(self.zeroing_combo, a.zerotage_de)
+        self._combo_select(self.cartridge_combo, a.cartouches_de)
+        self.drop_lent_button.setEnabled(bool(a.munitions_de or a.lunettes_de))
         shown = {it.name: it.display_name for it in self.catalogue.ammo} if self.catalogue else {}
         self.items_list.clear()
         for name in listed:
-            item = QListWidgetItem('{}  ({})'.format(shown[name], name) if shown.get(name) else name)
+            text = '{}  ({})'.format(shown[name], name) if shown.get(name) else name
+            if name in lent:
+                text += '  · from {}'.format(lent[name])
+            item = QListWidgetItem(text)
             item.setData(Qt.UserRole, name)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             fits = name not in a.incompatibles and (a.compatibles is None or name in a.compatibles)
@@ -921,16 +1012,14 @@ class WeaponWorkshop(ModWindow):
     def _show_model(self, w):
         sheet = self.sheet(w)
         self.model_form.setVisible(sheet is not None)
+        self.editor_tabs.setTabEnabled(self.editor_tabs.indexOf(self.animations_editor), sheet is not None)
+        self.animations_editor.load(sheet.raw if sheet else {}, sheet.folder if sheet else '')
         if sheet is None:
             self.model_note.setText('A copy keeps the model of its source. For your own model, use "Custom weapon '
                                     'from a 3D model..." on the left.')
             return
         notes = ['Sheet: {}'.format(sheet.path),
                  'The guide for modellers is docs/en/blender-models.md in the DECA folder.']
-        kept = [k for k in ('animations', 'joueur') if k in sheet.raw]
-        if kept:
-            notes.append('The sheet also has its own {} (kept as they are).'.format(
-                ' and '.join({'animations': 'animations', 'joueur': 'player gestures'}[k] for k in kept)))
         self.model_note.setText('\n'.join(notes))
         body = sheet.raw.get('corps') or {}
         self.model_edit.setText(sheet.raw.get('geometrie', ''))
@@ -955,6 +1044,8 @@ class WeaponWorkshop(ModWindow):
         a.prix = self.price_spin.value() if self.price_check.isChecked() else None
         a.libelle = self.label_edit.text() or None
         a.son_de = self.sound_combo.currentData()
+        a.zerotage_de = self.zeroing_combo.currentData()
+        a.cartouches_de = self.cartridge_combo.currentData()
         a.cadence = round(self.rate_spin.value(), 4) if self.rate_check.isChecked() else None
         if a.cadence is None:
             a.modificateur = None
@@ -984,6 +1075,13 @@ class WeaponWorkshop(ModWindow):
         for widget in (self.stats_table, self.own_cells_check):
             widget.setEnabled(a.stats)
         self._update_icon_view(w, a)
+        self._touched(w)
+
+    def _animations_changed(self):
+        w = self.current_entry()
+        if self._loading or w is None or not w.fiche or self.sheet(w).arme is None:
+            return
+        self.animations_editor.store(self.sheet(w).raw)
         self._touched(w)
 
     def _read_tables(self, a):
@@ -1130,7 +1228,9 @@ class WeaponWorkshop(ModWindow):
         if self.catalogue is not None:
             if a.nom in self.catalogue.names():
                 out.append('This name already exists in the game.')
-            for name, what in ((a.source, 'Source'), (a.son_de, 'Shot sound'), (a.icone_de, 'Icon copied from')):
+            for name, what in [(a.source, 'Source'), (a.son_de, 'Shot sound'), (a.icone_de, 'Icon copied from'),
+                               (a.zerotage_de, 'Zeroing distances'), (a.cartouches_de, 'Cartridge models')] + [
+                                   (n, 'Ammunition or sights from') for n in a.munitions_de + a.lunettes_de]:
                 if name and self._weapon(name) is None and name not in earlier:
                     out.append('{}: {} is not a weapon of the game.'.format(what, name))
         src = self._weapon(a.source)
@@ -1149,7 +1249,7 @@ class WeaponWorkshop(ModWindow):
         if a.icone and (image is None or not os.path.isfile(image)):
             out.append('Icon image not found: {}'.format(a.icone))
         if src is not None and self.catalogue is not None:
-            ammo = {it.name for it in self.catalogue.ammo} & set(src.listed_by)
+            ammo = {it.name for it in self.catalogue.ammo} & (set(src.listed_by) | set(self._lent_items(a)))
             if ammo and ammo <= set(a.incompatibles):
                 out.append('No ammunition fits this weapon: tick at least one in "Ammo and sights".')
         if w.fiche:
@@ -1177,7 +1277,7 @@ class WeaponWorkshop(ModWindow):
             out.append('Textures folder not found: {}'.format(textures))
         elif not textures and Path(model).suffix.lower() not in GLTF:
             out.append('A .npz geometry needs a textures folder.')
-        return out
+        return out + animations_editor.problems(raw, sheet.folder, self.ja)
 
     def _refresh_problems(self):
         self._problems = {}

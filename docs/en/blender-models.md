@@ -86,7 +86,7 @@ The check needs no game file:
 
     python cotw\importer_gltf.py D:\models\rifle.glb --prefixe rifle --sortie D:\models\check
 
-It prints the size of the model, the vertex count per material, each part with its bone, and writes the textures as the game will get them (messages are in French).
+It prints the size of the model, the vertex count per material, each part with its bone, and writes the textures as the game will get them.
 
 The weapon **sheet** is a JSON file next to the model, `rifle.json`:
 

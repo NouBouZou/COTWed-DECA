@@ -180,8 +180,8 @@ class Geometrie(Base):
         m = self.importer(s)
         np.testing.assert_allclose(m.bouche, (0.05, -0.8))
         texte = '\n'.join(m.rapport)
-        self.assertIn('matiere metal : 4 sommets', texte)
-        self.assertIn('UV en miroir', texte)
+        self.assertIn('material metal: 4 vertices', texte)
+        self.assertIn('mirrored UV', texte)
         self.assertNotIn('surprenante', texte)
 
     def test_refus(self):
@@ -191,15 +191,15 @@ class Geometrie(Base):
             s.noeud('piece', mesh=s.maillage(mat, **kw))
             with self.assertRaisesRegex(IG.EImport, motif):
                 self.importer(s)
-        refus('sans UV', uv=None)
-        refus('sans normales', normales=None)
-        refus('pas de materiau', sans_materiau=True)
+        refus('no UV', uv=None)
+        refus('no normals', normales=None)
+        refus('no material', sans_materiau=True)
         s = Scene()
         s.noeud('a', mesh=s.maillage(s.materiau('metal')))
         s.noeud('b', mesh=s.maillage(s.materiau('metal.001', couleur=(1, 0, 0))))
-        with self.assertRaisesRegex(IG.EImport, 'deux materiaux differents'):
+        with self.assertRaisesRegex(IG.EImport, 'two different materials'):
             self.importer(s)
-        with self.assertRaisesRegex(IG.EImport, 'introuvable'):
+        with self.assertRaisesRegex(IG.EImport, 'not found'):
             IG.importer(self.d / 'absent.glb', 'x')
         (self.d / 'casse.glb').write_bytes(b'pas un glb')
         with self.assertRaises(IG.EImport):
@@ -213,7 +213,7 @@ class Geometrie(Base):
     def test_message_pour_l_interface(self):
         with self.assertRaises(IG.EImport) as e:
             IG._matiere(None, 'x')
-        self.assertIn('matiere', str(e.exception))
+        self.assertIn('material', str(e.exception))
         self.assertIn('no material', e.exception.english)
 
 
@@ -264,7 +264,7 @@ class Fiche(Base):
         dits = []
         corps, geo, textures = AM.charger_corps(fiche, dire=dits.append)
         self.assertEqual((corps.y_bouche, corps.z_bouche), (0.05, -0.8))
-        self.assertIn('texture reprise du dossier de la fiche : fusil_metal_rgb.png', dits)
+        self.assertIn('texture taken from the folder of the sheet: fusil_metal_rgb.png', dits)
         chemins = sorted(c.rsplit('/', 1)[-1] for c in textures)
         self.assertEqual(len(chemins), 8)                                  # 4 textures, .ddsc et .hmddsc
         self.assertTrue(all(textures.values()))
@@ -283,7 +283,7 @@ class Fiche(Base):
     def test_la_fiche_passe_avant_le_modele(self):
         fiche = self.fiche(z_bouche=-0.7)
         (self.d / 'drop').mkdir()
-        with self.assertRaisesRegex(CO.ECorps, 'texture introuvable'):
+        with self.assertRaisesRegex(CO.ECorps, 'texture not found'):
             AM.charger_corps(fiche, self.d / 'drop', dire=lambda t: None)
         textures = {}
         for m, s in (('metal', s) for s in ('dif', 'nrm', 'mpm', 'rgb')):
@@ -308,7 +308,7 @@ class LigneDeCommande(Base):
             self.assertEqual(str(z['canon.mat']), 'fusil_metal')
         self.assertEqual(sorted(p.name for p in (self.d / 'out' / 'textures').iterdir()),
                          ['fusil_metal_{}.png'.format(s) for s in ('dif', 'mpm', 'nrm', 'rgb')])
-        self.assertIn('canon : 2 triangles', sortie.getvalue())
+        self.assertIn('canon: 2 triangles', sortie.getvalue())
         with self.assertRaises(SystemExit):
             IG.main([str(self.d / 'rien.glb'), '--prefixe', 'fusil', '--sortie', str(self.d / 'out')])
         with self.assertRaises(SystemExit):

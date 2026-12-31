@@ -78,7 +78,7 @@ def _formats():
 def tuning_index(adf) -> int:
     found = [i for i, ins in enumerate(adf.table_instance) if ins.type_hash == TUNING_TYPE]
     if len(found) != 1:
-        raise EAmmotune('{} instance(s) AmmunitionTuning (type 0x{:08x}), 1 attendue'.format(len(found), TUNING_TYPE))
+        raise EAmmotune('{} AmmunitionTuning instance(s) (type 0x{:08x}), 1 expected'.format(len(found), TUNING_TYPE))
     return found[0]
 
 
@@ -91,7 +91,7 @@ def champs(adf) -> List[Champ]:
     def walk(type_hash: int, prefix: str, base: int, depth: int):
         td = types.get(type_hash)
         if td is None or td.metatype != STRUCT_META or depth > 8:
-            raise EAmmotune('type 0x{:08x} : structure attendue'.format(type_hash))
+            raise EAmmotune('type 0x{:08x}: structure expected'.format(type_hash))
         for m in td.members:
             path = prefix + m.name_utf8
             if m.type_hash in formats:
@@ -121,8 +121,8 @@ def resolve(fields: Sequence[Champ], name: str) -> Champ:
     if len(last) == 1:
         return last[0]
     if len(last) > 1:
-        raise EAmmotune('champ "{}" ambigu : {}'.format(name, ', '.join(c.chemin for c in last)))
-    raise EAmmotune('champ "{}" inconnu ; champs : {}'.format(name, ', '.join(c.chemin for c in fields)))
+        raise EAmmotune('field "{}" ambiguous: {}'.format(name, ', '.join(c.chemin for c in last)))
+    raise EAmmotune('unknown field "{}"; fields: {}'.format(name, ', '.join(c.chemin for c in fields)))
 
 
 def parse_value(c: Champ, text: str):
@@ -137,13 +137,13 @@ def parse_value(c: Champ, text: str):
             return v
         v = int(t, 0)
     except ValueError:
-        raise EAmmotune('{} : valeur "{}" invalide ({} attendu)'.format(
-            c.chemin, text, 'nombre' if c.genre == 'reel' else 'entier, ou 0x... pour un hash'))
+        raise EAmmotune('{}: invalid value "{}" ({} expected)'.format(
+            c.chemin, text, 'nombre' if c.genre == 'reel' else 'integer, or 0x... for a hash'))
     size = struct.calcsize(c.fmt)
     signed = c.fmt[-1].islower()
     lo, hi = (-(1 << (8 * size - 1)), (1 << (8 * size - 1)) - 1) if signed else (0, (1 << (8 * size)) - 1)
     if not lo <= v <= hi:
-        raise EAmmotune('{} : {} hors de l\'intervalle [{}, {}]'.format(c.chemin, v, lo, hi))
+        raise EAmmotune('{}: {} outside the range [{}, {}]'.format(c.chemin, v, lo, hi))
     return v
 
 
@@ -158,16 +158,16 @@ def parse_classes(text) -> List[int]:
             try:
                 lo, hi = int(a), int(b)
             except ValueError:
-                raise EAmmotune('classes "{}" : forme "3-6" ou "3;4;5;6" attendue'.format(text))
+                raise EAmmotune('classes "{}": form "3-6" or "3;4;5;6" expected'.format(text))
             items = list(range(lo, hi + 1))
         else:
             items = [x for x in t.split(';') if x.strip()]
     try:
         levels = [int(x) for x in items]
     except (TypeError, ValueError):
-        raise EAmmotune('classes "{}" : entiers attendus'.format(text))
+        raise EAmmotune('classes "{}": integers expected'.format(text))
     if not levels or any(not CLASS_MIN <= v <= CLASS_MAX for v in levels):
-        raise EAmmotune('classes "{}" : au moins une, chacune de {} a {}'.format(text, CLASS_MIN, CLASS_MAX))
+        raise EAmmotune('classes "{}": at least one, each from {} to {}'.format(text, CLASS_MIN, CLASS_MAX))
     return levels
 
 
@@ -197,7 +197,7 @@ def modifier(data: bytes, valeurs: Dict[str, str], classes=None) -> Tuple[bytes,
     for name, text in valeurs.items():
         c = resolve(fields, name)
         if c.chemin in wanted:
-            raise EAmmotune('champ "{}" donne deux fois'.format(c.chemin))
+            raise EAmmotune('field "{}" given twice'.format(c.chemin))
         wanted[c.chemin] = parse_value(c, text)
     by_path = {c.chemin: c for c in fields}
     out = bytearray(data)
@@ -207,14 +207,14 @@ def modifier(data: bytes, valeurs: Dict[str, str], classes=None) -> Tuple[bytes,
         c = by_path[path]
         struct.pack_into(c.fmt, out, start + c.offset, v)
         new = struct.unpack_from(c.fmt, out, start + c.offset)[0]
-        lines.append('balistique : {} : {} -> {}'.format(path, _show(c, old_values[path]), _show(c, new)))
+        lines.append('ballistics: {}: {} -> {}'.format(path, _show(c, old_values[path]), _show(c, new)))
     levels = parse_classes(classes) if classes is not None else None
     if levels is not None:
         if not old_levels:
             # tableau vide (cible 0) : l'instance n'a alors aucun champ pointeur, donc pas de chaine de relocation ;
             # on ignore ou le jeu en noterait la tete (releve 2026-10-06 : clay_pigeon, 22_hp, 50_jhp, 762x54r_fmj)
-            raise EAmmotune('classes : ce reglage n\'en a aucune ; en ajouter n\'est pas pris en charge (pas de chaine '
-                            'de relocation a laquelle rattacher le tableau) : partir d\'une munition qui en a')
+            raise EAmmotune('classes: this tuning has none; adding some is not supported (no relocation chain to '
+                            'attach the array to): start from an ammunition that has some')
         if len(levels) <= len(old_levels):
             # sur place : memes octets, nombre d'elements mis a jour ; un element en trop reste en place, inutilise
             ed = AE.InstanceEditor(adf, bytes(out), i)
@@ -229,8 +229,8 @@ def modifier(data: bytes, valeurs: Dict[str, str], classes=None) -> Tuple[bytes,
             try:
                 out = bytearray(ed.result())
             except AE.EAdfEcriture as e:
-                raise EAmmotune('classes : {}'.format(e))
-        lines.append('balistique : {} : {} -> {}'.format(CLASSES, ';'.join(map(str, old_levels)), ';'.join(map(str, levels))))
+                raise EAmmotune('classes: {}'.format(e))
+        lines.append('ballistics: {}: {} -> {}'.format(CLASSES, ';'.join(map(str, old_levels)), ';'.join(map(str, levels))))
     result = bytes(out)
     verifier(data, result, wanted, levels)
     return result, lines
@@ -250,7 +250,7 @@ def verifier(old: bytes, new: bytes, wanted: Dict[str, object], levels: Optional
     tete ; instance et types inchanges."""
     a, b = decode(old), decode(new)
     if len(a.table_instance) != len(b.table_instance) or len(a.table_typedef) != len(b.table_typedef):
-        raise EAmmotune('verification : instances ou types differents')
+        raise EAmmotune('check: instances or types differ')
     ov, ol, fields = lire(old)
     nv, nl, _f = lire(new)
     for c in fields:
@@ -258,20 +258,20 @@ def verifier(old: bytes, new: bytes, wanted: Dict[str, object], levels: Optional
         if c.genre == 'reel' and c.fmt == '<f':
             expect = _f32(expect)
         if nv[c.chemin] != expect and not (isinstance(expect, float) and math.isnan(expect)):
-            raise EAmmotune('verification : {} vaut {} au lieu de {}'.format(c.chemin, nv[c.chemin], expect))
+            raise EAmmotune('check: {} is {} instead of {}'.format(c.chemin, nv[c.chemin], expect))
     if nl != (levels if levels is not None else ol):
-        raise EAmmotune('verification : classes {} au lieu de {}'.format(nl, levels if levels is not None else ol))
+        raise EAmmotune('check: classes {} instead of {}'.format(nl, levels if levels is not None else ol))
     i = tuning_index(a)
     for j in range(len(a.table_instance)):
         if j != i and AE.normalize(AE.plain_values(a, j)) != AE.normalize(AE.plain_values(b, j)):
-            raise EAmmotune('verification : instance {} modifiee'.format(j))
+            raise EAmmotune('check: instance {} changed'.format(j))
         if a.table_instance[j].name != b.table_instance[j].name or a.table_instance[j].type_hash != b.table_instance[j].type_hash:
-            raise EAmmotune('verification : instance {} renommee ou retypee'.format(j))
+            raise EAmmotune('check: instance {} renamed or retyped'.format(j))
     try:
         head = AE.verify_chain(a, old, i)
         AE.verify_chain(b, new, i, head[0] if head else None)
     except AE.EAdfEcriture as e:
-        raise EAmmotune('verification : {}'.format(e))
+        raise EAmmotune('check: {}'.format(e))
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +290,7 @@ def entree_reglage(sarc) -> int:
         except Exception:
             continue
     if len(found) != 1:
-        raise EAmmotune('{} reglage(s) balistique(s) dans l\'entite, 1 attendu'.format(len(found)))
+        raise EAmmotune('{} ballistic tuning(s) in the entity, 1 expected'.format(len(found)))
     return found[0]
 
 
@@ -304,7 +304,7 @@ def modifier_entite(ee: bytes, valeurs: Dict[str, str], classes=None) -> Tuple[b
                S.Entry(e.path, new_tune if j == k else e.data, len(new_tune) if j == k else len(e.data))
                for j, e in enumerate(s.entries)]
     out = S.reecrire(s.version, entries, EAmmotune)
-    return out, ['{} : {}'.format(s.entries[k].path, line) for line in lines]
+    return out, ['{}: {}'.format(s.entries[k].path, line) for line in lines]
 
 
 def lire_entite(ee: bytes) -> Tuple[str, Dict[str, object], List[int], List[Champ]]:
@@ -336,15 +336,15 @@ def main(argv=None):
     try:
         _, entry = C.find_item(W.rtpc_from_bytes(sp_bytes).root_node, args.objet, C.H_SPAWN_NAME)
     except C.EClone as e:
-        raise SystemExit('ERREUR : spawn_ammunition_defs : {}'.format(e))
+        raise SystemExit('ERROR: spawn_ammunition_defs: {}'.format(e))
     entity = bytes(W.node_get_prop(entry, C.H_ENTITY).data).decode('utf-8').replace('\\', '/')
     ee, src = C.load(vfs, base, entity)
     try:
         path, values, levels, fields = lire_entite(ee)
     except EAmmotune as e:
-        raise SystemExit('ERREUR : {}'.format(e))
-    print('{} : {}'.format(args.objet, path))
-    print('Origine : {}'.format(src))
+        raise SystemExit('ERROR: {}'.format(e))
+    print('{}: {}'.format(args.objet, path))
+    print('Origin: {}'.format(src))
     print('  {:<40} {}'.format(CLASSES, ';'.join(map(str, levels))))
     for c in fields:
         print('  {:<40} {:<14} ({})'.format(c.chemin, _show(c, values[c.chemin]), c.genre))

@@ -40,14 +40,14 @@ class EnvironmentHintTest(unittest.TestCase):
     def test_venv_absent(self):
         text = self.hint(self.root / 'ailleurs')
         self.assertIn("No module named 'deca'", text)
-        self.assertIn("n'existe pas", text)
+        self.assertIn('does not exist', text)
         self.assertIn('3.12 -m venv venv', text)
         self.assertIn('-e python', text)
 
     def test_venv_pas_active(self):
         (self.root / 'venv').mkdir()
         text = self.hint(self.root / 'ailleurs')
-        self.assertIn("n'est pas active", text)
+        self.assertIn('is not activated', text)
         self.assertIn('activate', text)
         self.assertNotIn('pip install', text)
 
@@ -71,8 +71,8 @@ class EnvironmentHintTest(unittest.TestCase):
             sys.meta_path.remove(blocker)
             sys.modules.update(saved)
         message = str(ctx.exception.code)
-        self.assertTrue(message.startswith("ERREUR : No module named 'deca'"), message)
-        self.assertIn("n'existe pas", message)
+        self.assertTrue(message.startswith("ERROR: No module named 'deca'"), message)
+        self.assertIn('does not exist', message)
 
 
 if __name__ == '__main__':

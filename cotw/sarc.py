@@ -65,12 +65,12 @@ class Sarc:
 
 def parse(data: bytes) -> Sarc:
     if len(data) < HEADER or data[4:8] != b'SARC':
-        raise ESarc('pas un SARC (magic "SARC" absent)')
+        raise ESarc('not a SARC (magic "SARC" missing)')
     raw = FileSarc()
     try:
         raw.header_deserialize(io.BytesIO(data))
     except AssertionError as e:
-        raise ESarc('en-tete SARC refuse par DECA ({})'.format(e or 'assertion'))
+        raise ESarc('SARC header refused by DECA ({})'.format(e or 'assertion'))
     entries = []
     for e in raw.entries:
         path = e.v_path.decode('utf-8', 'replace') if isinstance(e.v_path, bytes) else str(e.v_path)
@@ -78,7 +78,7 @@ def parse(data: bytes) -> Sarc:
             entries.append(Entry(path, None, e.length, 0))
         else:
             if e.offset + e.length > len(data):
-                raise ESarc('entree {} hors du fichier'.format(path))
+                raise ESarc('entry {} outside the file'.format(path))
             entries.append(Entry(path, data[e.offset:e.offset + e.length], e.length, e.offset))
     return Sarc(raw.ver2, entries, raw.dir_block_len)
 
@@ -98,7 +98,7 @@ def build(sarc: Sarc, bloc: int = BLOC_JEU) -> Tuple[bytes, List[int]]:
     try:
         raw.header_serialize(ArchiveFile(out), bloc)  # pas de "with" : ArchiveFile fermerait le BytesIO
     except NotImplementedError as e:
-        raise ESarc('archive refusee : une entree depasse {} Mo ({})'.format(bloc >> 20, e))
+        raise ESarc('archive refused: an entry is larger than {} MB ({})'.format(bloc >> 20, e))
     buf = bytearray(out.getvalue())
     for e, es in zip(sarc.entries, raw.entries):
         if e.is_link:
@@ -121,7 +121,7 @@ def verifier_chargement(data: bytes, bloc: int = BLOC_DROPZONE) -> List[int]:
                      + struct.unpack_from('<II', data, p + 4 + n))
         p += 12 + n
     if p > bloc:
-        raise ESarc('table des entrees plus longue que le premier morceau')
+        raise ESarc('entry table longer than the first chunk')
     faites, nombres = 0, []
     for debut in range(0, len(data), bloc):
         bout, loin, n = min(debut + bloc, len(data)), 0, 0
@@ -132,11 +132,11 @@ def verifier_chargement(data: bytes, bloc: int = BLOC_DROPZONE) -> List[int]:
                 break
         for nom, offset, taille in table[faites:faites + n]:
             if offset and not debut <= offset <= offset + taille <= bout:
-                raise ESarc('{} a cheval sur deux morceaux de {} Mo : le jeu planterait'.format(nom, bloc >> 20))
+                raise ESarc('{} straddles two chunks of {} MB: the game would crash'.format(nom, bloc >> 20))
         faites += n
         nombres.append(n)
     if faites != len(table):
-        raise ESarc('le jeu ne prendrait que {} entrees sur {}'.format(faites, len(table)))
+        raise ESarc('the game would only take {} entries out of {}'.format(faites, len(table)))
     return nombres
 
 
@@ -150,17 +150,17 @@ def reecrire(version: int, entries: List[Entry], erreur: Type[Exception] = ESarc
             verifier_chargement(out)
         relu = parse(out)
     except ESarc as e:
-        raise erreur('verification : entite reecrite illisible ({})'.format(e))
+        raise erreur('check: rewritten entity unreadable ({})'.format(e))
     if relu.version != version or len(relu.entries) != len(entries):
-        raise erreur('verification : nombre d\'entrees ou version de l\'entite differents')
+        raise erreur('check: number of entries or version of the entity differ')
     for x, y in zip(entries, relu.entries):
         if x.path != y.path or x.is_link != y.is_link:
-            raise erreur('verification : entree {} devenue {}'.format(x.path, y.path))
+            raise erreur('check: entry {} became {}'.format(x.path, y.path))
         if x.is_link:
             if x.length != y.length:
-                raise erreur('verification : taille du lien {} modifiee'.format(x.path))
+                raise erreur('check: size of link {} changed'.format(x.path))
         elif x.data != y.data:
-            raise erreur('verification : entree {} modifiee'.format(x.path))
+            raise erreur('check: entry {} changed'.format(x.path))
     return out
 
 
@@ -182,7 +182,8 @@ def roundtrip(data: bytes) -> RoundTrip:
         return RoundTrip(True, 'identique', '', s.version, len(s.entries), links)
     for e, off in zip(s.entries, offsets):
         if not e.is_link and e.offset != off:
-            return RoundTrip(False, 'decalage', '{} : offset original 0x{:x}, reecrit 0x{:x} (original multiple de {})'.format(
+            return RoundTrip(False, 'decalage', '{}: original offset 0x{:x}, rewritten 0x{:x} (original multiple '
+                                                'of {})'.format(
                 e.path, e.offset, off, largest_pow2_divisor(e.offset)), s.version, len(s.entries), links)
     common = min(len(data), len(rebuilt))
     first = next((i for i in range(common) if data[i] != rebuilt[i]), None)
@@ -190,11 +191,11 @@ def roundtrip(data: bytes) -> RoundTrip:
         tail = data[common:] if len(data) > len(rebuilt) else rebuilt[common:]
         who = 'original' if len(data) > len(rebuilt) else 'reecriture'
         values = sorted(set(tail))
-        return RoundTrip(False, 'fin', '{} plus long de {} octets (valeurs {}) ; original multiple de {}'.format(
+        return RoundTrip(False, 'fin', '{} longer by {} bytes (values {}); original multiple of {}'.format(
             who, len(tail), values[:4], largest_pow2_divisor(len(data))), s.version, len(s.entries), links)
     data_start = HEADER + s.dir_block_len
     category = 'en-tete' if first < data_start else 'donnees'
-    return RoundTrip(False, category, 'premier ecart a 0x{:x} : original {:02x}, reecrit {:02x}'.format(
+    return RoundTrip(False, category, 'first difference at 0x{:x}: original {:02x}, rewritten {:02x}'.format(
         first, data[first], rebuilt[first]), s.version, len(s.entries), links)
 
 

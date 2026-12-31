@@ -12,8 +12,8 @@ Every setting is the one validated in game up to test14 (research log, 2026-10-0
 Ballistics (test15: changed tuning accepted by the game) and own icon (test16) are edited too: fields and animal
 classes of the .ammotunec of the own entity (cotw/ammotune.py), icon copied from another ammo or made from an image
 (cotw/icone.py). The Model tab edits the cartridge model (test18, test19: models of another ammo or own .modelc
-files, conversion of the weapons), the spawn tags and the folder of the mod's own files ("assets"). Only entity_path
-is not editable: it is kept as it is when the mod is saved.
+files, conversion of the weapons), the spawn tags and the folder of the mod's own files ("assets"). With the source's
+entity, entity_path (General tab) can name another entity file.
 
 Threads: the catalogue and the build run in background threads (string_ids takes about 40 s on the game file),
 each with its own database connection; the GUI thread never shares one with them.
@@ -257,6 +257,8 @@ def icon_problems(mod, index: int, catalogue, folder: Optional[str]) -> List[str
 def model_problems(m, cm) -> List[str]:
     """Cartridge model and spawn tags of an entry (the rules of Munition.valider, worded for the editor)."""
     problems = []
+    if m.entite_chemin and not m.entite_chemin.endswith('.ee'):
+        problems.append('Entity path: expected a game path ending in .ee (General tab).')
     declares = bool(m.modele_de or m.modele or m.modele_douille)
     if declares and m.entite != cm.ENTITE_PROPRE:
         problems.append('Model: needs "Own entity" (General tab); the model is declared in the ammo\'s own entity.')
@@ -547,6 +549,10 @@ class AmmoWorkshop(ModWindow):
         self.entity_combo = QComboBox()
         for key, text in ENTITY_CHOICES:
             self.entity_combo.addItem(text, key)
+        self.entity_path_edit = QLineEdit()
+        self.entity_path_edit.setPlaceholderText("Empty: the source's entity")
+        self.entity_path_edit.setToolTip('Only with "Source entity": game path of another entity the new ammo points '
+                                         'to, e.g. editor/entities/.../name.ee')
         self.fields_table = small_table(['Field', 'Value'])
         self.fields_add = QPushButton('Add field')
         self.fields_add.clicked.connect(lambda: self._add_table_row(self.fields_table, ['locked', '']))
@@ -564,11 +570,13 @@ class AmmoWorkshop(ModWindow):
         form.addRow('Price:', price_row)
         form.addRow('Label:', self.label_edit)
         form.addRow('Entity (.ee):', self.entity_combo)
+        form.addRow('Entity path:', self.entity_path_edit)
         form.addRow(QLabel('Other fields of the new ammo (name or 0x hash, keeps the field\'s type):'))
         form.addRow(self.fields_table)
         form.addRow(fb)
-        for sig in (self.name_edit.textChanged, self.label_edit.textChanged):
+        for sig in (self.name_edit.textChanged, self.label_edit.textChanged, self.entity_path_edit.textChanged):
             sig.connect(self._editor_changed)
+        self.entity_combo.currentIndexChanged.connect(self._update_entity_path)
         self.source_combo.currentIndexChanged.connect(self._editor_changed)
         self.price_check.toggled.connect(self._editor_changed)
         self.price_check.toggled.connect(self.price_spin.setEnabled)
@@ -576,6 +584,9 @@ class AmmoWorkshop(ModWindow):
         self.entity_combo.currentIndexChanged.connect(self._editor_changed)
         self.fields_table.itemChanged.connect(lambda _i: self._editor_changed())
         return w
+
+    def _update_entity_path(self):
+        self.entity_path_edit.setEnabled(self.entity_combo.currentData() == self.cm.ENTITE_SOURCE)
 
     def _weapons_tab(self) -> QWidget:
         w = QWidget()
@@ -1058,6 +1069,8 @@ class AmmoWorkshop(ModWindow):
             self.price_spin.setValue(m.prix if m.prix is not None else (src.price or 0 if src else 0))
             self.label_edit.setText(m.libelle or '')
             self.entity_combo.setCurrentIndex(max(0, self.entity_combo.findData(m.entite)))
+            self.entity_path_edit.setText(m.entite_chemin or '')
+            self._update_entity_path()
             self.fields_table.setRowCount(0)
             for spec in m.champs:
                 f, _, v = spec.partition('=')
@@ -1468,6 +1481,8 @@ class AmmoWorkshop(ModWindow):
         m.prix = self.price_spin.value() if self.price_check.isChecked() else None
         m.libelle = self.label_edit.text() or None
         m.entite = self.entity_combo.currentData()
+        path = self.entity_path_edit.text().strip().replace('\\', '/')
+        m.entite_chemin = path or None if m.entite == self.cm.ENTITE_SOURCE else None
         m.champs = ['{}={}'.format(self._cell(self.fields_table, r, 0), self._cell(self.fields_table, r, 1))
                     for r in range(self.fields_table.rowCount()) if self._cell(self.fields_table, r, 0)]
         m.armes = None if self.same_weapons_check.isChecked() else list(self._weapon_order)

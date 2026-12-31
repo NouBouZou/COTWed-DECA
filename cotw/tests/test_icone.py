@@ -78,10 +78,10 @@ class TestFormat(unittest.TestCase):
         bad_mips[21] = 5                       # 7 niveaux dont 5 dans le fichier : le reste dans un .hmddsc
         flags = bytearray(good)
         flags[18] = 1
-        for data, message in ((b'DDS ' + good[4:], 'pas une texture AVTX'),
-                              (good + b'\0', 'taille'),
+        for data, message in ((b'DDS ' + good[4:], 'not an AVTX texture'),
+                              (good + b'\0', 'size'),
                               (bytes(bad_mips), '.hmddsc'),
-                              (bytes(flags), 'non prise en charge')):
+                              (bytes(flags), 'not handled')):
             with self.subTest(message=message):
                 with self.assertRaises(I.EIcone) as ctx:
                     I.forme(data)
@@ -163,8 +163,8 @@ class TestFabriquer(unittest.TestCase):
         out, lines = I.fabriquer(str(image), self.modele)
         self.assertEqual(out[:128], self.modele[:128])
         self.assertEqual(len(out), len(self.modele))
-        self.assertIn('mise a 64x32', '\n'.join(lines))
-        self.assertIn('lecture DECA concordante', lines[-1])
+        self.assertIn('scaled to 64x32', '\n'.join(lines))
+        self.assertIn('DECA reading agrees', lines[-1])
         levels = I.lire(out)
         self.assertEqual([lv.shape[:2] for lv in levels], [(32, 64), (16, 32), (8, 16), (4, 8), (2, 4), (1, 2), (1, 1)])
 
@@ -176,13 +176,13 @@ class TestFabriquer(unittest.TestCase):
         self.assertTrue((top[:, :16, 3] == 0).all() and (top[:, 48:, 3] == 0).all())
         self.assertTrue((top[:, 16:48, 3] == 255).all())
         self.assertTrue((top[:, 16:48, :3] == (255, 0, 0)).all())
-        self.assertIn('centree dans 64x32', '\n'.join(lines))
+        self.assertIn('centred in 64x32', '\n'.join(lines))
 
     def test_image_without_alpha_noted(self):
         from PIL import Image
         Image.new('RGB', (64, 32), (0, 0, 255)).save(str(self.tmp / 'rgb.png'))
         _, lines = I.fabriquer(str(self.tmp / 'rgb.png'), self.modele)
-        self.assertIn('sans transparence', '\n'.join(lines))
+        self.assertIn('without transparency', '\n'.join(lines))
 
     def test_control_detects_bad_body(self):
         rgba, _ = I.preparer(png(self.tmp / 'a.png', T.cartouches(64, 32)), 64, 32)
@@ -194,7 +194,7 @@ class TestFabriquer(unittest.TestCase):
             bad[i + 8:i + 16] = bytes(8)
         with self.assertRaises(I.EIcone) as ctx:
             I.controler(bytes(bad), self.modele, levels)
-        self.assertIn('niveau 0', str(ctx.exception))
+        self.assertIn('level 0', str(ctx.exception))
 
     def test_model_not_bc3_refused(self):
         other = bytearray(self.modele)
@@ -209,7 +209,7 @@ class TestFabriquer(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             I.main(['fabriquer', str(image), '--modele', str(self.tmp / 'modele.ddsc'), '--sortie', str(self.tmp / 'b.ddsc')])
             I.main(['lire', str(self.tmp / 'b.ddsc'), '--png', str(self.tmp / 'b.png')])
-        self.assertIn('64x32, format DXGI 77, 7 niveaux', out.getvalue())
+        self.assertIn('64x32, BC3, 7 levels', out.getvalue())
         self.assertTrue((self.tmp / 'b.png').is_file())
 
 
@@ -243,7 +243,7 @@ class TestIconPath(unittest.TestCase):
                                              'textures\\ui\\items\\ammo\\{}_alpha.ddsc'.format(SP).encode())])
         with self.assertRaises(CM.EClone) as ctx:
             CM.own_icon(Vfs(), None, item, CM.Munition(SP, NEW, icone_de=S270), None)
-        self.assertIn('serait remplace', str(ctx.exception))
+        self.assertIn('would be replaced', str(ctx.exception))
 
 
 class Demo:
@@ -316,9 +316,9 @@ class TestClone(unittest.TestCase):
     def test_refusals(self):
         CM = self.CM
         image = png(self.tmp / 'icone.png', T.cartouches(64, 32))
-        for kw, message in (({'icone': str(image), 'icone_de': S270}, 'incompatibles'),
-                            ({'icone': str(self.tmp / 'absente.png')}, 'introuvable'),
-                            ({'icone_de': 'equipment_ammo_absente_01'}, 'introuvable')):
+        for kw, message in (({'icone': str(image), 'icone_de': S270}, 'exclude each other'),
+                            ({'icone': str(self.tmp / 'absente.png')}, 'not found'),
+                            ({'icone_de': 'equipment_ammo_absente_01'}, 'not found')):
             with self.subTest(message=message):
                 with self.assertRaises(CM.EClone) as ctx:
                     self.build(**kw)
@@ -326,7 +326,7 @@ class TestClone(unittest.TestCase):
         (self.tmp / 'pas_une_image.png').write_bytes(b'texte')
         with self.assertRaises(CM.EClone) as ctx:
             self.build(icone=str(self.tmp / 'pas_une_image.png'))
-        self.assertIn('illisible', str(ctx.exception))
+        self.assertIn('unreadable', str(ctx.exception))
 
     def test_cli_equals_mod_with_relative_path(self):
         CM, CMOD = self.CM, self.CMOD
@@ -338,7 +338,7 @@ class TestClone(unittest.TestCase):
                      '--icone', str(self.tmp / 'mod' / 'icones' / 'a.png'), '--sortie', str(self.tmp / 'cli')])
             CM.main([self.project, '--source', SP, '--nom', 'equipment_ammo_243_icone_02', '--entite-propre',
                      '--icone-de', S270, '--base', str(self.tmp / 'cli' / 'dropzone'), '--sortie', str(self.tmp / 'cli2')])
-        self.assertIn('icone fabriquee depuis', out.getvalue())
+        self.assertIn('icon made from', out.getvalue())
         mod = self.tmp / 'mod' / 'm.cotwmod.json'
         mod.write_text(json.dumps({'format': CMOD.FORMAT, 'version': CMOD.VERSION, 'name': 'icones', 'ammo': [
             {'source': SP, 'name': NEW, 'entity': 'own', 'icon': 'icones/a.png'},
@@ -362,7 +362,7 @@ class TestClone(unittest.TestCase):
         self.assertEqual(CMOD.to_dict(mf)['ammo'][1]['icon_from'], S270)
         with self.assertRaises(CMOD.EMod) as ctx:
             CMOD.construire(self.vfs, CMOD.from_dict(CMOD.to_dict(mf)))
-        self.assertIn('jamais enregistre', str(ctx.exception))
+        self.assertIn('never saved', str(ctx.exception))
 
 
 if __name__ == '__main__':

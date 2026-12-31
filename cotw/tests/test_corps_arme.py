@@ -144,7 +144,7 @@ class TestSommets(unittest.TestCase):
         self.assertAlmostEqual(float(s['p'][:, 1].max()), 1.0)
         self.assertTrue(np.allclose(s['n'], [0, 0, 1]))                    # normale (0, -1, 0) -> (0, 0, 1)
         self.assertTrue((s['os'] == [2, 0, 0, 0]).all() and (s['parts'] == [255, 0, 0, 0]).all())
-        self.assertIn('4 sommets, 2 triangles', log[0])
+        self.assertIn('4 vertices, 2 triangles', log[0])
 
     def test_tangents_are_unit_and_orthogonal_to_normals(self):
         s = CA.sommets(geometrie(), 'metal', 'x', OS)
@@ -161,9 +161,9 @@ class TestSommets(unittest.TestCase):
     def test_refusals(self):
         with self.assertRaises(CA.ECorps):
             CA.sommets(geometrie(), 'metal', 'autre', OS)                   # aucune piece de cette matiere
-        for autres, mot in (({'carre.os': np.array('os_inconnu')}, 'inconnu'), ({'carre.os': np.array(['pipe', 'bolt'])}, 'ni influences'),
-                            ({'carre.influences': np.zeros((2, 3, 2), int)}, 'vont ensemble'),
-                            (ressort(poids=np.full((2, 3, 2), .4)), 'somme 1'), (ressort(influences=np.full((2, 3, 2), 2)), 'rangs')):
+        for autres, mot in (({'carre.os': np.array('os_inconnu')}, 'unknown'), ({'carre.os': np.array(['pipe', 'bolt'])}, 'neither influences'),
+                            ({'carre.influences': np.zeros((2, 3, 2), int)}, 'go together'),
+                            (ressort(poids=np.full((2, 3, 2), .4)), 'add up to 1'), (ressort(influences=np.full((2, 3, 2), 2)), 'ranks')):
             with self.subTest(mot=mot), self.assertRaisesRegex(CA.ECorps, mot):
                 CA.sommets({**geometrie(), **autres}, 'metal', 'x', OS)
 
@@ -204,9 +204,9 @@ class TestCorps(unittest.TestCase):
         self.assertEqual(CA.matieres(base('_a', '_b'), CA.Corps('a', 'x', matieres=['crosse', 'metal']), geo), ['crosse', 'metal'])
         seule = {k: v for k, v in geo.items() if k.startswith('tri.')}
         self.assertEqual(CA.matieres(base('_tout'), c, seule), ['crosse'])
-        for b, g, mot in ((base('_a', '_b'), geo, 'donner "matieres"'), (base('_tout'), geo, 'a 1 materiau'),
-                          (base('_detail', '_stock'), seule, 'a 2 materiau'),
-                          (base('_tout'), {**seule, 'tri.mat': np.array('autre_bois')}, 'attendu')):
+        for b, g, mot in ((base('_a', '_b'), geo, 'give "matieres"'), (base('_tout'), geo, 'has 1 material'),
+                          (base('_detail', '_stock'), seule, 'has 2 material'),
+                          (base('_tout'), {**seule, 'tri.mat': np.array('autre_bois')}, 'expected')):
             with self.subTest(mot=mot), self.assertRaisesRegex(CA.ECorps, mot):
                 CA.matieres(b, c, g)
 
@@ -326,7 +326,7 @@ class TestAvecEntite(unittest.TestCase):
         self.assertIn(self.corps.modele + '.meshc', r)
         self.assertEqual(SE.noms_os(r[self.corps.squelette + '.bsk']), list(self.base.os) + ['neuf'])
         self.assertEqual(r[self.corps.texture('metal', 'dif')], textures[self.corps.texture('metal', 'dif')])
-        self.assertEqual(sum('entite :' in x for x in log), 2)               # .modelc et .skeleton dans le .epe
+        self.assertEqual(sum('entity:' in x for x in log), 2)               # .modelc et .skeleton dans le .epe
         self.assertIn(self.corps.texture('crosse', 'rgb')[:-5] + '.hmddsc', out)
         self.assertEqual({e.path for e in self.entrees if e.path.endswith('.wtunec')},
                          {p for p in r if p.endswith('.wtunec')})            # le reglage de tir n'est pas touche
@@ -360,6 +360,16 @@ class TestAutresBases(unittest.TestCase):
                 out = CA.assembler(ee, 'a.ee', geo, corps, textures_factices(corps, geo))
                 r = {e.path for e in S.parse(out['a.ee']).entries}
                 self.assertIn(corps.modele + '.modelc', r)
+                if base.gardes:                                # parties gardees : sommets inchanges
+                    def parties(data):
+                        inst = AW.lire(data)[1]
+                        vb = inst[1][2]['VertexBuffers'][0]['Data']
+                        for i in base.gardes:
+                            m = inst[0][2]['LodGroups'][0]['Meshes'][i]
+                            yield [bytes(vb[o:o + m['VertexCount'] * t])
+                                   for o, t in zip(m['VertexStreamOffsets'], m['VertexStreamStrides'])]
+                    origine = next(e.data for e in entrees if e.path == base.modele + '.meshc')
+                    self.assertEqual(list(parties(out[corps.modele + '.meshc'])), list(parties(origine)))
                 self.assertNotIn(base.modele + '.modelc', r)
                 if base.modele != CA.RANGER:                                   # rien ne manque aux autres modeles de l'entite
                     autres = {t for e in entrees if e.path.endswith('.modelc') and e.data and e.path in r

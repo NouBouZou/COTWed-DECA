@@ -221,7 +221,7 @@ class TestAvecEntite(unittest.TestCase):
                 self.assertIn(self.NOUVEAU + '.meshc', chemins)
                 self.assertEqual((self.NOUVEAU_SQ + '.bsk' in chemins), avec_os)
                 self.assertEqual((self.SQUELETTE + '.bsk' in chemins), not avec_os)
-                self.assertEqual(sum('sommets deplaces' in x for x in log), 1)
+                self.assertEqual(sum('vertices moved' in x for x in log), 1)
 
     def test_the_game_files_are_untouched(self):
         fichiers, _ = self.fabriquer(True)

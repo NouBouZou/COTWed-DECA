@@ -46,7 +46,7 @@ def epe_de(entrees: List[S.Entry]) -> S.Entry:
     """L'unique .epe (RTPC) d'une entite."""
     epe = [e for e in entrees if not e.is_link and e.path.endswith('.epe') and e.data[:4] == W.RTPC_MAGIC]
     if len(epe) != 1:
-        raise EClone('entite : {} entree(s) .epe RTPC, 1 attendue'.format(len(epe)))
+        raise EClone('entity: {} RTPC .epe entries, 1 expected'.format(len(epe)))
     return epe[0]
 
 
@@ -59,11 +59,11 @@ def _tir(arbre, quoi: str) -> bytes:
             if guid is not None and any(guid):
                 trouves.add(guid)
     if len(trouves) != 1:
-        raise EClone('{} : {} son(s) de tir dans l\'effet Fire, 1 attendu'.format(quoi, len(trouves)))
+        raise EClone('{}: {} shot sound(s) in the Fire effect, 1 expected'.format(quoi, len(trouves)))
     return trouves.pop()
 
 
-def son_de_tir(ee: bytes, quoi: str = 'entite') -> bytes:
+def son_de_tir(ee: bytes, quoi: str = 'entity') -> bytes:
     """GUID (16 octets, ordre du fichier) du son de tir d'une entite d'arme."""
     return _tir(W.rtpc_from_bytes(epe_de(S.parse(ee).entries).data), quoi)
 
@@ -76,10 +76,10 @@ def changer(ee: bytes, nouveau: bytes) -> Tuple[bytes, List[str]]:
     arbre = W.rtpc_from_bytes(epe.data)
     ancien = _tir(arbre, epe.path)
     if ancien == nouveau:
-        raise EClone('l\'arme a deja ce son de tir')
+        raise EClone('the weapon already has this shot sound')
     listes = [e for e in sarc.entries if not e.is_link and e.path.endswith('.fmod_guids')]
     if len(listes) != 1 or len(listes[0].data) < ENTETE or (len(listes[0].data) - ENTETE) % TAILLE:
-        raise EClone('entite : liste .fmod_guids absente ou de forme inconnue')
+        raise EClone('entity: .fmod_guids list missing or of unknown form')
     n = 0
     for noeud in _noeuds(arbre.root_node):
         for p in noeud.prop_table:
@@ -90,16 +90,16 @@ def changer(ee: bytes, nouveau: bytes) -> Tuple[bytes, List[str]]:
     liste = listes[0].data
     guids = [liste[i:i + TAILLE] for i in range(ENTETE, len(liste), TAILLE)]
     if guids.count(ancien) != 1:
-        raise EClone('{} : le son de tir y est {} fois, 1 attendue'.format(listes[0].path, guids.count(ancien)))
+        raise EClone('{}: the shot sound appears {} times in it, 1 expected'.format(listes[0].path, guids.count(ancien)))
     if nouveau not in guids:                       # deja liste : rien a ajouter, l'ancien ne gene pas
         guids[guids.index(ancien)] = nouveau
     octets_liste = liste[:ENTETE] + b''.join(guids)
     if len(octets_epe) != len(epe.data):
-        raise EClone('verification : la taille du .epe a change')
+        raise EClone('check: the size of the .epe changed')
     neuves = {epe.path: octets_epe, listes[0].path: octets_liste}
     entrees = [S.Entry(e.path, neuves.get(e.path, e.data), e.length) for e in sarc.entries]
     out = S.reecrire(sarc.version, entrees, EClone)
     if son_de_tir(out) != nouveau:
-        raise EClone('verification : le son de tir relu n\'est pas celui demande')
-    return out, ['  son de tir : {} -> {} ({} endroits du .epe)'.format(
+        raise EClone('check: the shot sound read back is not the one asked for')
+    return out, ['  shot sound: {} -> {} ({} places of the .epe)'.format(
         uuid.UUID(bytes_le=ancien), uuid.UUID(bytes_le=nouveau), n)]

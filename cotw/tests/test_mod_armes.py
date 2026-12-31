@@ -143,7 +143,7 @@ class TestConstruction(unittest.TestCase):
         self.assertEqual(text(UNE + '_name'), UNE + ' FR')
         self.assertEqual(text(DEUX + '_name'), DEUX + ' FR')
         self.assertEqual(text('equipment_ammo_243_essai_01_name'), 'BALLE ESSAI')
-        self.assertEqual(sum(line.startswith('string_ids : cles ajoutees') for line in result.rapport), 1)
+        self.assertEqual(sum(line.startswith('string_ids: keys added') for line in result.rapport), 1)
         self.assertFalse([line for line in result.rapport if 'cotwed_mod_' in line and 'demo' not in line])
 
     def test_weapons_only_and_a_copy_of_a_weapon_of_the_mod(self):
@@ -159,7 +159,7 @@ class TestConstruction(unittest.TestCase):
         self.assertIn(tuning, [e.path for e in entries])
 
     def test_refusals_name_the_weapon(self):
-        with self.assertRaisesRegex(CMOD.EMod, 'plusieurs fois'):
+        with self.assertRaisesRegex(CMOD.EMod, 'several times'):
             self.build(mod([arme(UNE), arme(UNE)]))
         with self.assertRaisesRegex(CM.EClone, UNE):
             self.build(mod([arme(UNE, source='equipment_weapon_absente_01')]))

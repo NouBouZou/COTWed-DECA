@@ -51,7 +51,7 @@ def decode(reader: FileReader, data: bytes):
     base = adf_base(data)
     adf = reader.adf_db._load_adf(data[base:])
     if adf is None:
-        raise EPatch('ADF illisible par DECA (types manquants ?)')
+        raise EPatch('ADF unreadable by DECA (missing types?)')
     return adf, base
 
 
@@ -67,13 +67,12 @@ def plan_replacements(adf, data: bytes, base: int, pairs: List[Tuple[str, str]])
     for old, new in pairs:
         old_b, new_b = old.encode('utf-8'), new.encode('utf-8')
         if not new_b or b'\0' in new_b:
-            raise EPatch('nouveau texte vide ou contenant un octet nul : "{}"'.format(new))
+            raise EPatch('new text empty or containing a zero byte: "{}"'.format(new))
         if len(new_b) > len(old_b):
-            raise EPatch('"{}" ({} octets) est plus long que "{}" ({} octets) : un remplacement sur place est '
-                         'impossible'.format(new, len(new_b), old, len(old_b)))
+            raise EPatch('"{}" ({} bytes) is longer than "{}" ({} bytes): an in-place replacement is impossible'.format(new, len(new_b), old, len(old_b)))
         targets = [l for l in leaves if bytes(l.value) == old_b]
         if not targets:
-            raise EPatch('aucune chaine "{}" dans le fichier'.format(old))
+            raise EPatch('no string "{}" in the file'.format(old))
         spans = {l.offset for l in targets}
         for other in leaves:
             if other.offset in spans or bytes(other.value) == old_b:
@@ -81,15 +80,15 @@ def plan_replacements(adf, data: bytes, base: int, pairs: List[Tuple[str, str]])
             o_start, o_end = other.offset, other.offset + len(bytes(other.value)) + 1
             for start in spans:
                 if o_start < start + len(old_b) + 1 and start < o_end:
-                    raise EPatch('la chaine "{}" partage des octets avec "{}" ({}) : remplacement refuse'.format(
+                    raise EPatch('string "{}" shares bytes with "{}" ({}): replacement refused'.format(
                         old, bytes(other.value).decode('utf-8', 'replace'), other.path))
         for l in targets:
             text_at = base + l.offset
             if data[text_at:text_at + len(old_b) + 1] != old_b + b'\0':
-                raise EPatch('{} : le texte attendu n\'est pas a l\'offset 0x{:x}'.format(l.path, l.offset))
+                raise EPatch('{}: the expected text is not at offset 0x{:x}'.format(l.path, l.offset))
             rel, length = struct.unpack_from('<II', data, base + l.header)
             if not any(io + rel == l.offset for io in instance_offsets):
-                raise EPatch('{} : l\'en-tete (offset relatif 0x{:x}) ne pointe pas sur le texte'.format(l.path, rel))
+                raise EPatch('{}: the header (relative offset 0x{:x}) does not point to the text'.format(l.path, rel))
             # le second u32 est le lien de la chaine de relocation : jamais modifie (new_length = None)
             plans.append((base + l.header, text_at, old_b, new_b, length, None))
     return plans
@@ -110,15 +109,15 @@ def verify(reader, original: bytes, patched: bytes, pairs: List[Tuple[str, str]]
     b, _ = decode(reader, patched)
     la, lb = list(CI.adf_leaves(a)), list(CI.adf_leaves(b))
     if len(la) != len(lb):
-        raise EPatch('verification : {} valeurs avant, {} apres'.format(len(la), len(lb)))
+        raise EPatch('check: {} values before, {} after'.format(len(la), len(lb)))
     mapping = {o.encode('utf-8'): n.encode('utf-8') for o, n in pairs}
     changed = 0
     for x, y in zip(la, lb):
         if x.path != y.path or x.kind != y.kind or x.offset != y.offset:
-            raise EPatch('verification : structure differente en {}'.format(x.path))
+            raise EPatch('check: structure differs at {}'.format(x.path))
         if x.value != y.value:
             if x.kind != 'chaine' or mapping.get(bytes(x.value)) != bytes(y.value):
-                raise EPatch('verification : valeur inattendue en {} : {!r} -> {!r}'.format(x.path, x.value, y.value))
+                raise EPatch('check: unexpected value at {}: {!r} -> {!r}'.format(x.path, x.value, y.value))
             changed += 1
     return changed
 
@@ -140,11 +139,11 @@ def main(argv=None):
     for spec in args.remplacer:
         old, sep, new = spec.partition('=')
         if not sep:
-            raise SystemExit('ERREUR : attendu ANCIEN=NOUVEAU, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: expected OLD=NEW, got "{}"'.format(spec))
         pairs.append((old.strip(), new.strip()))
     target = Path(args.sortie).expanduser().resolve() / 'dropzone' / Path(args.fichier)
     if target.exists() and not args.ecraser:
-        raise SystemExit('ERREUR : {} existe deja (option --ecraser pour le remplacer)'.format(target))
+        raise SystemExit('ERROR: {} already exists (--ecraser option to replace it)'.format(target))
 
     vfs = _projet.open_project(args.projet)
     base = Path(args.base).expanduser().resolve() if args.base else None
@@ -156,17 +155,17 @@ def main(argv=None):
         patched = apply(data, plans)
         changed = verify(reader, data, patched, pairs)
     except EPatch as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(patched)
-    lines = ['Origine : {}'.format(src)]
+    lines = ['Origin: {}'.format(src)]
     for header, text_at, old_b, new_b, length, new_length in plans:
-        lines.append('  "{}" -> "{}" : texte @0x{:x}, en-tete @0x{:x}, {}'.format(
+        lines.append('  "{}" -> "{}": text @0x{:x}, header @0x{:x}, {}'.format(
             old_b.decode(), new_b.decode(), text_at, header,
-            'longueur {} -> {}'.format(length, new_length) if new_length is not None
-            else 'second champ de l\'en-tete (lien de la chaine de relocation) laisse a {}'.format(length)))
-    lines += ['Verification : relu par DECA, {} valeur(s) changee(s), rien d\'autre ; taille identique ({} octets).'.format(
-        changed, len(patched)), 'Ecrit : {}'.format(target)]
+            'length {} -> {}'.format(length, new_length) if new_length is not None
+            else 'second field of the header (link of the relocation chain) left at {}'.format(length)))
+    lines += ['Check: read back by DECA, {} value(s) changed, nothing else; same size ({} bytes).'.format(
+        changed, len(patched)), 'Written: {}'.format(target)]
     print('\n'.join(lines))
     return 0
 

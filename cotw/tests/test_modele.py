@@ -59,7 +59,7 @@ class TestModeleEpe(unittest.TestCase):
         epe = epe_of(demo_projet.entity(SP))
         out, lines = M.modifier_epe(epe, {'fresh_round': SOFT_270, 'empty_casing': EMPTY_270.replace('/', '\\')})
         self.assertEqual(len(lines), 2)
-        self.assertIn('ajoute', lines[0])
+        self.assertIn('added', lines[0])
 
         def shape(data):
             res = []
@@ -85,7 +85,7 @@ class TestModeleEpe(unittest.TestCase):
 
     def test_refusals(self):
         epe = epe_of(demo_projet.entity(SP))
-        for models, message in (({'usedAmmo_over': SLUG}, 'inconnu'),
+        for models, message in (({'usedAmmo_over': SLUG}, 'unknown'),
                                 ({'fresh_round': 'models/x.meshc'}, '.modelc')):
             with self.subTest(message=message):
                 with self.assertRaises(M.EModele) as ctx:
@@ -103,7 +103,7 @@ class TestModeleEpe(unittest.TestCase):
         W.node_get_prop(tree.root_node.child_table[0], W.name_hash('item_id')).data = b'equipment_ammo_autre_01'
         with self.assertRaises(M.EModele) as ctx:
             M.verifier_epe(epe, W.rtpc_to_binary(tree), {'fresh_round': SLUG}, {'fresh_round': None})
-        self.assertIn('ailleurs que sur base_model', str(ctx.exception))
+        self.assertIn('elsewhere than on base_model', str(ctx.exception))
 
 
 def embedded(ee: bytes) -> dict:
@@ -121,13 +121,13 @@ class TestFichiersDuModele(unittest.TestCase):
         self.assertEqual(sorted(deps), sorted([mesh] + self.TEXTURES))     # ni "GeneralR2" ni le nom du materiau
         with self.assertRaises(M.EModele) as ctx:
             M.dependances(b'pas un ADF')
-        self.assertIn('illisible', str(ctx.exception))
+        self.assertIn('unreadable', str(ctx.exception))
 
     def test_embed_like_the_game(self):
         """Fichiers ajoutes avant le reglage et le .epe, comme dans l'entite de la .270 SP ; le reste intact."""
         ee = demo_projet.entity(SP)
         files = demo_projet.model_files([SOFT_270, EMPTY_270])
-        out, lines = M.embarquer(ee, files, {files[0][0]: 'jeu : x'})
+        out, lines = M.embarquer(ee, files, {files[0][0]: 'game: x'})
         a, b = S.parse(ee), S.parse(out)
         self.assertEqual([e.path for e in b.entries], [a.entries[0].path] + [p for p, _ in files]
                          + [e.path for e in a.entries[1:]])
@@ -137,7 +137,7 @@ class TestFichiersDuModele(unittest.TestCase):
         self.assertTrue(all(got[e.path] == e.data for e in a.entries))
         self.assertTrue(all(got[p] == d for p, d in files))
         self.assertEqual(len(lines), 1 + len(files))
-        self.assertIn('jeu : x', lines[1])
+        self.assertIn('game: x', lines[1])
         self.assertEqual(M.embarquer(out, files), (out, []))                     # deja la : rien a faire
         self.assertEqual(M.embarquer(demo_projet.entity(S270), files)[1], [])
 
@@ -157,23 +157,23 @@ class TestFichiersDuModele(unittest.TestCase):
 
         def read(v):
             if v not in game:
-                raise SystemExit('ERREUR : aucun fichier "{}" dans le projet'.format(v))
-            return game[v], 'jeu : ' + v
+                raise SystemExit('ERROR: no file "{}" in the project'.format(v))
+            return game[v], 'game: ' + v
         source, _ = M.embarquer(demo_projet.entity(SP), [(self.TEXTURES[1], b'neutre de la source')])
         files, origins = CM.model_files([SLUG, SLUG.replace('/', '\\')], read, [('la_source', source)], 'modele')
         self.assertEqual([p for p, _ in files], sorted(self.TEXTURES) + [mesh, SLUG])     # textures, maillage, modele
         self.assertEqual(dict(files)[self.TEXTURES[1]], b'neutre de la source')
-        self.assertEqual(origins[self.TEXTURES[1]], 'entite de la_source')
-        self.assertEqual(origins[mesh], 'jeu : ' + mesh)
+        self.assertEqual(origins[self.TEXTURES[1]], 'entity of la_source')
+        self.assertEqual(origins[mesh], 'game: ' + mesh)
         del game[self.TEXTURES[0]]
         with self.assertRaises(CM.EClone) as ctx:
             CM.model_files([SLUG], read, [], 'modele')
-        self.assertIn('fichier de ' + SLUG, str(ctx.exception))
+        self.assertIn('file of ' + SLUG, str(ctx.exception))
         self.assertIn(self.TEXTURES[0], str(ctx.exception))
         game[SLUG] = b'pas un ADF'
         with self.assertRaises(CM.EClone) as ctx:
             CM.model_files([SLUG], read, [], 'modele')
-        self.assertIn('illisible', str(ctx.exception))
+        self.assertIn('unreadable', str(ctx.exception))
 
 
 class TestArme(unittest.TestCase):
@@ -200,8 +200,8 @@ class TestArme(unittest.TestCase):
         self.assertEqual([c.point for c in M.lire_arme(out1)], ['ammo_reload'])
 
     def test_remove_refusals(self):
-        for name, point, message in ((RANGER, 'ammo_bullet', 'aucun composant'),
-                                     ('equipment_weapon_ba_rifle_762x54r_01', 'ammo_reload', 'evenements')):
+        for name, point, message in ((RANGER, 'ammo_bullet', 'no component'),
+                                     ('equipment_weapon_ba_rifle_762x54r_01', 'ammo_reload', 'events')):
             with self.subTest(message=message):
                 with self.assertRaises(M.EModele) as ctx:
                     M.retirer_points(demo_projet.weapon_entity(name), [point])
@@ -268,7 +268,7 @@ class TestClone(unittest.TestCase):
         """La Ranger a ses composants de cartouche : sans --basculer-armes, refus explicite (constat test17)."""
         with self.assertRaises(self.CM.EClone) as ctx:
             self.build(modele_de=S270)
-        self.assertIn('{} declare son propre modele au point'.format(RANGER), str(ctx.exception))
+        self.assertIn('{} declares its own model at point'.format(RANGER), str(ctx.exception))
         self.assertIn('--basculer-armes', str(ctx.exception))
 
     def test_weapon_without_model(self):
@@ -278,8 +278,8 @@ class TestClone(unittest.TestCase):
         self.assertEqual(len(result.fichiers), 3)      # equipment_data, spawn, entite
         # fichiers deja embarques dans la copie de l'entite de la .270 SP : rien a ajouter
         self.assertEqual(len(S.parse(self.entity(result, NEW270)).entries), len(S.parse(demo_projet.entity(S270)).entries))
-        self.assertNotIn('fichiers du modele embarques', '\n'.join(result.rapport))
-        self.assertIn('aucun modele propre au point ammo_reload', '\n'.join(result.rapport))
+        self.assertNotIn('model files embedded', '\n'.join(result.rapport))
+        self.assertIn('no model of its own at point ammo_reload', '\n'.join(result.rapport))
 
     def test_convert_weapon(self):
         result = self.build(modele_de=S270, basculer_armes=True)
@@ -304,11 +304,11 @@ class TestClone(unittest.TestCase):
             self.assertEqual({p: got[p] for p in got if p.startswith(('models/', 'textures/'))},
                              {p: weapon[p] for p in weapon if p.startswith(('models/', 'textures/'))})
         report = '\n'.join(result.rapport)
-        self.assertIn('fichiers du modele embarques dans l\'entite (7)', report)
-        self.assertIn('ammo_bullet_270_soft.modelc (448 octets, entite de {})'.format(S270), report)
-        self.assertIn('ammo_bullet_243_soft.modelc (448 octets, entite de {})'.format(RANGER), report)
-        self.assertIn('{} basculee'.format(RANGER), report)
-        self.assertIn('note : {} n\'a pas de composant aux points'.format(PISTOL), report)
+        self.assertIn('model files embedded in the entity (7)', report)
+        self.assertIn('ammo_bullet_270_soft.modelc (448 bytes, entity of {})'.format(S270), report)
+        self.assertIn('ammo_bullet_243_soft.modelc (448 bytes, entity of {})'.format(RANGER), report)
+        self.assertIn('{} switched'.format(RANGER), report)
+        self.assertIn('note: {} has no component at points'.format(PISTOL), report)
 
     def test_convert_gives_weapon_model_to_copies_without_model(self):
         """Une autre copie de la .243 SP, sans modele, recoit celui de la Ranger : son aspect ne change pas."""
@@ -325,14 +325,14 @@ class TestClone(unittest.TestCase):
         with self.assertRaises(self.CM.EClone) as ctx:
             self.build(source='equipment_ammo_762x54r_sp_01', nom='equipment_ammo_762x54r_mo_01', modele=SOFT_270,
                        basculer_armes=True)
-        self.assertIn('evenements', str(ctx.exception))
+        self.assertIn('events', str(ctx.exception))
 
     def test_explicit_models(self):
         """Un seul modele donne : seul ce point de l'arme est bascule, l'autre reste a l'arme."""
         ranger = demo_projet.weapon_entity_path(RANGER)
         result = self.build(modele=SOFT_270, basculer_armes=True)
         self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': SOFT_270})
-        self.assertIn('ammo_bullet_270_soft.modelc (448 octets, jeu : {})'.format(SOFT_270), '\n'.join(result.rapport))
+        self.assertIn('ammo_bullet_270_soft.modelc (448 bytes, game: {})'.format(SOFT_270), '\n'.join(result.rapport))
         self.assertNotIn(EMPTY_270, embedded(self.entity(result)))
         self.assertEqual([c.point for c in M.lire_arme(dict(result.fichiers)[ranger])], ['ammo_used'])
         self.assertEqual(M.modeles_declares(dict(result.fichiers)[demo_projet.entity_path(SP)]), {'fresh_round': SOFT_243})
@@ -347,12 +347,12 @@ class TestClone(unittest.TestCase):
 
     def test_refusals(self):
         CM = self.CM
-        for kw, message in (({'modele_de': PT}, 'ne declare aucun modele'),
-                            ({'modele': 'models/hp_ammunition/absent.modelc'}, 'introuvable'),
-                            ({'modele_de': S270, 'modele': SOFT_270}, 'incompatible'),
+        for kw, message in (({'modele_de': PT}, 'declares no cartridge model'),
+                            ({'modele': 'models/hp_ammunition/absent.modelc'}, 'not found'),
+                            ({'modele_de': S270, 'modele': SOFT_270}, 'cannot be used'),
                             ({'modele_de': S270, 'entite': CM.ENTITE_SOURCE}, '--entite-propre'),
-                            ({'basculer_armes': True}, 'demande --modele-de'),
-                            ({'modele_de': 'equipment_ammo_absente_01'}, 'introuvable')):
+                            ({'basculer_armes': True}, 'requires --modele-de'),
+                            ({'modele_de': 'equipment_ammo_absente_01'}, 'not found')):
             with self.subTest(message=message):
                 with self.assertRaises(CM.EClone) as ctx:
                     self.build(**kw)
@@ -419,14 +419,14 @@ class TestClone(unittest.TestCase):
         self.assertFalse(any('thumbs' in v.lower() for v in out))
         self.assertEqual(M.modeles_declares(self.entity(result)), {'fresh_round': own})
         report = '\n'.join(result.rapport)
-        self.assertIn('Fichiers propres du mod (4)', report)
-        self.assertIn('essai.modelc ({} octets, mod : {})'.format(len(files[own]), own), report)
+        self.assertIn('Own files of the mod (4)', report)
+        self.assertIn('essai.modelc ({} bytes, mod: {})'.format(len(files[own]), own), report)
         # la cle suit le fichier : relue, reecrite a l'identique
         self.assertEqual(CMOD.to_dict(mf)['assets'], 'modeles')
         self.assertEqual(CMOD.to_dict(CMOD.from_dict(CMOD.to_dict(mf), mod.parent)), CMOD.to_dict(mf))
         self.assertNotIn('assets', CMOD.to_dict(CMOD.ModFile(mf.mod, name='x')))
         # sans la cle : modele introuvable ; dossier absent ou vide ; fichier que l'outil produit lui-meme
-        for assets, message, error in ((None, 'introuvable', self.CM.EClone), ('absent', 'introuvable', CMOD.EMod),
+        for assets, message, error in ((None, 'not found', self.CM.EClone), ('absent', 'not found', CMOD.EMod),
                                        ('vide', 'vide', CMOD.EMod)):
             with self.subTest(assets=assets):
                 (self.tmp / 'mod' / 'vide').mkdir(exist_ok=True)
@@ -437,7 +437,7 @@ class TestClone(unittest.TestCase):
         (folder / 'settings' / 'hp_settings' / 'equipment_data.bin').write_bytes(b'x')
         with self.assertRaises(self.CM.EClone) as ctx:
             CMOD.construire(self.vfs, CMOD.load(mod))
-        self.assertIn('fichier propre du mod refuse', str(ctx.exception))
+        self.assertIn('own file of the mod refused', str(ctx.exception))
 
     def test_command_line_reader(self):
         out = io.StringIO()

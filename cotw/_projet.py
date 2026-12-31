@@ -40,7 +40,7 @@ def extension_of(path: str) -> str:
     """Extension complete a partir du premier point du nom de fichier (ex: .nl.mdic)."""
     name = path.replace('\\', '/').rsplit('/', 1)[-1]
     if '.' not in name:
-        return '(sans extension)'
+        return '(no extension)'
     return '.' + name.split('.', 1)[1].lower()
 
 
@@ -64,17 +64,17 @@ def environment_hint(error: ModuleNotFoundError) -> str:
     install = ['pip install -r python{}requirements.txt'.format(sep),
                'pip install -e python{0}deca -e python{0}deca_gui'.format(sep)]
     venv = REPO_ROOT / 'venv'
-    lines = ['ERREUR : {} (Python {}.{} : {})'.format(error, sys.version_info[0], sys.version_info[1], sys.executable)]
+    lines = ['ERROR: {} (Python {}.{}: {})'.format(error, sys.version_info[0], sys.version_info[1], sys.executable)]
     if not venv.is_dir():
-        lines.append('Le venv du depot n\'existe pas ({}). Pour le creer, depuis {}{} :'.format(
-            venv, REPO_ROOT, ', dans cmd.exe' if win else ''))
+        lines.append('The venv of the repository does not exist ({}). To create it, from {}{}:'.format(
+            venv, REPO_ROOT, ', in cmd.exe' if win else ''))
         lines += ['  ' + c for c in ['py -3.12 -m venv venv' if win else 'python3.12 -m venv venv', activate] + install]
-        lines.append('Python 3.12 obligatoire : numba 0.60.0 n\'a pas de paquet Windows pour 3.13 ou plus.')
+        lines.append('Python 3.12 is required: numba 0.60.0 has no Windows package for 3.13 or later.')
     elif Path(sys.prefix).resolve() != venv.resolve():
-        lines.append('Le venv du depot n\'est pas active. Depuis {}{} :'.format(REPO_ROOT, ', dans cmd.exe' if win else ''))
+        lines.append('The venv of the repository is not activated. From {}{}:'.format(REPO_ROOT, ', in cmd.exe' if win else ''))
         lines.append('  ' + activate)
     else:
-        lines.append('Le venv du depot est actif mais incomplet. Depuis {} :'.format(REPO_ROOT))
+        lines.append('The venv of the repository is activated but incomplete. From {}:'.format(REPO_ROOT))
         lines += ['  ' + c for c in install]
     return '\n'.join(lines)
 
@@ -87,7 +87,7 @@ def open_project(project_dir):
         raise SystemExit(environment_hint(e))
     project_dir = Path(project_dir).expanduser().resolve()
     if not is_project_dir(project_dir):
-        raise SystemExit('ERREUR : {} n\'est pas un projet DECA (db\\core.db ou project.json absent)'.format(project_dir))
+        raise SystemExit('ERROR: {} is not a DECA project (db\\core.db or project.json missing)'.format(project_dir))
     working_dir = str(project_dir).replace('\\', '/') + '/'
     vfs = VfsDatabase(str(project_dir / 'project.json').replace('\\', '/'), working_dir, SilentLogger())
     warn_game_update(vfs)
@@ -100,12 +100,12 @@ def warn_game_update(vfs):
     changes = game_changes(vfs)
     if not changes:
         return
-    libelles = {CHANGED: 'modifie', NEW: 'nouveau', MISSING: 'disparu'}
+    libelles = {CHANGED: 'changed', NEW: 'new', MISSING: 'gone'}
     liste = ', '.join('{} ({})'.format(chemin, libelles[genre]) for genre, chemin in changes[:5])
     if len(changes) > 5:
-        liste += ' et {} autres'.format(len(changes) - 5)
-    print('ATTENTION : le jeu a ete mis a jour depuis le scan du projet : {}. Les nouvelles archives seraient lues aux '
-          'anciens emplacements. Refaire le scan dans DECA : File > New Project > Delete and rescan.'.format(liste),
+        liste += ' and {} others'.format(len(changes) - 5)
+    print('WARNING: the game was updated since the project was scanned: {}. The new archives would be read at the '
+          'old locations. Scan again in DECA: File > New Project > Delete and rescan.'.format(liste),
           file=sys.stderr)
 
 
@@ -117,7 +117,7 @@ def base_dir(arg: Optional[str]) -> Optional[Path]:
         return None
     path = Path(arg).expanduser().resolve()
     if not path.is_dir():
-        raise SystemExit('ERREUR : --base {} : dossier absent (commande precedente pas lancee, ou chemin mal tape ?)'.format(path))
+        raise SystemExit('ERROR: --base {}: folder missing (previous command not run, or path mistyped?)'.format(path))
     return path
 
 
@@ -136,11 +136,11 @@ def read_by_path(vfs, v_path: str) -> bytes:
     different (taille ou empreinte), on le signale, car on ne sait pas laquelle le jeu charge en dernier."""
     nodes = [n for n in nodes_by_path(vfs, v_path) if n.offset is not None]
     if not nodes:
-        raise SystemExit('ERREUR : aucun fichier "{}" dans le projet (chemin virtuel inconnu ou sans contenu)'.format(v_path))
+        raise SystemExit('ERROR: no file "{}" in the project (unknown virtual path, or without content)'.format(v_path))
     versions = sorted({(n.size_u or 0, n.content_hash or '') for n in nodes})
     if len(versions) > 1:
-        sys.stderr.write('ATTENTION : {} existe en {} versions differentes ({}) ; lecture du noeud {}.\n'.format(
-            v_path, len(versions), ', '.join('{} octets'.format(size) for size, _h in versions), nodes[0].uid))
+        sys.stderr.write('WARNING: {} exists in {} different versions ({}); reading node {}.\n'.format(
+            v_path, len(versions), ', '.join('{} bytes'.format(size) for size, _h in versions), nodes[0].uid))
     return read_node(vfs, nodes[0])
 
 
@@ -204,5 +204,5 @@ def node_label(node) -> str:
     if name:
         return name
     if node.v_hash is not None:
-        return '(sans nom) {:08x}'.format(node.v_hash & 0xFFFFFFFF)
-    return to_text(node.p_path) or '(noeud {})'.format(node.uid)
+        return '(no name) {:08x}'.format(node.v_hash & 0xFFFFFFFF)
+    return to_text(node.p_path) or '(node {})'.format(node.uid)

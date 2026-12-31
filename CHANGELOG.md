@@ -4,6 +4,23 @@
 
 Changes of COTWed DECA since [DECA](https://github.com/kk49/deca) v0.2.19rc by kk49 (`develop` branch, commit `9231177`, 2025-12-10). DECA's own changelog is kept in [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
 
+## v1.2.0 (not released yet)
+
+### Added
+
+- Weapon Workshop, **Ammo and sights** tab: a new weapon can take the ammunition (another caliber too) and sights of other weapons, with their zeroing distances and cartridge models (`ammo_from`, `sights_from`, `zeroing_from`, `cartridges_from`).
+- Weapon Workshop, **Animations** tab: the weapon's own animations and player gestures of a custom weapon.
+- **Mod Merger** tab (`fusion_mods.py`): several mods into one `dropzone`, rebuilt by content from the game files, including the player animations (rate of fire, gestures) of several weapons. Two versions of the same weapon: the later one wins for that weapon alone.
+- Ammo Workshop: the path of the entity can be set (`entity_path`).
+
+### Changed
+
+- All the messages of the tools are in English.
+- A copy of a weapon or ammunition that the game unlocks with a reward (`locked` = 0, the .30-30 for instance) is now available right away: before, it could never be unlocked.
+- Semi-automatic weapons can have their own player gestures (refused before); they share the "already taken out" memory of the copied weapon (tried in game with a slower reload).
+- The .44 revolver can be the base of a custom weapon (refused before); its moon clip (the small dark metal part) stays the one of the original revolver.
+- Rate of fire of the .308, 7 mm, .300 and pump shotguns: the archive seen by other players is rebuilt too (107 MB more in the mod; not tried in multiplayer).
+
 ## v1.1.0 (2026-12-28)
 
 Adds weapons to the modding side, as a preview.
@@ -96,6 +113,23 @@ First release of COTWed DECA: the full reader for theHunter: Call of the Wild. T
 [English](#changelog) · **Français**
 
 Changements de COTWed DECA depuis [DECA](https://github.com/kk49/deca) v0.2.19rc de kk49 (branche `develop`, commit `9231177`, 2025-12-10). Le journal des changements de DECA est conservé dans [`docs/deca/CHANGELOG.md`](docs/deca/CHANGELOG.md).
+
+## v1.2.0 (pas encore publiée)
+
+### Ajouts
+
+- Weapon Workshop, onglet **Ammo and sights** : une arme neuve peut prendre les munitions (même d'un autre calibre) et les lunettes d'autres armes, avec leurs distances de visée et leurs cartouches (`ammo_from`, `sights_from`, `zeroing_from`, `cartridges_from`).
+- Weapon Workshop, onglet **Animations** : animations propres et gestes du joueur d'une arme maison.
+- Onglet **Mod Merger** (`fusion_mods.py`) : plusieurs mods en un seul `dropzone`, recomposé par contenu depuis les fichiers du jeu, animations du joueur (cadence, gestes) de plusieurs armes comprises. Deux versions d'une même arme : la dernière l'emporte pour cette seule arme.
+- Ammo Workshop : le chemin de l'entité se règle (`entity_path`).
+
+### Changements
+
+- Tous les messages des outils sont en anglais.
+- La copie d'une arme ou d'une munition que le jeu débloque par une récompense (`locked` = 0, la .30-30 par exemple) est maintenant disponible d'emblée : avant, elle ne pouvait jamais être débloquée.
+- Les armes semi-automatiques peuvent avoir leurs propres gestes du joueur (refusé avant) ; elles partagent avec l'arme copiée la mémoire « déjà sortie » (essayé en jeu avec un rechargement ralenti).
+- Le revolver .44 peut servir de base à une arme maison (refusé avant) ; son « moon clip » (la petite pièce en métal sombre) reste celui du revolver d'origine.
+- Cadence des .308, 7 mm, .300 et fusils à pompe : l'archive que voient les autres joueurs est refaite aussi (107 Mo de plus dans le mod ; pas essayé en multijoueur).
 
 ## v1.1.0 (2026-12-28)
 

@@ -110,8 +110,8 @@ class TestMiseAJour(CasJeu):
         self.assertEqual(ouvrir(), '')
         self.allonger(ARC)
         texte = ouvrir()
-        self.assertIn('ATTENTION', texte)
-        self.assertIn(ARC + ' (modifie)', texte)
+        self.assertIn('WARNING', texte)
+        self.assertIn(ARC + ' (changed)', texte)
         self.assertIn('Delete and rescan', texte)
 
 

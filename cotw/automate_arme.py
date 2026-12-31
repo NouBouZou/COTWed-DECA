@@ -16,6 +16,10 @@ Format lu dans les fichiers du jeu (noeud StateMachine, enfant unique de la raci
   * a3b244fc (u16) : les transitions de chaque etat, dans l'ordre ou le jeu les essaie. Un etat en prend la tranche
     133a0d9f = [debut, nombre] ; d6a235dd, s'il existe, est celle des transitions communes a tous les etats ;
   * 8943ee06 : type de chaque condition ; 32afa704 : (type, nombre de conditions de ce type).
+
+Les semi-automatiques ont en plus une memoire « deja sortie » au nom de leurs animations (MOD_EQUIPPED_FIRSTTIME). Elle
+est ecrite par les etats de premiere sortie, que la copie emprunte : on n'y touche pas, la copie la partage avec l'arme
+copiee.
 """
 import bisect
 import struct
@@ -40,7 +44,7 @@ PREFIXE_CONDITION = 'C_IS_MODIFIER_COTWED_'
 def _prop(noeud, prop: int):
     p = W.node_get_prop(noeud, prop)
     if p is None:
-        raise EClone('automate du joueur : propriete {:08x} absente'.format(prop))
+        raise EClone('player automaton: property {:08x} missing'.format(prop))
     return p
 
 
@@ -57,14 +61,14 @@ class _Automate:
         self.arbre = W.rtpc_from_bytes(octets)
         racine = self.arbre.root_node.child_table
         if len(racine) != 1 or len(racine[0].child_table) != 6:
-            raise EClone('automate du joueur : structure inattendue')
+            raise EClone('player automaton: unexpected structure')
         self.machine = racine[0]
         _, _, self._transitions, self._conditions, etats, _ = self.machine.child_table
         self.transitions = list(self._transitions.child_table)
         self.conditions = list(self._conditions.child_table)
         for liste in (self.transitions, self.conditions):
             if any(a.name_hash >= b.name_hash for a, b in zip(liste, liste[1:])):
-                raise EClone('automate du joueur : listes non rangees par hash')
+                raise EClone('player automaton: lists not sorted by hash')
         self.refs = self._u16(H_REFS)
         self.par_transition = [self._u16(h) for h in H_PAR_TRANSITION]
         self.types = list(_prop(self.machine, H_TYPES).data)
@@ -78,12 +82,12 @@ class _Automate:
         for p in self.porteurs:
             debut, nombre = p.data
             if debut != position:
-                raise EClone('automate du joueur : listes de transitions non prevues')
+                raise EClone('player automaton: transition lists not expected')
             position += nombre
             self.listes.append(listes[debut:position])
         if position != len(listes) or len(self.types) != len(self.conditions) \
                 or any(len(v) != len(self.transitions) for v in self.par_transition):
-            raise EClone('automate du joueur : tableaux de tailles inattendues')
+            raise EClone('player automaton: arrays of unexpected sizes')
 
     def _u16(self, prop: int) -> List[int]:
         data = bytes(_prop(self.machine, prop).data)
@@ -95,7 +99,7 @@ class _Automate:
         rangs = [i for i, c in enumerate(self.conditions)
                  if W.node_get_prop(c, H_MODIFICATEUR) is not None and bytes(_prop(c, H_MODIFICATEUR).data) == voulu]
         if len(rangs) > 1:
-            raise EClone('automate du joueur : {} conditions pour {}'.format(len(rangs), modificateur))
+            raise EClone('player automaton: {} conditions for {}'.format(len(rangs), modificateur))
         return rangs[0] if rangs else None
 
     def suit_une_cle(self, modificateur: str) -> bool:
@@ -144,7 +148,7 @@ def _completer(a: _Automate, vieille: int, ancien: str, nouveau: str) -> int:
     _prop(condition, H_MODIFICATEUR).data = nouveau.encode('utf-8')
     hashes = [c.name_hash for c in a.conditions]
     if condition.name_hash in hashes:
-        raise EClone('automate du joueur : "{}" a le hash d\'une autre condition'.format(nom))
+        raise EClone('player automaton: "{}" has the hash of another condition'.format(nom))
     rang = bisect.bisect(hashes, condition.name_hash)
     type_ = a.types[vieille]
     a.conditions.insert(rang, condition)          # les conditions restent rangees : les rangs suivants avancent
@@ -161,12 +165,12 @@ def _completer(a: _Automate, vieille: int, ancien: str, nouveau: str) -> int:
             continue
         place = rangs.index(vieille)
         if not attendu >> place & 1:
-            raise EClone('automate du joueur : une transition n\'est prise que si l\'arme n\'est pas {} ; ce cas '
-                         'n\'est pas encore gere'.format(ancien))
+            raise EClone('player automaton: a transition is only taken if the weapon is not {}; this case is not '
+                         'handled yet'.format(ancien))
         copie = W.clone_node(a.transitions[i])
         copie.name_hash = dernier_hash + 1 + len(copies)
         if copie.name_hash > 0xFFFFFFFF:
-            raise EClone('automate du joueur : plus de hash libre pour une transition')
+            raise EClone('player automaton: no free hash left for a transition')
         _prop(copie, H_CONDITIONS_DE).data = [len(a.refs), len(rangs), attendu]
         rangs[place] = rang
         a.refs += rangs
@@ -185,7 +189,7 @@ def _retirer(produit: bytes, nouveau: str) -> bytes:
     avec = [i for i, t in enumerate(a.transitions) if rang in a.tranche(t)[0]]
     premiere = avec[0] if avec else len(a.transitions)
     if rang is None or avec != list(range(premiere, len(a.transitions))):
-        raise EClone('verification : automate relu sans le nouveau nom')
+        raise EClone('check: automaton read back without the new name')
     if avec:
         del a.refs[_prop(a.transitions[premiere], H_CONDITIONS_DE).data[0]:]
     del a.transitions[premiere:]
@@ -197,20 +201,81 @@ def _retirer(produit: bytes, nouveau: str) -> bytes:
     return a.octets()
 
 
+def suit_une_cle(octets: bytes, modificateur: str) -> bool:
+    """L'automate retient-il, sous le nom ``modificateur``, que l'arme a deja ete sortie (semi-automatiques) ?"""
+    return _Automate(octets).suit_une_cle(modificateur)
+
+
 def ajouter(octets: bytes, ancien: str, nouveau: str) -> Tuple[bytes, int]:
     """Automate ou toute transition demandee a l'arme ``ancien`` existe aussi pour ``nouveau``. Renvoie (octets,
     transitions ajoutees) ; les octets d'origine si l'automate ne demande rien a ``ancien``."""
     a = _Automate(octets)
-    if a.suit_une_cle(ancien):          # semi-automatiques : le geste de la premiere fois que l'arme est sortie
-        raise EClone('automate du joueur : un noeud suit aussi la cle {} (MOD_EQUIPPED_FIRSTTIME) ; ce cas n\'est pas '
-                     'encore gere'.format(ancien))
     vieille = a.condition(ancien)
     if vieille is None:
         return octets, 0
     if a.condition(nouveau) is not None:
-        raise EClone('automate du joueur : "{}" y est deja'.format(nouveau))
+        raise EClone('player automaton: "{}" is already in it'.format(nouveau))
     ajoutees = _completer(a, vieille, ancien, nouveau)
     produit = a.octets()
     if _retirer(produit, nouveau) != octets:
-        raise EClone('verification : l\'automate ne redonne pas l\'original sans le nouveau nom')
+        raise EClone('check: the automaton does not give back the original without the new name')
     return produit, ajoutees
+
+
+def _dernier_ajout(origine: _Automate, produit: bytes) -> Optional[Tuple[str, str, bytes]]:
+    """(ancien, nouveau, automate sans lui) du dernier nom que ``ajouter`` a pose sur ``produit``, ou None."""
+    a = _Automate(produit)
+    deja = {c.name_hash for c in origine.conditions}
+    ajoutes = {}                            # premiere transition -> (rang de la condition, nouveau nom)
+    for rang, c in enumerate(a.conditions):
+        if c.name_hash in deja or not bytes(_prop(c, H_NOM).data).startswith(PREFIXE_CONDITION.encode()):
+            continue
+        avec = [i for i, t in enumerate(a.transitions) if rang in a.tranche(t)[0]]
+        if avec:
+            ajoutes[avec[0]] = (rang, bytes(_prop(c, H_MODIFICATEUR).data).decode('utf-8'))
+    if not ajoutes:
+        return None
+    premiere = max(ajoutes)
+    rang, nouveau = ajoutes[premiere]
+    rangs, attendu = a.tranche(a.transitions[premiere])
+    place = rangs.index(rang)
+    for i in range(premiere):
+        autres, bits = a.tranche(a.transitions[i])
+        if bits != attendu or len(autres) != len(rangs) or any(x != y for k, (x, y) in enumerate(zip(autres, rangs))
+                                                              if k != place):
+            continue
+        p = W.node_get_prop(a.conditions[autres[place]], H_MODIFICATEUR)
+        if p is None or any(v[i] != v[premiere] for v in a.par_transition):
+            continue
+        ancien = bytes(p.data).decode('utf-8')
+        sans = _retirer(produit, nouveau)
+        if ajouter(sans, ancien, nouveau)[0] == produit:
+            return ancien, nouveau, sans
+    raise EClone('player automaton: cannot tell which weapon "{}" was copied from'.format(nouveau))
+
+
+def reunir(origine: bytes, versions: List[bytes], remplaces: Optional[List[str]] = None) -> bytes:
+    """Automate qui connait les noms ajoutes par chacune des ``versions`` (mods), chacune faite de l'original par
+    ``ajouter``. EClone si une version change autre chose. Si deux emploient le meme nom pour des armes copiees
+    differentes, la derniere l'emporte pour ce nom seul, et il est ajoute a ``remplaces``."""
+    depart = _Automate(origine)
+    pris = {}                                           # nom ajoute -> nom de l'arme copiee
+    for data in versions:
+        ajouts = []
+        while data != origine:
+            dernier = _dernier_ajout(depart, data)
+            if dernier is None:
+                raise EClone('player automaton: a mod changes more than the names it adds')
+            ancien, nouveau, data = dernier
+            ajouts.append((ancien, nouveau))
+        for ancien, nouveau in reversed(ajouts):
+            if pris.get(nouveau, ancien) != ancien:
+                if remplaces is None:
+                    raise EClone('player automaton: two mods use "{}" for different weapons'.format(nouveau))
+                if nouveau not in remplaces:
+                    remplaces.append(nouveau)
+            pris[nouveau] = ancien
+    fini = origine
+    for nouveau, ancien in pris.items():
+        fini = ajouter(fini, ancien, nouveau)[0]
+    return fini

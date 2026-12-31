@@ -68,13 +68,13 @@ def os_neufs(pistes: Mapping) -> List[SE.Os]:
         return []
     manque = [k for k in OS_NEUFS[:3] if k not in pistes]
     if manque:
-        raise EClone('animations : cle(s) {} absente(s) du .npz'.format(', '.join(manque)))
+        raise EClone('animations: key(s) {} missing from the .npz'.format(', '.join(manque)))
     noms, parents = ([str(x) for x in pistes[k]] for k in OS_NEUFS[:2])
     places = np.asarray(pistes[OS_NEUFS[2]], dtype=np.float64)
     tours = np.asarray(pistes[OS_NEUFS[3]], dtype=np.float64) if OS_NEUFS[3] in pistes \
         else np.tile(SE.SANS_ROTATION, (len(noms), 1))
     if len(parents) != len(noms) or places.shape != (len(noms), 3) or tours.shape != (len(noms), 4):
-        raise EClone('animations : {} os neufs, mais {} parents, positions {}, rotations {}'.format(
+        raise EClone('animations: {} new bones, but {} parents, positions {}, rotations {}'.format(
             len(noms), len(parents), places.shape, tours.shape))
     return [SE.Os(n, p, tuple(map(float, t)), tuple(map(float, r))) for n, p, t, r in zip(noms, parents, places, tours)]
 
@@ -88,7 +88,7 @@ def lire_pistes(pistes: Mapping) -> Dict[str, Dict[str, Dict[str, np.ndarray]]]:
         animation, _, reste = cle.partition('/')
         os_, _, quoi = reste.rpartition('.')
         if not animation or not os_ or quoi not in ('r', 't'):
-            raise EClone('animations : cle "{}" du .npz non prevue (<animation>/<os>.r ou .t attendu)'.format(cle))
+            raise EClone('animations: key "{}" of the .npz not expected (<animation>/<bone>.r or .t expected)'.format(cle))
         out.setdefault(animation, {}).setdefault(os_, {})[BE.ROTATIONS if quoi == 'r' else BE.TRANSLATIONS] = pistes[cle]
     return out
 
@@ -106,7 +106,7 @@ def animation(octets: bytes, noms_os: Sequence[str], pistes: Dict[str, Dict[str,
             v = {**repos[os_], **valeurs}
             ban.ajouter(os_, v[BE.ROTATIONS], v[BE.TRANSLATIONS])
         else:
-            raise BE.EBan('l\'os {} n\'a pas de piste dans l\'animation et n\'est pas un os neuf'.format(os_))
+            raise BE.EBan('bone {} has no track in the animation and is not a new bone'.format(os_))
     return ban.finir()
 
 
@@ -122,7 +122,7 @@ def nouvelles(entrees: List[S.Entry], noms_os: Sequence[str], pistes: Mapping, f
     par_nom = lire_pistes(pistes)
     doubles = sorted(set(par_nom) & set(fichiers))
     if doubles:
-        raise EClone('animations donnees a la fois en pistes et en fichier : {}'.format(', '.join(doubles)))
+        raise EClone('animations given both as tracks and as a file: {}'.format(', '.join(doubles)))
     presentes: Dict[str, List[S.Entry]] = {}
     for e in entrees:
         if e.path.endswith('.ban') and not e.is_link:
@@ -131,7 +131,7 @@ def nouvelles(entrees: List[S.Entry], noms_os: Sequence[str], pistes: Mapping, f
     for nom in list(par_nom) + list(fichiers):
         trouvees = presentes.get(nom, [])
         if len(trouvees) != 1:
-            raise EClone('animation "{}" : {} dans l\'archive, 1 attendue (elle a : {})'.format(
+            raise EClone('animation "{}": {} in the archive, 1 expected (it has: {})'.format(
                 nom, len(trouvees), ', '.join(sorted(presentes)[:40])))
         e = trouvees[0]
         try:
@@ -141,11 +141,11 @@ def nouvelles(entrees: List[S.Entry], noms_os: Sequence[str], pistes: Mapping, f
             else:
                 data = animation(e.data, noms_os, par_nom[nom], neufs)
         except (BE.EBan, ValueError) as x:
-            raise EClone('animation "{}" : {}'.format(nom, x))
+            raise EClone('animation "{}": {}'.format(nom, x))
         out[e.path] = (dossier_propre(e.path, corps), data)
     prises = {e.path for e in entrees} & {p for p, _ in out.values()}
     if prises:
-        raise EClone('l\'archive contient deja {}'.format(', '.join(sorted(prises))))
+        raise EClone('the archive already contains {}'.format(', '.join(sorted(prises))))
     return out
 
 
@@ -169,7 +169,7 @@ def renommer(noeuds, chemins: Dict[str, str]) -> Dict[str, int]:
                 vus[a][1] += 1
     mauvais = [a for a, (t, h) in vus.items() if t != h]
     if mauvais:
-        raise EClone('table d\'animations : {} nomme par son chemin et par son hash un nombre different de fois'.format(
+        raise EClone('animation table: {} named by its path and by its hash a different number of times'.format(
             ', '.join(mauvais)))
     return {a: t for a, (t, _h) in vus.items()}
 
@@ -188,8 +188,8 @@ def _regler(arbre, reglages: Dict[str, Dict[str, float]]) -> Tuple[Dict[str, int
         for quoi, valeur in reglages[geste].items():
             p = W.node_get_prop(n, REGLAGES[quoi])
             if p is None:
-                raise EClone('geste {} : pas de "{}" a regler'.format(geste, quoi))
-            lignes.append('  {} : {} {:g} -> {:g}'.format(geste, quoi, p.data, valeur))
+                raise EClone('animation {}: no "{}" to set'.format(geste, quoi))
+            lignes.append('  {}: {} {:g} -> {:g}'.format(geste, quoi, p.data, valeur))
             p.data = float(valeur)
     return faits, lignes
 
@@ -198,10 +198,10 @@ def valider(gestes: Gestes) -> None:
     for geste, valeurs in gestes.reglages.items():
         if not isinstance(valeurs, dict) or not valeurs or set(valeurs) - set(REGLAGES) or not all(
                 isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 60 for v in valeurs.values()):
-            raise EClone('animations, reglages de "{}" : {} attendus, en nombres'.format(geste, ' et / ou '.join(REGLAGES)))
+            raise EClone('animations, settings of "{}": {} expected, as numbers'.format(geste, ' and / or '.join(REGLAGES)))
     for v in gestes.couches.values():
         if not v or not v.isascii() or not v.replace('_', '').isalnum():
-            raise EClone('nom de couche "{}" refuse : lettres ASCII, chiffres et _ seulement'.format(v))
+            raise EClone('layer name "{}" refused: ASCII letters, digits and _ only'.format(v))
 
 
 def arme(ee: bytes, corps: str, source: str, nom: str, gestes: Gestes, couche_propre: bool = False
@@ -223,20 +223,20 @@ def arme(ee: bytes, corps: str, source: str, nom: str, gestes: Gestes, couche_pr
     for a, b in gestes.a_la_place.items():
         absents = [x for x in (a, b) if x not in par_nom]
         if absents or par_nom[a] in chemins:
-            raise EClone('animations, a_la_place "{}" : {}'.format(
-                a, 'inconnue(s) : ' + ', '.join(absents) if absents else 'cette animation est deja remplacee'))
+            raise EClone('animations, a_la_place "{}": {}'.format(
+                a, 'unknown: ' + ', '.join(absents) if absents else 'this animation is already replaced'))
         chemins[par_nom[a]] = chemins.get(par_nom[b], par_nom[b])
-    lignes = ['', 'Animations propres a l\'arme : {} changee(s), {} os neuf(s)'.format(len(copies), len(neufs))]
+    lignes = ['', 'Own animations of the weapon: {} changed, {} new bone(s)'.format(len(copies), len(neufs))]
     noms, faits, regles = {}, {a: 0 for a in chemins}, {k: 0 for k in gestes.reglages}
     courts = {al.rsplit('/', 1)[-1][:-len('.al')] for al in (couche, additive) if al}
     if set(gestes.couches) - courts:
-        raise EClone('couche(s) {} inconnue(s) : l\'arme a {}'.format(
+        raise EClone('unknown layer(s) {}: the weapon has {}'.format(
             ', '.join(sorted(set(gestes.couches) - courts)), ', '.join(sorted(courts))))
     for al in [couche] + ([additive] if additive else []):
         table = AA.entree(entrees, al[:-len('.al')] + '.asb')
         arbre_asb = W.rtpc_from_bytes(table.data)
         if W.rtpc_to_binary(arbre_asb) != table.data:
-            raise EClone('{} ne se reecrit pas a l\'identique'.format(table.path))
+            raise EClone('{} is not written back identically'.format(table.path))
         for a, n in renommer(AA.noeuds(arbre_asb.root_node), chemins).items():
             faits[a] += n
         r, l = _regler(arbre_asb, gestes.reglages)
@@ -249,10 +249,10 @@ def arme(ee: bytes, corps: str, source: str, nom: str, gestes: Gestes, couche_pr
         table.data, table.length = neuve, len(neuve)
         if al != couche or not couche_propre:
             noms[al] = _couche(source, nom, couche, al, gestes.couches)
-            lignes.append('  couche d\'animation : {} -> {}'.format(al, noms[al]))
+            lignes.append('  animation layer: {} -> {}'.format(al, noms[al]))
     jamais = [a for a, n in faits.items() if not n] + [k for k, n in regles.items() if not n]
     if jamais:
-        raise EClone('animations : aucun geste de l\'arme ne joue {}'.format(', '.join(jamais)))
+        raise EClone('animations: no animation of the weapon plays {}'.format(', '.join(jamais)))
     if noms:
         entrees = AA.rebaptiser(entrees, noms)
     for e in entrees:
@@ -260,7 +260,7 @@ def arme(ee: bytes, corps: str, source: str, nom: str, gestes: Gestes, couche_pr
             avant = e.path
             e.path, e.data = copies[avant]
             e.length = len(e.data)
-            lignes.append('  {} -> {} ({} octets, {} geste(s))'.format(avant, e.path, e.length, faits[avant]))
+            lignes.append('  {} -> {} ({} bytes, {} animation(s))'.format(avant, e.path, e.length, faits[avant]))
     return S.reecrire(sarc.version, entrees, EClone), lignes
 
 

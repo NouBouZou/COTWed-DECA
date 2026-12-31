@@ -96,7 +96,7 @@ class TestJoueur(unittest.TestCase):
         troisieme = copie(fichiers[AA.TP], 'UB_RELOAD_MAGAZINE_INTO')
         self.assertEqual(W.node_get_prop(troisieme, AA.H_VITESSE).data, 0.5)
         self.assertEqual(len(messages(troisieme)), 2)
-        self.assertEqual(sum('retouche' in x for x in rapport), 3)
+        self.assertEqual(sum('rule ' in x for x in rapport), 3)
 
     def test_cadence_and_gestures_share_the_same_tables(self):
         couche, fichiers, _ = self.regler(JA.GestesJoueur(GESTE), 0.5)
@@ -109,12 +109,12 @@ class TestJoueur(unittest.TestCase):
     def test_refusals(self):
         regle = lambda **r: JA.GestesJoueur(retouches=[r])
         cas = [(JA.GestesJoueur({'os.noms': np.array(['a']), 'os.parents': np.array(['Spine']), 'os.positions': np.zeros((1, 3))}),
-                'squelette du joueur'),
-               (JA.GestesJoueur({'autre/Spine.r': (0, 0, 0, 1)}), 'ne joue'), (JA.GestesJoueur({'inconnu/Spine.r': (0, 0, 0, 1)}), 'inconnu'),
-               (regle(ids=['ABSENT'], vitesse=0.5), 'ne change rien'), (regle(ids=['*']), 'aucun effet'),
-               (regle(table='quatrieme', vitesse=1), 'quatrieme'), (regle(vite=1), 'champs'), (regle(ids='UB_AIM', vitesse=1), 'liste'),
+                'player skeleton'),
+               (JA.GestesJoueur({'autre/Spine.r': (0, 0, 0, 1)}), 'no animation'), (JA.GestesJoueur({'inconnu/Spine.r': (0, 0, 0, 1)}), 'inconnu'),
+               (regle(ids=['ABSENT'], vitesse=0.5), 'changes nothing'), (regle(ids=['*']), 'no effect'),
+               (regle(table='quatrieme', vitesse=1), 'quatrieme'), (regle(vite=1), 'fields'), (regle(ids='UB_AIM', vitesse=1), 'list'),
                (regle(ordre=['X', 1]), 'ordre'), (regle(messages={'x': -1}), 'messages'),
-               (regle(gestes=['long'], ordre=['UB_ACT_X', 1, 0.0]), 'autant de messages')]
+               (regle(gestes=['long'], ordre=['UB_ACT_X', 1, 0.0]), 'as many messages')]
         for gestes, mot in cas:
             with self.subTest(mot=mot), self.assertRaisesRegex(EClone, mot):
                 self.regler(gestes)
@@ -125,7 +125,7 @@ class TestJoueur(unittest.TestCase):
         donnees = {e.path: e.data for e in S.parse(fichiers[JA.JOUEUR]).entries}
         for chemin in AA.AUTOMATES:
             self.assertIn(NEUF.encode() + b'\0', donnees[chemin])
-        self.assertIn('4 transition(s)', ' '.join(rapport))
+        self.assertIn('4 automaton transition(s)', ' '.join(rapport))
 
 
 if __name__ == '__main__':

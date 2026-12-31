@@ -119,7 +119,7 @@ def entree_epe(s) -> int:
         if b'CAmmunitionItem' in e.data:
             found.append(k)
     if len(found) != 1:
-        raise EModele('{} entree(s) RTPC avec un CAmmunitionItem dans l\'entite, 1 attendue'.format(len(found)))
+        raise EModele('{} RTPC entry(ies) with a CAmmunitionItem in the entity, 1 expected'.format(len(found)))
     return found[0]
 
 
@@ -152,7 +152,7 @@ def entree_arme(s) -> int:
     found = [k for k, e in enumerate(s.entries)
              if not e.is_link and e.data[:4] == W.RTPC_MAGIC and CLASSE_ARME in e.data]
     if len(found) != 1:
-        raise EModele('{} entree(s) RTPC avec un CBulletWeaponBase dans l\'entite, 1 attendue'.format(len(found)))
+        raise EModele('{} RTPC entry(ies) with a CBulletWeaponBase in the entity, 1 expected'.format(len(found)))
     return found[0]
 
 
@@ -175,19 +175,18 @@ def retirer_points(ee: bytes, points) -> Tuple[bytes, List[str], Dict[str, str]]
     for point in points:
         hits = [(p, n) for p, n in pairs if _text(n, H_POINT) == point]
         if not hits:
-            raise EModele('aucun composant au point "{}" dans l\'arme'.format(point))
+            raise EModele('no component at point "{}" in the weapon'.format(point))
         if any(_events(n) for _p, n in hits):
-            raise EModele('point "{}" : variantes commandees par evenements (show_event / hide_event), non prises en '
-                          'charge'.format(point))
+            raise EModele('point "{}": variants driven by events (show_event / hide_event), not handled'.format(point))
         if len(hits) != 1:
-            raise EModele('point "{}" : {} composants dans l\'arme, 1 attendu'.format(point, len(hits)))
+            raise EModele('point "{}": {} components in the weapon, 1 expected'.format(point, len(hits)))
         parent, node = hits[0]
         model = _text(node, H_BASE_MODEL)
         if not model:
-            raise EModele('point "{}" : composant sans base_model'.format(point))
+            raise EModele('point "{}": component without base_model'.format(point))
         parent.child_table = [c for c in parent.child_table if c is not node]
         removed[point] = model
-        lines.append('{} : composant {} (point {}, "{}") retire'.format(s.entries[k].path, _text(node, H_NAME), point,
+        lines.append('{}: component {} (point {}, "{}") removed'.format(s.entries[k].path, _text(node, H_NAME), point,
                                                                        model))
     new_epe = W.rtpc_to_binary(tree)
     # verification : relu, l'arbre produit est l'original moins ces composants, et rien d'autre
@@ -197,9 +196,9 @@ def retirer_points(ee: bytes, points) -> Tuple[bytes, List[str], Dict[str, str]]
     produced = W.rtpc_from_bytes(new_epe)
     diff = W.rtpc_diff(expected, produced)
     if diff:
-        raise EModele('verification : arme : ' + diff)
+        raise EModele('check: weapon: ' + diff)
     if any(_text(n, H_POINT) in removed for _p, n in _composants_arme(produced)):
-        raise EModele('verification : arme : composant encore present')
+        raise EModele('check: weapon: component still present')
     out = _rebuild(s, k, new_epe)
     return out, lines, removed
 
@@ -232,27 +231,27 @@ def modifier_epe(epe: bytes, modeles: Dict[str, str]) -> Tuple[bytes, List[str]]
     """base_model ecrit (ajoute s'il manque, remplace sinon) dans les composants nommes. Chemins avec des '/'."""
     unknown = sorted(set(modeles) - set(COMPOSANTS))
     if unknown:
-        raise EModele('composant(s) inconnu(s) : {} ({})'.format(', '.join(unknown), ', '.join(COMPOSANTS)))
+        raise EModele('unknown component(s): {} ({})'.format(', '.join(unknown), ', '.join(COMPOSANTS)))
     tree = W.rtpc_from_bytes(epe)
     nodes = _composants(tree)
     lines, avant = [], {}
     for nom, chemin in modeles.items():
         chemin = chemin.replace('\\', '/')
         if not chemin.endswith('.modelc'):
-            raise EModele('{} : "{}" n\'est pas un modele (.modelc)'.format(nom, chemin))
+            raise EModele('{}: "{}" is not a model (.modelc)'.format(nom, chemin))
         hits = [n for n in nodes if _text(n, H_NAME) == nom]
         if len(hits) != 1:
-            raise EModele('{} composant(s) "{}" dans le .epe, 1 attendu'.format(len(hits), nom))
+            raise EModele('{} component(s) "{}" in the .epe, 1 expected'.format(len(hits), nom))
         node = hits[0]
         old = _text(node, H_BASE_MODEL)
         avant[nom] = old
         point = _text(node, H_POINT) or '?'
         if old is None:
             W.node_add_prop(node, W.make_prop(H_BASE_MODEL, k_type_str, chemin.encode()))
-            lines.append('{} ({}) : base_model ajoute "{}" (avant : modele de l\'arme)'.format(nom, point, chemin))
+            lines.append('{} ({}): base_model added "{}" (before: model of the weapon)'.format(nom, point, chemin))
         else:
             W.node_get_prop(node, H_BASE_MODEL).data = chemin.encode()
-            lines.append('{} ({}) : base_model "{}" -> "{}"'.format(nom, point, old, chemin))
+            lines.append('{} ({}): base_model "{}" -> "{}"'.format(nom, point, old, chemin))
     out = W.rtpc_to_binary(tree)
     verifier_epe(epe, out, {k: v.replace('\\', '/') for k, v in modeles.items()}, avant)
     return out, lines
@@ -268,17 +267,17 @@ def verifier_epe(old: bytes, new: bytes, modeles: Dict[str, str], avant: Dict[st
         if nom not in modeles:
             continue
         if _text(node, H_BASE_MODEL) != modeles[nom]:
-            raise EModele('verification : {} : base_model relu different'.format(nom))
+            raise EModele('check: {}: base_model read back differs'.format(nom))
         hashes = [p.name_hash for p in node.prop_table]
         if hashes == sorted(hashes) and hashes[-1] != H_BASE_MODEL:
-            raise EModele('verification : {} : base_model n\'est pas a sa place (fin des proprietes)'.format(nom))
+            raise EModele('check: {}: base_model is not in its place (end of the properties)'.format(nom))
         if avant[nom] is None:
             W.node_remove_prop(node, H_BASE_MODEL)
         else:
             W.node_get_prop(node, H_BASE_MODEL).data = avant[nom].encode()
     diff = W.rtpc_diff(W.rtpc_from_bytes(old), produced)
     if diff:
-        raise EModele('verification : le .epe differe ailleurs que sur base_model : ' + diff)
+        raise EModele('check: the .epe differs elsewhere than on base_model: ' + diff)
 
 
 def modifier(ee: bytes, modeles: Dict[str, str]) -> Tuple[bytes, List[str]]:
@@ -286,7 +285,7 @@ def modifier(ee: bytes, modeles: Dict[str, str]) -> Tuple[bytes, List[str]]:
     s = S.parse(ee)
     k = entree_epe(s)
     new_epe, lines = modifier_epe(s.entries[k].data, modeles)
-    return _rebuild(s, k, new_epe), ['{} : {}'.format(s.entries[k].path, line) for line in lines]
+    return _rebuild(s, k, new_epe), ['{}: {}'.format(s.entries[k].path, line) for line in lines]
 
 
 def composant_du_point(ee: bytes, point: str) -> Optional[Composant]:
@@ -312,7 +311,7 @@ def dependances(modelc: bytes) -> List[str]:
     try:
         adf.deserialize(ArchiveFile(io.BytesIO(modelc)))
     except Exception as e:
-        raise EModele('modele illisible ({}: {})'.format(type(e).__name__, e))
+        raise EModele('model unreadable ({}: {})'.format(type(e).__name__, e))
     out = []
     for sh in adf.table_stringhash or []:
         value = bytes(sh.value or b'').decode('utf-8', 'replace').replace('\\', '/')
@@ -342,9 +341,8 @@ def embarquer(ee: bytes, fichiers: Sequence[Tuple[str, bytes]],
     old = [S.Entry(e.path, None, e.length) if e.is_link else S.Entry(e.path, e.data, len(e.data)) for e in s.entries]
     added = [S.Entry(path, data, len(data)) for path, data in new]
     out = S.reecrire(s.version, old[:at] + added + old[at:], EModele)
-    return out, ['fichiers du modele embarques dans l\'entite ({}), comme les munitions du jeu qui declarent '
-                 'base_model :'.format(len(new))] + [
-        '  {} ({} octets{})'.format(path, len(data), ', ' + origines[path] if origines and path in origines else '')
+    return out, ["model files embedded in the entity ({}), like the game's ammunition that declares base_model:".format(len(new))] + [
+        '  {} ({} bytes{})'.format(path, len(data), ', ' + origines[path] if origines and path in origines else '')
         for path, data in new]
 
 
@@ -367,10 +365,10 @@ def main(argv=None):
         entity, ee, src = C.entite_de(vfs, base, args.objet)
         comps = lire(ee)
     except (C.EClone, EModele, S.ESarc) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
-    print('{} : entite {} ({})'.format(args.objet, entity, src))
+        raise SystemExit('ERROR: {}'.format(e))
+    print('{}: entity {} ({})'.format(args.objet, entity, src))
     for c in comps:
-        print('  {:<16} point {:<16} {}'.format(c.nom, c.point, c.modele or '(modele de l\'arme)'))
+        print('  {:<16} point {:<16} {}'.format(c.nom, c.point, c.modele or '(model of the weapon)'))
     return 0
 
 

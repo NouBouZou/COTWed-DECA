@@ -161,11 +161,11 @@ def _texts(vfs, items: List[Item], language: str, warnings: List[str]):
     try:
         vue = SL.Vue(_projet.read_by_path(vfs, SL.STRING_IDS))
     except (SystemExit, SL.EStringLookup) as e:
-        warnings.append('noms affiches indisponibles : {}'.format(e))
+        warnings.append('displayed names unavailable: {}'.format(e))
         return
     lang = SL.language_index(language)
     if lang >= vue.n_lang:
-        warnings.append('string_ids n\'a que {} langues'.format(vue.n_lang))
+        warnings.append('string_ids has only {} languages'.format(vue.n_lang))
         return
     offsets = dict(vue.pairs(lang))
     for it in items:
@@ -180,7 +180,7 @@ def _spawn(vfs, items: List[Item], warnings: List[str], source: str = CM.SPAWN_A
     try:
         tree = W.rtpc_from_bytes(_projet.read_by_path(vfs, source))
     except SystemExit as e:
-        warnings.append('entites indisponibles : {}'.format(e))
+        warnings.append('entities unavailable: {}'.format(e))
         return
     by_name = {}
 
@@ -210,15 +210,15 @@ def _ballistics(vfs, ammo: List[Item], warnings: List[str]):
         try:
             _path, it.ballistics, it.classes, it.ballistics_fields = AT.lire_entite(_projet.read_by_path(vfs, it.entity))
         except SystemExit as e:              # _projet.read_by_path : entite absente du projet
-            it.ballistics_error = str(e).replace('ERREUR : ', '')
+            it.ballistics_error = str(e).replace('ERROR: ', '')
         except (AT.EAmmotune, S.ESarc) as e:
             it.ballistics_error = str(e)
         except Exception as e:               # ADF que DECA ne sait pas lire : la munition reste copiable
-            it.ballistics_error = '{} : {}'.format(type(e).__name__, e)
+            it.ballistics_error = '{}: {}'.format(type(e).__name__, e)
         if it.ballistics_error:
             failed.append(it.name)
     if failed:
-        warnings.append('reglage balistique illisible pour {} munition(s) : {}{}'.format(
+        warnings.append('ballistic tuning unreadable for {} ammunition: {}{}'.format(
             len(failed), ', '.join(failed[:5]), '...' if len(failed) > 5 else ''))
 
 
@@ -232,21 +232,21 @@ def _sheet(vfs, cat: Catalogue, name: str):
         data = _projet.read_by_path(vfs, AL.STATS_UI)
         values = AL.decoder(FileReader(vfs))(data)
     except SystemExit as e:
-        cat.warnings.append('equipment_stats_ui indisponible : {}'.format(e))
+        cat.warnings.append('equipment_stats_ui unavailable: {}'.format(e))
         return None
     if values is None:
-        cat.warnings.append('equipment_stats_ui illisible par DECA')
+        cat.warnings.append('equipment_stats_ui unreadable by DECA')
         return None
     values = values.table_instance_values[0] if hasattr(values, 'table_instance_values') else values
     try:
         X.require_book(values)
     except X.EXls as e:
-        cat.warnings.append('equipment_stats_ui : {}'.format(e))
+        cat.warnings.append('equipment_stats_ui: {}'.format(e))
         return None
     sheet = next((i for i, s in enumerate(values['Sheet'])
                   if bytes(s['Name']).decode('utf-8', 'replace') == name), None)
     if sheet is None:
-        cat.warnings.append('equipment_stats_ui : pas de feuille "{}"'.format(name))
+        cat.warnings.append('equipment_stats_ui: no sheet "{}"'.format(name))
         return None
     rows = X.sheet_rows(values, sheet)
     return (rows, X.first_empty_row(values, sheet)) if rows else None
@@ -276,15 +276,15 @@ def charger_reglage(vfs, it: Item) -> Item:
     import cloner_arme as CA
     try:
         if not it.entity:
-            raise CA.EClone('pas d\'entite dans {}'.format(CM.SPAWN_WEAPON))
+            raise CA.EClone('no entity in {}'.format(CM.SPAWN_WEAPON))
         it.tuning, it.tuning_fields = CA.reglage_de(_projet.read_by_path(vfs, it.entity))
         it.tuning_error = None
     except SystemExit as e:              # _projet.read_by_path : entite absente du projet
-        it.tuning_error = str(e).replace('ERREUR : ', '')
+        it.tuning_error = str(e).replace('ERROR: ', '')
     except CA.EClone as e:
         it.tuning_error = str(e)
     except Exception as e:               # ADF que DECA ne sait pas lire : l'arme reste copiable
-        it.tuning_error = '{} : {}'.format(type(e).__name__, e)
+        it.tuning_error = '{}: {}'.format(type(e).__name__, e)
     return it
 
 
@@ -315,7 +315,7 @@ def charger_armes(vfs, cat: Catalogue, etape: Optional[Callable[[str], None]] = 
             etape(t)
     step('spawn_weapon_defs')
     _spawn(vfs, cat.weapons, cat.warnings, CM.SPAWN_WEAPON)
-    step('equipment_stats_ui (armes)')
+    step('equipment_stats_ui (weapons)')
     found = _sheet(vfs, cat, CATEGORY_WEAPONS)
     if found is not None:
         cat.weapon_stats_header = found[0][0]
@@ -334,12 +334,12 @@ def charger(vfs, language: str = 'en', etape: Optional[Callable[[str], None]] = 
     tree = W.rtpc_from_bytes(_projet.read_by_path(vfs, CM.EQUIPMENT_DATA))
     cat = Catalogue(language, _items(tree.root_node, CATEGORY_AMMO), _items(tree.root_node, CATEGORY_WEAPONS))
     if not cat.ammo:
-        raise ECatalogue('aucune munition dans {} (categorie "{}" absente ?)'.format(CM.EQUIPMENT_DATA, CATEGORY_AMMO))
+        raise ECatalogue('no ammunition in {} (category "{}" missing?)'.format(CM.EQUIPMENT_DATA, CATEGORY_AMMO))
     step('string_ids ({})'.format(language))
     _texts(vfs, cat.ammo + cat.weapons, language, cat.warnings)
     step('spawn_ammunition_defs')
     _spawn(vfs, cat.ammo, cat.warnings)
-    step('reglages balistiques ({} entites)'.format(sum(1 for it in cat.ammo if it.entity)))
+    step('ballistic tunings ({} entities)'.format(sum(1 for it in cat.ammo if it.entity)))
     _ballistics(vfs, cat.ammo, cat.warnings)
     step('equipment_stats_ui')
     _stats(vfs, cat)
@@ -358,7 +358,7 @@ def main(argv=None):
         print('{:<40} {:<40} {:>6} {:<20} {}'.format(it.name, it.shown()[:40], '' if it.price is None else it.price,
                                                      it.availability, ' '.join(it.weapons)))
     for w in cat.warnings:
-        print('ATTENTION : ' + w)
+        print('WARNING: ' + w)
     return 0
 
 

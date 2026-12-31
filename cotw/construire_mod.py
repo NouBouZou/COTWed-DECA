@@ -69,7 +69,9 @@ peut donc nommer une arme du mod, et une munition copiee d'une munition de la so
     "compatible_items" (munitions et lunettes qui la recoivent ; absent : celles de la source) et
     "incompatible_items" ; "tags" ; "shop_stats" (false : pas de ligne de stats), "stats_from", "stats",
     "stats_own_cells" ; "sights" et "rail" (false : sans) ; "icon" ou "icon_from" ; "sound_from" (son de tir d'une
-    autre arme) ; "fire_rate" (vitesse du rearmement, en fois celle de la source) et "animation_modifier".
+    autre arme) ; "fire_rate" (vitesse du rearmement, en fois celle de la source) et "animation_modifier" ;
+    "ammo_from" et "sights_from" (listes d'armes dont elle recoit aussi les munitions, les lunettes), "zeroing_from"
+    (distances de zerotage) et "cartridges_from" (modeles de cartouche et de douille).
   - arme maison : "sheet", sa fiche (format en tete de arme_maison.py), et au choix "converted_textures", un
     dossier au format dropzone qui contient deja ses .ddsc et .hmddsc. Tout le reste est dans la fiche.
 
@@ -125,7 +127,7 @@ TOP_KEYS = {'format', 'version', 'name', 'notes', 'witness_prices', 'changes', '
 WEAPON_KEYS = {'source', 'name', 'label', 'price', 'display_name', 'description', 'fields', 'tuning',
                'compatible_items', 'incompatible_items', 'tags', 'shop_stats', 'stats_from', 'stats',
                'stats_own_cells', 'sights', 'rail', 'icon', 'icon_from', 'sound_from', 'fire_rate',
-               'animation_modifier'}
+               'animation_modifier', 'ammo_from', 'sights_from', 'zeroing_from', 'cartridges_from'}
 SHEET_KEYS = {'sheet', 'converted_textures'}
 
 
@@ -168,7 +170,7 @@ def texts_to_specs(texts: Optional[Dict[str, str]]) -> List[str]:
         return []
     unknown = sorted(set(texts) - set(LANGUES) - {ALL})
     if unknown:
-        raise EMod('langue(s) inconnue(s) : {} ; langues : {}, ou "{}"'.format(', '.join(unknown), ', '.join(LANGUES), ALL))
+        raise EMod('unknown language(s): {}; languages: {}, or "{}"'.format(', '.join(unknown), ', '.join(LANGUES), ALL))
     default = texts.get(ALL)
     if default is not None and _ambiguous(default):
         # toutes les langues ecrites explicitement : plus d'ambiguite possible
@@ -203,7 +205,7 @@ def _require(cond: bool, message: str):
 
 def _str_or_none(d: dict, key: str, where: str) -> Optional[str]:
     v = d.get(key)
-    _require(v is None or isinstance(v, str), '{} : "{}" doit etre un texte'.format(where, key))
+    _require(v is None or isinstance(v, str), '{}: "{}" must be a text'.format(where, key))
     return v
 
 
@@ -213,30 +215,30 @@ def _names(d: dict, key: str, where: str) -> Optional[List[str]]:
     if isinstance(v, str):
         v = v.split(',')
     _require(v is None or (isinstance(v, list) and all(isinstance(t, str) for t in v)),
-             '{} : "{}" doit etre null, une liste de textes ou un texte separe par des virgules'.format(where, key))
+             '{}: "{}" must be null, a list of texts or a comma-separated text'.format(where, key))
     return None if v is None else [t.strip() for t in v if t.strip()]
 
 
 def munition_from_dict(d: dict, index: int) -> CM.Munition:
     where = 'ammo[{}]'.format(index)
-    _require(isinstance(d, dict), '{} : objet attendu'.format(where))
+    _require(isinstance(d, dict), '{}: object expected'.format(where))
     extra = sorted(set(d) - AMMO_KEYS)
-    _require(not extra, '{} : cle(s) inconnue(s) : {}'.format(where, ', '.join(extra)))
+    _require(not extra, '{}: unknown key(s): {}'.format(where, ', '.join(extra)))
     for key in ('source', 'name'):
-        _require(isinstance(d.get(key), str) and d[key], '{} : "{}" obligatoire'.format(where, key))
+        _require(isinstance(d.get(key), str) and d[key], '{}: "{}" is required'.format(where, key))
     price = d.get('price')
     _require(price is None or (isinstance(price, int) and not isinstance(price, bool) and price >= 0),
-             '{} : "price" doit etre un entier positif'.format(where))
+             '{}: "price" must be a positive integer'.format(where))
     weapons = d.get('weapons')
     _require(weapons is None or (isinstance(weapons, list) and all(isinstance(w, str) for w in weapons)),
-             '{} : "weapons" doit etre null ou une liste de noms'.format(where))
+             '{}: "weapons" must be null or a list of names'.format(where))
     entity = d.get('entity', 'own')
-    _require(entity in ENTITY_TO_TOOL, '{} : "entity" vaut {}'.format(where, ', '.join(ENTITY_TO_TOOL)))
+    _require(entity in ENTITY_TO_TOOL, '{}: "entity" is {}'.format(where, ', '.join(ENTITY_TO_TOOL)))
     for key in ('stats', 'fields', 'display_name', 'description', 'ballistics'):
-        _require(d.get(key) is None or isinstance(d.get(key), dict), '{} : "{}" doit etre un objet'.format(where, key))
+        _require(d.get(key) is None or isinstance(d.get(key), dict), '{}: "{}" must be an object'.format(where, key))
     ballistics = d.get('ballistics') or {}
     _require(all(isinstance(v, (int, float, str)) and not isinstance(v, bool) for v in ballistics.values()),
-             '{} : "ballistics" : valeurs nombres ou textes attendues'.format(where))
+             '{}: "ballistics": numbers or texts expected as values'.format(where))
     tags = _names(d, 'tags', where)
     classes = None
     if d.get('classes') is not None:
@@ -244,7 +246,7 @@ def munition_from_dict(d: dict, index: int) -> CM.Munition:
         try:
             classes = AT.parse_classes(d['classes'])
         except AT.EAmmotune as e:
-            raise EMod('{} : {}'.format(where, e))
+            raise EMod('{}: {}'.format(where, e))
     return CM.Munition(
         source=d['source'], nom=d['name'], libelle=_str_or_none(d, 'label', where), prix=price,
         armes=list(weapons) if weapons else None, entite=ENTITY_TO_TOOL[entity],
@@ -262,27 +264,27 @@ def munition_from_dict(d: dict, index: int) -> CM.Munition:
 
 def arme_from_dict(d: dict, index: int) -> ArmeDuMod:
     where = 'weapons[{}]'.format(index)
-    _require(isinstance(d, dict), '{} : objet attendu'.format(where))
+    _require(isinstance(d, dict), '{}: object expected'.format(where))
     if 'sheet' in d:
         extra = sorted(set(d) - SHEET_KEYS)
-        _require(not extra, '{} : avec "sheet", tout se regle dans la fiche ; cle(s) en trop : {}'.format(
+        _require(not extra, '{}: with "sheet", everything is set in the sheet; extra key(s): {}'.format(
             where, ', '.join(extra)))
-        _require(isinstance(d['sheet'], str) and d['sheet'], '{} : "sheet" doit etre un chemin'.format(where))
+        _require(isinstance(d['sheet'], str) and d['sheet'], '{}: "sheet" must be a path'.format(where))
         return ArmeDuMod(fiche=d['sheet'], textures_converties=_str_or_none(d, 'converted_textures', where))
     extra = sorted(set(d) - WEAPON_KEYS)
-    _require(not extra, '{} : cle(s) inconnue(s) : {}'.format(where, ', '.join(extra)))
+    _require(not extra, '{}: unknown key(s): {}'.format(where, ', '.join(extra)))
     for key in ('source', 'name'):
-        _require(isinstance(d.get(key), str) and d[key], '{} : "{}" obligatoire'.format(where, key))
+        _require(isinstance(d.get(key), str) and d[key], '{}: "{}" is required'.format(where, key))
     price = d.get('price')
     _require(price is None or (isinstance(price, int) and not isinstance(price, bool) and price >= 0),
-             '{} : "price" doit etre un entier positif'.format(where))
+             '{}: "price" must be a positive integer'.format(where))
     for key in ('fields', 'tuning', 'stats', 'display_name', 'description'):
-        _require(d.get(key) is None or isinstance(d.get(key), dict), '{} : "{}" doit etre un objet'.format(where, key))
+        _require(d.get(key) is None or isinstance(d.get(key), dict), '{}: "{}" must be an object'.format(where, key))
     for key in ('shop_stats', 'stats_own_cells', 'sights', 'rail'):
-        _require(isinstance(d.get(key, False), bool), '{} : "{}" vaut true ou false'.format(where, key))
+        _require(isinstance(d.get(key, False), bool), '{}: "{}" is true or false'.format(where, key))
     rate = d.get('fire_rate')
     _require(rate is None or (isinstance(rate, (int, float)) and not isinstance(rate, bool)),
-             '{} : "fire_rate" doit etre un nombre'.format(where))
+             '{}: "fire_rate" must be a number'.format(where))
     return ArmeDuMod(CA.Arme(
         source=d['source'], nom=d['name'], libelle=_str_or_none(d, 'label', where), prix=price,
         nom_affiche=texts_to_specs(d.get('display_name')), description=texts_to_specs(d.get('description')),
@@ -294,6 +296,9 @@ def arme_from_dict(d: dict, index: int) -> ArmeDuMod:
         stats_cellules_propres=d.get('stats_own_cells', False), lunettes=d.get('sights', True),
         rail=d.get('rail', True), icone=_str_or_none(d, 'icon', where), icone_de=_str_or_none(d, 'icon_from', where),
         son_de=_str_or_none(d, 'sound_from', where), cadence=rate,
+        munitions_de=_names(d, 'ammo_from', where) or [], lunettes_de=_names(d, 'sights_from', where) or [],
+        zerotage_de=_str_or_none(d, 'zeroing_from', where),
+        cartouches_de=_str_or_none(d, 'cartridges_from', where),
         modificateur=_str_or_none(d, 'animation_modifier', where)))
 
 
@@ -312,7 +317,9 @@ def arme_to_dict(w: ArmeDuMod) -> dict:
                 ('stats', dict(a.stats_valeurs), {}), ('stats_own_cells', a.stats_cellules_propres, False),
                 ('sights', a.lunettes, True), ('rail', a.rail, True), ('icon', a.icone, None),
                 ('icon_from', a.icone_de, None), ('sound_from', a.son_de, None), ('fire_rate', a.cadence, None),
-                ('animation_modifier', a.modificateur, None))
+                ('animation_modifier', a.modificateur, None), ('ammo_from', list(a.munitions_de), []),
+                ('sights_from', list(a.lunettes_de), []), ('zeroing_from', a.zerotage_de, None),
+                ('cartridges_from', a.cartouches_de, None))
     d.update({key: value for key, value, default in optional if value != default})
     return d
 
@@ -360,26 +367,26 @@ def _number(text: str):
 
 def from_dict(d: dict, dossier=None) -> ModFile:
     """``dossier`` : dossier du fichier de mod, base des chemins relatifs (icon) ; None pour un mod pas enregistre."""
-    _require(isinstance(d, dict), 'fichier de mod : objet JSON attendu')
-    _require(d.get('format') == FORMAT, 'pas un fichier de mod COTWed DECA ("format": "{}" attendu)'.format(FORMAT))
-    _require(d.get('version') == VERSION, 'version {} non prise en charge (attendu : {})'.format(d.get('version'), VERSION))
+    _require(isinstance(d, dict), 'mod file: JSON object expected')
+    _require(d.get('format') == FORMAT, 'not a COTWed DECA mod file ("format": "{}" expected)'.format(FORMAT))
+    _require(d.get('version') == VERSION, 'version {} not supported (expected: {})'.format(d.get('version'), VERSION))
     extra = sorted(set(d) - TOP_KEYS)
-    _require(not extra, 'cle(s) inconnue(s) : {}'.format(', '.join(extra)))
+    _require(not extra, 'unknown key(s): {}'.format(', '.join(extra)))
     witness = d.get('witness_prices') or {}
     _require(isinstance(witness, dict) and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
                                                for v in witness.values()),
-             '"witness_prices" : {"objet": prix entier, ...} attendu')
+             '"witness_prices": {"item": integer price, ...} expected')
     changes = d.get('changes') or []
     _require(isinstance(changes, list) and all(isinstance(c, dict) and {'item', 'field', 'value'} <= set(c)
                                                for c in changes),
-             '"changes" : liste de {"item", "field", "value"} attendue')
+             '"changes": list of {"item", "field", "value"} expected')
     ammo = d.get('ammo') or []
-    _require(isinstance(ammo, list), '"ammo" : liste attendue')
+    _require(isinstance(ammo, list), '"ammo": list expected')
     weapons = d.get('weapons') or []
-    _require(isinstance(weapons, list), '"weapons" : liste attendue')
+    _require(isinstance(weapons, list), '"weapons": list expected')
     assets = d.get('assets')
     _require(assets is None or (isinstance(assets, str) and assets.strip()),
-             '"assets" : chemin de dossier attendu (texte), ou null')
+             '"assets": folder path expected (text), or null')
     mod = CM.Mod([munition_from_dict(a, i) for i, a in enumerate(ammo)],
                  controle_prix=['{}={}'.format(k, v) for k, v in witness.items()],
                  modifier=['{}:{}={}'.format(c['item'], c['field'], c['value']) for c in changes])
@@ -411,11 +418,11 @@ def load(path) -> ModFile:
     try:
         d = json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError, ValueError) as e:
-        raise EMod('{} : lecture impossible ({})'.format(path, e))
+        raise EMod('{}: cannot be read ({})'.format(path, e))
     try:
         return from_dict(d, Path(path).expanduser().resolve().parent)
     except EMod as e:
-        raise EMod('{} : {}'.format(path, e))
+        raise EMod('{}: {}'.format(path, e))
 
 
 def save(mf: ModFile, path) -> None:
@@ -439,7 +446,7 @@ def read_manifest(sortie: Path) -> Dict[str, str]:
         d = json.loads(path.read_text(encoding='utf-8'))
         return {str(k): str(v) for k, v in d.get('files', {}).items()}
     except (OSError, ValueError, AttributeError):
-        raise EMod('{} illisible : supprime-le si ce dossier ne contient que des fichiers produits par COTWed DECA'.format(path))
+        raise EMod('{} unreadable: delete it if this folder only holds files produced by COTWed DECA'.format(path))
 
 
 def _ours(root: Path, v_path: str, manifest: Dict[str, str]) -> bool:
@@ -477,20 +484,20 @@ def ecrire(result: CM.Resultat, sortie: Path, ecraser: bool, nom_mod: str = '') 
     root = sortie / 'dropzone'
     plan = plan_sortie(result, sortie)
     if plan.etrangers and not ecraser:
-        raise EMod('fichiers deja presents dans {} et qui ne viennent pas de la construction precedente '
-                   '(option --ecraser pour les remplacer) : {}'.format(root, ', '.join(plan.etrangers)))
+        raise EMod('files already in {} that do not come from the previous build (--ecraser option to replace '
+                   'them): {}'.format(root, ', '.join(plan.etrangers)))
     lines = ['']
     for v_path in plan.a_supprimer:
         (root / Path(v_path)).unlink()
-        lines.append('Supprime (plus produit par le mod) : {}'.format(root / Path(v_path)))
+        lines.append('Deleted (no longer produced by the mod): {}'.format(root / Path(v_path)))
     for v_path in plan.gardes:
-        lines.append('Garde (produit par une construction precedente, mais modifie depuis) : {}'.format(root / Path(v_path)))
+        lines.append('Kept (produced by a previous build, but changed since): {}'.format(root / Path(v_path)))
     lines += CM.ecrire_fichiers(result.fichiers, root)
     manifest = {'format': FORMAT + '-manifest', 'version': VERSION, 'mod': nom_mod,
                 'files': {v: sha256(data) for v, data in result.fichiers}}
     (sortie / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-    lines.append('Manifeste : {}'.format(sortie / MANIFEST))
-    lines.append('A copier : le CONTENU de {} dans le dossier dropzone du jeu.'.format(root))
+    lines.append('Manifest: {}'.format(sortie / MANIFEST))
+    lines.append('To copy: the CONTENT of {} into the dropzone folder of the game.'.format(root))
     (sortie / RAPPORT).write_text('\n'.join(result.rapport + lines) + '\n', encoding='utf-8')
     return lines
 
@@ -499,27 +506,27 @@ def comparer(result: CM.Resultat, dossier: Path) -> List[str]:
     """Compare les fichiers construits a ceux de ``dossier`` (format dropzone) ; renvoie les lignes du rapport."""
     import stringlookup as SL
     dossier = Path(dossier).expanduser().resolve()
-    lines = ['', 'Comparaison avec {} :'.format(dossier)]
+    lines = ['', 'Comparison with {}:'.format(dossier)]
     for v_path, data in result.fichiers:
         other = dossier / Path(v_path)
         if not other.is_file():
-            lines.append('  absent      : {}'.format(v_path))
+            lines.append('  missing     : {}'.format(v_path))
             continue
         old = other.read_bytes()
         if old == data:
-            lines.append('  identique   : {}'.format(v_path))
+            lines.append('  identical   : {}'.format(v_path))
             continue
-        line = '  different   : {} ({} octets ici, {} la-bas)'.format(v_path, len(data), len(old))
+        line = '  different   : {} ({} bytes here, {} there)'.format(v_path, len(data), len(old))
         if v_path == SL.STRING_IDS:
             try:
                 a, b = SL.Vue(data), SL.Vue(old)
                 same = a.n_lang == b.n_lang and all(
                     sorted((h, a.text(t)) for h, t in a.pairs(i)) == sorted((h, b.text(t)) for h, t in b.pairs(i))
                     for i in range(a.n_lang))
-                line += ' ; textes de toutes les cles, dans les {} langues : {}'.format(
-                    a.n_lang, 'identiques' if same else 'DIFFERENTS')
+                line += '; texts of all keys, in the {} languages: {}'.format(
+                    a.n_lang, 'identical' if same else 'DIFFERENT')
             except SL.EStringLookup as e:
-                line += ' ; textes non compares ({})'.format(e)
+                line += '; texts not compared ({})'.format(e)
         lines.append(line)
     return lines
 
@@ -532,11 +539,10 @@ def lire_assets(mf: ModFile) -> Dict[str, bytes]:
     folder = Path(mf.assets).expanduser()
     if not folder.is_absolute():
         if mf.dossier is None:
-            raise EMod('dossier "assets" relatif "{}" et mod jamais enregistre : enregistre-le, ou donne un chemin '
-                       'complet'.format(mf.assets))
+            raise EMod('relative "assets" folder "{}" and mod never saved: save it, or give a full path'.format(mf.assets))
         folder = mf.dossier / folder
     if not folder.is_dir():
-        raise EMod('dossier "assets" introuvable : {}'.format(folder))
+        raise EMod('"assets" folder not found: {}'.format(folder))
     out = {}
     for path in sorted(p for p in folder.rglob('*') if p.is_file()):
         rel = path.relative_to(folder)
@@ -544,7 +550,7 @@ def lire_assets(mf: ModFile) -> Dict[str, bytes]:
             continue
         out[rel.as_posix()] = path.read_bytes()
     if not out:
-        raise EMod('dossier "assets" vide : {}'.format(folder))
+        raise EMod('"assets" folder is empty: {}'.format(folder))
     return out
 
 
@@ -555,8 +561,7 @@ def resolved(mf: ModFile) -> CM.Mod:
     for m in mf.mod.munitions:
         if m.icone and not Path(m.icone).expanduser().is_absolute():
             if mf.dossier is None:
-                raise EMod('{} : chemin d\'icone relatif "{}" et mod jamais enregistre : enregistre-le, ou donne un '
-                           'chemin complet'.format(m.nom, m.icone))
+                raise EMod('{}: relative icon path "{}" and mod never saved: save it, or give a full path'.format(m.nom, m.icone))
             m = dataclasses.replace(m, icone=str(mf.dossier / Path(m.icone)))
         munitions.append(m)
     return dataclasses.replace(mf.mod, munitions=munitions, fichiers=lire_assets(mf))
@@ -568,7 +573,7 @@ def _chemin(mf: ModFile, value: str, what: str) -> Path:
     if p.is_absolute():
         return p
     if mf.dossier is None:
-        raise EMod('{} : chemin relatif "{}" et mod jamais enregistre : enregistre-le, ou donne un chemin complet'.format(
+        raise EMod('{}: relative path "{}" and mod never saved: save it, or give a full path'.format(
             what, value))
     return mf.dossier / p
 
@@ -585,7 +590,7 @@ def noms_armes(mf: ModFile) -> List[Tuple[str, Dict[str, str]]]:
             arme = json.loads(path.read_text(encoding='utf-8'))['arme']
             out.append((arme['nom'], specs_to_texts(arme.get('nom_affiche') or [])))
         except (OSError, ValueError, KeyError, TypeError) as e:
-            raise EMod('weapons[{}] : fiche illisible : {} ({})'.format(i, path, e))
+            raise EMod('weapons[{}]: sheet unreadable: {} ({})'.format(i, path, e))
     return out
 
 
@@ -619,9 +624,9 @@ def _preparer_arme(mf: ModFile, w: ArmeDuMod, index: int):
         try:
             fiche = AM.lire_fiche(_chemin(mf, w.fiche, where))
         except AM.EArmeMaison as e:
-            raise EMod('{} : {}'.format(where, e))
+            raise EMod('{}: {}'.format(where, e))
         if not w.textures_converties and fiche.textures is None and fiche.geometrie.suffix.lower() not in AM.GLTF:
-            raise EMod('{} : ni "textures" dans la fiche ni "converted_textures" dans le mod'.format(where))
+            raise EMod('{}: neither "textures" in the sheet nor "converted_textures" in the mod'.format(where))
         arme = fiche.arme
     else:
         fiche, arme = None, w.arme
@@ -630,7 +635,7 @@ def _preparer_arme(mf: ModFile, w: ArmeDuMod, index: int):
     try:
         arme.valider()
     except CM.EClone as e:
-        raise EMod('{} : {}'.format(where, e))
+        raise EMod('{}: {}'.format(where, e))
     return arme, fiche
 
 
@@ -652,7 +657,7 @@ def _construire_arme(vfs, mf: ModFile, w: ArmeDuMod, arme: CA.Arme, fiche, base:
         return AM.fabriquer(vfs, arme, corps, geo, textures, base, etape, fiche.animations, fiche.joueur, textes)
     except (AM.EArmeMaison, BE.EBan, CO.ECorps, IG.EImport, S.ESarc, SE.ESquelette, TA.ETextureArme, OSError,
             ValueError) as e:
-        raise EMod('{} : {}'.format(arme.nom, e))
+        raise EMod('{}: {}'.format(arme.nom, e))
 
 
 def _construire_avec_armes(vfs, mf: ModFile, etape: Optional[Callable[[str], None]]) -> CM.Resultat:
@@ -665,17 +670,17 @@ def _construire_avec_armes(vfs, mf: ModFile, etape: Optional[Callable[[str], Non
     step = etape or (lambda text: None)
     mod = resolved(mf)
     if mod.fichiers and not mod.munitions:
-        raise EMod('"assets" ne sert qu\'aux munitions, et ce mod n\'en ajoute pas')
+        raise EMod('"assets" is only used by ammunition, and this mod adds none')
     pretes = [(w,) + _preparer_arme(mf, w, i) for i, w in enumerate(mf.armes)]
     noms = [arme.nom for _w, arme, _f in pretes] + [m.nom for m in mod.munitions]
     doubles = sorted({n for n in noms if noms.count(n) > 1})
     if doubles:
-        raise EMod('nom present plusieurs fois dans le mod : {}'.format(', '.join(doubles)))
+        raise EMod('name present several times in the mod: {}'.format(', '.join(doubles)))
 
     fichiers: Dict[str, bytes] = {}
     textes: list = []
     dependances: list = []
-    rapport = ['# Mod : {} arme(s) ajoutee(s) : {}'.format(len(pretes), ', '.join(a.nom for _w, a, _f in pretes)), '']
+    rapport = ['# Mod: {} weapon(s) added: {}'.format(len(pretes), ', '.join(a.nom for _w, a, _f in pretes)), '']
     with tempfile.TemporaryDirectory(prefix='cotwed_mod_') as tmp:
         base = Path(tmp)
 
@@ -689,15 +694,15 @@ def _construire_avec_armes(vfs, mf: ModFile, etape: Optional[Callable[[str], Non
         if mod.controle_prix or mod.modifier:
             data, origine = CM.load(vfs, base, CM.EQUIPMENT_DATA)
             tree = W.rtpc_from_bytes(data)
-            rapport += ['Origine : ' + origine] + CM.appliquer_changements(tree, mod) + ['']
+            rapport += ['Origin: ' + origine] + CM.appliquer_changements(tree, mod) + ['']
             poser([(CM.EQUIPMENT_DATA, W.rtpc_to_binary(tree))])
             mod = dataclasses.replace(mod, controle_prix=[], modifier=[])
         for w, arme, fiche in pretes:
-            step('arme {}'.format(arme.nom))
+            step('weapon {}'.format(arme.nom))
             try:
                 result = _construire_arme(vfs, mf, w, arme, fiche, base, etape, textes)
             except CM.EClone as e:
-                raise CM.EClone('{} : {}'.format(arme.nom, e))
+                raise CM.EClone('{}: {}'.format(arme.nom, e))
             rapport += result.rapport + ['']
             poser(result.fichiers)
         if mod.munitions:
@@ -706,14 +711,14 @@ def _construire_avec_armes(vfs, mf: ModFile, etape: Optional[Callable[[str], Non
             dependances = result.dependances
             poser(result.fichiers)
         elif textes:
-            step('string_ids ({} cle(s), le fichier du jeu prend environ 40 s)'.format(len(textes)))
+            step('string_ids ({} key(s), the game file takes about 40 s)'.format(len(textes)))
             si_bytes, si_src = CM.load(vfs, base, SL.STRING_IDS)
             strings_out, lines = CM.ecrire_textes(si_bytes, si_src, textes)
             poser([(SL.STRING_IDS, strings_out)])
             rapport += lines
         prefix = str(base) + os.sep
     order = sorted(fichiers, key=lambda v: v == SL.STRING_IDS)     # tri stable : les textes en dernier
-    return CM.Resultat([(v, fichiers[v]) for v in order], [line.replace(prefix, 'mod : ') for line in rapport],
+    return CM.Resultat([(v, fichiers[v]) for v in order], [line.replace(prefix, 'mod: ') for line in rapport],
                        dependances)
 
 
@@ -724,7 +729,7 @@ def construire(vfs, mf: ModFile, etape: Optional[Callable[[str], None]] = None) 
     else:
         result = CM.construire(vfs, resolved(mf), base=None, etape=etape)
     if mf.name:
-        result.rapport[0:0] = ['Mod : {}'.format(mf.name)]
+        result.rapport[0:0] = ['Mod: {}'.format(mf.name)]
     return result
 
 
@@ -759,7 +764,7 @@ def main(argv=None):
             (Path(args.sortie).expanduser().resolve() / RAPPORT).write_text(
                 '\n'.join(result.rapport + lines) + '\n', encoding='utf-8')
     except (EMod, CM.EClone) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     sys.stdout.write('\n'.join(result.rapport + lines) + '\n')
     return 0
 

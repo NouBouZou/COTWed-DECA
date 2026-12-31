@@ -74,7 +74,7 @@ class TestLecture(unittest.TestCase):
         self.assertEqual(W.resolve(fields, 'ZeroingSettings[1].angle').chemin, 'ZeroingSettings[1].angle')
         with self.assertRaisesRegex(AT.EAmmotune, 'ambigu'):
             W.resolve(fields, 'zero_distance')
-        with self.assertRaisesRegex(AT.EAmmotune, 'inconnu'):
+        with self.assertRaisesRegex(AT.EAmmotune, 'unknown'):
             W.resolve(fields, 'cadence')
 
 
@@ -106,8 +106,8 @@ class TestModifier(unittest.TestCase):
             allowed.update(range(start + by[c.chemin].offset, start + by[c.chemin].offset + struct.calcsize(c.fmt)))
         changed = {k for k, (a, b) in enumerate(zip(data, out)) if a != b}
         self.assertTrue(changed and changed <= allowed, sorted(changed - allowed))
-        self.assertIn('tir : ' + DAMAGE + ' : 130 -> 200', lines)
-        self.assertIn('tir : ZeroingSettings[0].angle : 0.0430000015 -> 0.0500000007', lines)
+        self.assertIn('firing: ' + DAMAGE + ': 130 -> 200', lines)
+        self.assertIn('firing: ZeroingSettings[0].angle: 0.0430000015 -> 0.0500000007', lines)
 
     def test_other_values_untouched(self):
         data = tune()
@@ -118,13 +118,13 @@ class TestModifier(unittest.TestCase):
 
     def test_refusals(self):
         data = tune()
-        for bad, regex in (({'cadence': '5'}, 'inconnu'), ({'zero_distance': '1'}, 'ambigu'),
-                           ({'damage': 'abc'}, 'invalide'), ({'damage': 'nan'}, 'invalide'),
-                           ({'damage': '1e39'}, 'invalide'), ({'gravity_on': '256'}, 'intervalle'),
-                           ({'gravity_on': '-1'}, 'intervalle'), ({'ZeroingIndex': '128'}, 'intervalle')):
+        for bad, regex in (({'cadence': '5'}, 'unknown'), ({'zero_distance': '1'}, 'ambigu'),
+                           ({'damage': 'abc'}, 'invalid'), ({'damage': 'nan'}, 'invalid'),
+                           ({'damage': '1e39'}, 'invalid'), ({'gravity_on': '256'}, 'outside the range'),
+                           ({'gravity_on': '-1'}, 'outside the range'), ({'ZeroingIndex': '128'}, 'outside the range')):
             with self.subTest(bad=bad), self.assertRaisesRegex(AT.EAmmotune, regex):
                 W.modifier(data, bad)
-        with self.assertRaisesRegex(W.EArmetune, 'deux fois'):
+        with self.assertRaisesRegex(W.EArmetune, 'twice'):
             W.modifier(data, {'damage': '1', DAMAGE: '2'})
 
     def test_other_types_refused(self):

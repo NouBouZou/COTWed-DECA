@@ -9,8 +9,9 @@ d'arme (WeaponCamo) que nomme son .epe. Du jeu ne viennent que la grammaire des 
 materiau, en-tete des textures) et ce qui n'est pas le modele : squelette, animations, sons et reglages. Le corps reprend
 donc les os de la base, et autant de matieres qu'elle a de materiaux : une ou deux selon l'arme.
 Valide en jeu : Mossberg Patriot .243 sur la Ranger .243 (2026-12-22, puis avec 14 os neufs le 2026-12-24), Browning BLR
-.308 sur la carabine a levier .30-30 (2026-12-24). Le modele de 13 armes du jeu a le meme format ; le revolver .44 est
-refuse, son deuxieme materiau n'est pas un materiau d'arme.
+.308 sur la carabine a levier .30-30 (2026-12-24). Le modele de 13 armes du jeu a le meme format. Un materiau de la base
+qui n'est pas un materiau d'arme (le "moon clip" du revolver .44, en metal sombre) n'est pas a fournir : sa partie reste
+celle de la base (la cacher la faisait disparaitre en jeu, essai du 2026-12-28).
 
 Geometrie. Un .npz (np.load) qui contient, pour chaque piece NOM : NOM.p (triangles x 3 sommets x 3, repere de la
 scene 3D, Z vers le haut), NOM.n (normales, meme forme), NOM.uv (triangles x 3 x 2), NOM.mat ("<prefixe>_<matiere>") et
@@ -106,7 +107,7 @@ class Corps:
     def valider(self):
         for k, v in [('nom', self.nom), ('prefixe', self.prefixe)] + [('matiere', m) for m in self.matieres or ()]:
             if not v or not v.isascii() or not v.replace('_', '').isalnum():
-                raise ECorps('{} "{}" refuse : lettres ASCII, chiffres et _ seulement'.format(k, v))
+                raise ECorps('{} "{}" refused: ASCII letters, digits and _ only'.format(k, v))
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ class Base:
     squelette: str
     materiaux: Tuple[Tuple[str, Tuple[str, ...]], ...]
     os: Tuple[str, ...]
+    gardes: Tuple[int, ...] = ()        # rangs, dans le modele, des materiaux qui ne sont pas d'arme : parties gardees
 
 
 def base_de(entrees: List[S.Entry]) -> Base:
@@ -137,18 +139,16 @@ def base_de(entrees: List[S.Entry]) -> Base:
         lods = AW.lire(maillage_)[1][0][2]['LodGroups']
         choix.append((sum(m['VertexCount'] for m in lods[0]['Meshes']), chemin, v))
     if not choix:
-        raise ECorps('entite sans corps d\'arme : aucun modele embarque a materiau {}'.format(MATERIAU))
+        raise ECorps('entity without a weapon body: no embedded model with material {}'.format(MATERIAU))
     _n, chemin, v = max(choix, key=lambda c: c[:2])
-    autres = [m['Name'] for m in v['Materials'] if m['RenderBlockId'] != MATERIAU]
-    if autres:
-        raise ECorps('{} : le materiau {} n\'est pas un materiau d\'arme, cette base n\'est pas encore geree'.format(
-            chemin, ', '.join(autres)))
     tronc = chemin[:-len('.modelc')]
     if v['Mesh'] != tronc + '.meshc':
-        raise ECorps('{} : son maillage a un autre nom, {}'.format(chemin, v['Mesh']))
+        raise ECorps('{}: its mesh has another name, {}'.format(chemin, v['Mesh']))
     bsk = AA.squelette_de(epe)
-    return Base(tronc, bsk[:-len('.bsk')], tuple((m['Name'], tuple(m['Textures'][k] for k in PLACES)) for m in v['Materials']),
-                tuple(SE.noms_os(AA.entree(entrees, bsk).data)))
+    armes = tuple((m['Name'], tuple(m['Textures'][k] for k in PLACES)) for m in v['Materials']
+                  if m['RenderBlockId'] == MATERIAU)
+    return Base(tronc, bsk[:-len('.bsk')], armes, tuple(SE.noms_os(AA.entree(entrees, bsk).data)),
+                tuple(i for i, m in enumerate(v['Materials']) if m['RenderBlockId'] != MATERIAU))
 
 
 def matieres(base: Base, corps: Corps, geo: Mapping) -> List[str]:
@@ -156,7 +156,7 @@ def matieres(base: Base, corps: Corps, geo: Mapping) -> List[str]:
     presentes = sorted({str(geo[k]) for k in geo.keys() if k.endswith('.mat')})
     debut = corps.prefixe + '_'
     if any(not m.startswith(debut) for m in presentes):
-        raise ECorps('geometrie : matieres {} ; "{}<matiere>" attendu'.format(', '.join(presentes), debut))
+        raise ECorps('geometry: parts of materials {}; "{}<material>" expected'.format(', '.join(presentes), debut))
     presentes = [m[len(debut):] for m in presentes]
     n = len(base.materiaux)
     if corps.matieres:
@@ -166,11 +166,11 @@ def matieres(base: Base, corps: Corps, geo: Mapping) -> List[str]:
     else:
         crosse = ['stock' in nom.lower() for nom, _t in base.materiaux]
         if n != 2 or sum(crosse) != 1:
-            raise ECorps('materiaux de la base : {} ; donner "matieres", leurs noms dans cet ordre'.format(
+            raise ECorps('materials of the base: {}; give "matieres", their names in this order'.format(
                 ', '.join(nom for nom, _t in base.materiaux)))
         noms = ['crosse' if c else 'metal' for c in crosse]
     if len(noms) != n or sorted(noms) != presentes:
-        raise ECorps('la base a {} materiau(x), {} ; la geometrie a les matieres {}'.format(
+        raise ECorps('the base has {} material(s), {}; the geometry has materials {}'.format(
             n, ', '.join('{} ({})'.format(a, b) for a, (b, _t) in zip(noms, base.materiaux)), ', '.join(presentes)))
     return noms
 
@@ -190,23 +190,23 @@ def _influences(z: Mapping, piece: str, os_base: Mapping[str, int]) -> Tuple[np.
     noms = [str(x) for x in np.atleast_1d(z[piece + '.os'])]
     inconnus = [x for x in noms if x not in os_base]
     if inconnus:
-        raise ECorps('piece {} : os "{}" inconnu (os de la base : {})'.format(piece, inconnus[0], ', '.join(os_base)))
+        raise ECorps('part {}: unknown bone "{}" (bones of the base: {})'.format(piece, inconnus[0], ', '.join(os_base)))
     rangs = np.array([os_base[x] for x in noms])
     os_, parts = np.zeros((n, 3, INFLUENCES), int), np.zeros((n, 3, INFLUENCES), int)
     if piece + '.influences' not in z and piece + '.poids' not in z:
         if len(noms) != 1:
-            raise ECorps('piece {} : {} os, mais ni influences ni poids'.format(piece, len(noms)))
+            raise ECorps('part {}: {} bones, but neither influences nor weights'.format(piece, len(noms)))
         os_[..., 0], parts[..., 0] = rangs[0], 255
         return os_, parts
     if piece + '.influences' not in z or piece + '.poids' not in z:
-        raise ECorps('piece {} : influences et poids vont ensemble'.format(piece))
+        raise ECorps('part {}: influences and weights go together'.format(piece))
     i, w = np.asarray(z[piece + '.influences']), np.asarray(z[piece + '.poids'], dtype=np.float64)
     if i.shape != w.shape or i.shape[:2] != (n, 3) or not 1 <= i.shape[-1] <= INFLUENCES or i.min() < 0 \
             or i.max() >= len(noms) or not np.issubdtype(i.dtype, np.integer):
-        raise ECorps('piece {} : influences {} et poids {} ; ({}, 3, 2 a {}) attendu, rangs de 0 a {}'.format(
+        raise ECorps('part {}: influences {} and weights {}; ({}, 3, 2 to {}) expected, ranks from 0 to {}'.format(
             piece, i.shape, w.shape, n, INFLUENCES, len(noms) - 1))
     if w.min() < -1e-6 or np.abs(w.sum(-1) - 1).max() > 1e-3:
-        raise ECorps('piece {} : les poids d\'un sommet doivent etre positifs et de somme 1'.format(piece))
+        raise ECorps('part {}: the weights of a vertex must be positive and add up to 1'.format(piece))
     k = i.shape[-1]
     q = np.rint(w * 255).astype(int)
     exces = np.maximum(q[..., 1:].sum(-1) - 255, 0)                 # arrondis : la somme ferait 256 ou 257
@@ -225,7 +225,7 @@ def sommets(z: Mapping, matiere: str, prefixe: str, os_base: Mapping[str, int],
     squelette}."""
     noms = [k[:-2] for k in z.keys() if k.endswith('.p') and str(z[k[:-2] + '.mat']) == '{}_{}'.format(prefixe, matiere)]
     if not noms:
-        raise ECorps('geometrie : aucune piece de matiere "{}_{}"'.format(prefixe, matiere))
+        raise ECorps('geometry: no part of material "{}_{}"'.format(prefixe, matiere))
     P, N, T, U, O, Q, K = [], [], [], [], [], [], []
     donnees = [nom for nom in noms if nom + '.t' in z]
     for i, nom in enumerate(noms):
@@ -275,33 +275,35 @@ def sommets(z: Mapping, matiere: str, prefixe: str, os_base: Mapping[str, int],
     t[fournies] = T[s][fournies]
     face = np.cross(e1, e2)
     if journal is not None:
-        journal.append('  {} : {} sommets, {} triangles ; a l\'envers {} ; UV a l\'envers {} ; tangentes par defaut {}{}'
+        journal.append('  {}: {} vertices, {} triangles; inside out {}; UV inside out {}; default tangents {}{}'
                        .format(matiere, len(p), len(tri), int(((face * n[tri].sum(1)).sum(1) < 0).sum()),
                                int((det >= 0).sum()), int((nuls & ~fournies).sum()),
-                               ', fournies {}'.format(int(fournies.sum())) if donnees else ''))
+                               ', given {}'.format(int(fournies.sum())) if donnees else ''))
     if len(p) > 65535:
-        raise ECorps('{} : {} sommets, indices 16 bits impossibles'.format(matiere, len(p)))
+        raise ECorps('{}: {} vertices, 16-bit indices impossible'.format(matiere, len(p)))
     return {'p': p, 'n': n, 't': t, 'uv': uv, 'os': os_, 'parts': parts, 'tri': tri,
             'densite': float(np.sqrt(.5 * np.abs(det).sum() / (.5 * aire.sum())))}
 
 
 def maillage(gabarit: bytes, z: Mapping, corps: Corps, noms: Sequence[str], os_base: Mapping[str, int],
-             journal: Optional[List[str]] = None) -> bytes:
+             journal: Optional[List[str]] = None, gardes: Sequence[int] = ()) -> bytes:
     """.meshc du corps : celui de la base (gabarit : un maillage a os par materiau, ``noms`` : leurs matieres) dont les
     sommets, les indices, les boites et les echelles sont remplaces par ceux de la geometrie. Chaque maillage a la table
     des os qu'il emploie. Si la geometrie en demande un qui n'y est pas, les tables sont refaites, avec les seuls os
-    utilises."""
+    utilises. Les maillages de rang ``gardes`` restent tels quels, avec leurs sommets et leurs os d'origine."""
     sc, inst = AW.lire(gabarit)
     hdr, buf = inst[0][2], inst[1][2]
-    meshes = hdr['LodGroups'][0]['Meshes']
-    if len(meshes) != len(noms) or len(hdr['LodGroups']) != 1:
-        raise ECorps('gabarit : {} maillages au lieu de {}, {} niveau(x) de detail au lieu d\'un'.format(
-            len(meshes), len(noms), len(hdr['LodGroups'])))
+    tous = hdr['LodGroups'][0]['Meshes']
+    if len(tous) != len(noms) + len(gardes) or len(hdr['LodGroups']) != 1:
+        raise ECorps('template: {} meshes instead of {}, {} level(s) of detail instead of one'.format(
+            len(tous), len(noms) + len(gardes), len(hdr['LodGroups'])))
+    meshes = [m for i, m in enumerate(tous) if i not in gardes]
+    vieux_vb, vieux_ibs = buf['VertexBuffers'][0]['Data'], buf['IndexBuffers']
     for m in meshes:
         flux = [tuple(at[k] for k in ('Usage', 'Format', 'StreamIndex', 'StreamOffset', 'StreamStride'))
                 for at in m['StreamAttributes']]
         if flux != SOMMETS or len(m['SubMeshes']) != 1 or m['IndexBufferStride'] != 2:
-            raise ECorps('gabarit : format de sommets ou d\'indices inattendu')
+            raise ECorps('template: unexpected vertex or index format')
     lots = [sommets(z, m, corps.prefixe, os_base, journal) for m in noms]
     employes = [sorted({int(k) for k in a['os'][(a['parts'] > 0) | (np.arange(INFLUENCES) == 0)]}) for a in lots]
     refaire = any(set(e) - set(m['BoneIndexLookup']) for m, e in zip(meshes, employes))
@@ -312,7 +314,7 @@ def maillage(gabarit: bytes, z: Mapping, corps: Corps, noms: Sequence[str], os_b
             m['BoneIndexLookup'] = e
             if journal is not None:
                 nom_de = {v: k for k, v in os_base.items()}
-                journal.append('  {} : table d\'os refaite, {}'.format(mat, ', '.join(nom_de[k] for k in e)))
+                journal.append('  {}: bone table rebuilt, {}'.format(mat, ', '.join(nom_de[k] for k in e)))
         rang = np.zeros(len(os_base), int)
         rang[list(m['BoneIndexLookup'])] = np.arange(len(m['BoneIndexLookup']))
         n = len(a['p'])
@@ -339,7 +341,17 @@ def maillage(gabarit: bytes, z: Mapping, corps: Corps, noms: Sequence[str], os_b
                 at['PackingData'] = struct.pack('<2f', ech, ech)
             elif (at['StreamIndex'], at['StreamOffset']) == (1, 0):
                 at['PackingData'] = struct.pack('<2f', *map(float, euv))
-    bs = [m['SubMeshes'][0]['BoundingBox'] for m in meshes]
+    for i in sorted(gardes):
+        m = tous[i]
+        n = m['VertexCount']
+        (s0, s1), (o0, o1) = m['VertexStreamStrides'], m['VertexStreamOffsets']
+        neuf0 = len(vb)
+        vb += bytes(vieux_vb[o0:o0 + n * s0])
+        neuf1 = len(vb)
+        vb += bytes(vieux_vb[o1:o1 + n * s1])
+        ibs.insert(i, vieux_ibs[m['IndexBufferIndex']])
+        m['VertexStreamOffsets'] = [neuf0, neuf1]
+    bs = [sous['BoundingBox'] for m in tous for sous in m['SubMeshes']]
     hdr['BoundingBox'] = {'Min': [min(b['Min'][k] for b in bs) for k in range(3)],
                           'Max': [max(b['Max'][k] for b in bs) for k in range(3)]}
     hdr['HighLodPath'] = 'intermediate/' + corps.modele + '.hrmeshc'
@@ -347,28 +359,28 @@ def maillage(gabarit: bytes, z: Mapping, corps: Corps, noms: Sequence[str], os_b
     out = AW.ecrire(sc, inst)
     ecarts = AW.verifier_aller_retour(out)
     if ecarts:
-        raise ECorps('maillage : le fichier reecrit ne se relit pas a l\'identique : ' + '; '.join(ecarts))
+        raise ECorps('mesh: the rewritten file is not read back identically: ' + '; '.join(ecarts))
     if journal is not None:
-        journal.append('  maillage {} octets, echelle {:.6f}, boite {}'.format(len(out), ech, hdr['BoundingBox']))
+        journal.append('  mesh {} bytes, scale {:.6f}, box {}'.format(len(out), ech, hdr['BoundingBox']))
     return out
 
 
-def modele(gabarit: bytes, corps: Corps, noms: Sequence[str]) -> bytes:
+def modele(gabarit: bytes, corps: Corps, noms: Sequence[str], gardes: Sequence[int] = ()) -> bytes:
     """.modelc du corps : celui de la base, qui nomme le nouveau maillage, les nouveaux materiaux et les nouvelles
     textures (couleur, normales, mpm, camouflage)."""
     sc, inst = AW.lire(gabarit)
     v = inst[0][2]
-    if not isinstance(v, dict) or 'Mesh' not in v or len(v.get('Materials', [])) != len(noms):
-        raise ECorps('gabarit : pas le .modelc de la base (un maillage et {} materiaux attendus)'.format(len(noms)))
+    if not isinstance(v, dict) or 'Mesh' not in v or len(v.get('Materials', [])) != len(noms) + len(gardes):
+        raise ECorps('template: not the .modelc of the base (one mesh and {} materials expected)'.format(len(noms)))
     v['Mesh'] = corps.modele + '.meshc'
-    for m, mat in zip(v['Materials'], noms):
+    for m, mat in zip([m for i, m in enumerate(v['Materials']) if i not in gardes], noms):
         m['Name'] = corps.sous_maillage(mat)
         for k, s in zip(PLACES, TA.SUFFIXES):
             m['Textures'][k] = corps.texture(mat, s)
     out = AW.ecrire(sc, inst)
     ecarts = AW.verifier_aller_retour(out)
     if ecarts:
-        raise ECorps('modele : le fichier reecrit ne se relit pas a l\'identique : ' + '; '.join(ecarts))
+        raise ECorps('model: the rewritten file is not read back identically: ' + '; '.join(ecarts))
     return out
 
 
@@ -388,6 +400,9 @@ def _partagees(entrees: List[S.Entry], base: Base) -> set:
     """Textures du corps de la base qu'un autre modele de l'entite emploie aussi (cartouche, mire)."""
     du_corps = {t for _nom, chemins in base.materiaux for t in chemins}
     autres = set()
+    if base.gardes:         # les parties gardees ont leur materiau : ses textures restent
+        materiaux = AW.lire(AA.entree(entrees, base.modele + '.modelc').data)[1][0][2]['Materials']
+        autres |= {t for i in base.gardes for t in materiaux[i]['Textures']}
     for e in entrees:
         if e.path.endswith('.modelc') and not e.is_link and e.path != base.modele + '.modelc':
             autres |= {t for m in AW.lire(e.data)[1][0][2]['Materials'] for t in m['Textures']}
@@ -405,13 +420,17 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
     donnees = {e.path: e.data for e in s.entries}
     base = base_de(s.entries)
     noms = matieres(base, corps, geo)
-    log.append('  base : {} ({} os), matieres {}'.format(base.modele, len(base.os), ', '.join(
+    log.append('  base: {} ({} bones), materials {}'.format(base.modele, len(base.os), ', '.join(
         '{} = {}'.format(m, nom) for m, (nom, _t) in zip(noms, base.materiaux))))
+    if base.gardes:
+        materiaux = AW.lire(donnees[base.modele + '.modelc'])[1][0][2]['Materials']
+        log.append('  part(s) of the base kept as they are, not a weapon material: {}'.format(
+            ', '.join(materiaux[i]['Name'] for i in base.gardes)))
     remplacees = textures_de(base, noms)
     ecarts = TA.controler_entetes([(s_, donnees[v]) for _, s_, v in remplacees if donnees.get(v) is not None])
     if ecarts:
-        raise ECorps('en-tete des textures : ' + '; '.join(ecarts))
-    log.append('  en-tetes : les textures de la base sont redonnees a l\'octet pres')
+        raise ECorps('texture header: ' + '; '.join(ecarts))
+    log.append('  headers: the textures of the base are given back byte for byte')
     neuf: Dict[str, bytes] = {}
     chemins = {base.modele + '.meshc': corps.modele + '.meshc', base.modele + '.modelc': corps.modele + '.modelc',
                base.squelette + '.bsk': corps.squelette + '.bsk'}
@@ -420,28 +439,29 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
         for ext in ('.ddsc', '.hmddsc'):
             p = nouveau[:-len('.ddsc')] + ext
             if p not in textures:
-                raise ECorps('texture manquante : ' + p)
+                raise ECorps('missing texture: ' + p)
             neuf[p] = textures[p]
         if vieux not in donnees:
-            raise ECorps('l\'entite ne contient pas la texture {}'.format(vieux))
+            raise ECorps('the entity does not contain the texture {}'.format(vieux))
         chemins[vieux] = nouveau
     for ancien, nouveau in chemins.items():
         if nouveau in donnees:
-            raise ECorps('l\'entite contient deja {}'.format(nouveau))
+            raise ECorps('the entity already contains {}'.format(nouveau))
     os_base = {nom: i for i, nom in enumerate(base.os + tuple(o.nom for o in neufs))}
     try:
-        neuf[corps.modele + '.meshc'] = maillage(donnees[base.modele + '.meshc'], geo, corps, noms, os_base, log)
-        neuf[corps.modele + '.modelc'] = modele(donnees[base.modele + '.modelc'], corps, noms)
+        neuf[corps.modele + '.meshc'] = maillage(donnees[base.modele + '.meshc'], geo, corps, noms, os_base, log,
+                                                 base.gardes)
+        neuf[corps.modele + '.modelc'] = modele(donnees[base.modele + '.modelc'], corps, noms, base.gardes)
         neuf[corps.squelette + '.bsk'] = squelette(donnees[base.squelette + '.bsk'], corps, neufs)
     except (MM.EModeleMaillage, AW.EAmfEcriture, SE.ESquelette) as ex:
         raise ECorps(str(ex))
     if neufs:
-        log.append('  squelette : {} os, dont {} neufs : {}'.format(len(os_base), len(neufs), ', '.join(o.nom for o in neufs)))
+        log.append('  skeleton: {} bones, {} of them new: {}'.format(len(os_base), len(neufs), ', '.join(o.nom for o in neufs)))
     # Une texture que la cartouche ou la mire emploie aussi reste dans l'entite, la neuve vient a cote. Sauf sur la Ranger :
     # la, c'est son rail d'origine, et la Patriot validee en jeu s'en passe.
     gardees = _partagees(s.entries, base) if base.modele != RANGER else set()
     if gardees:
-        log.append('  textures gardees, un autre modele de l\'entite les emploie : {}'.format(', '.join(sorted(gardees))))
+        log.append('  textures kept, another model of the entity uses them: {}'.format(', '.join(sorted(gardees))))
     changes = {(base.modele + '.modelc').encode(): (corps.modele + '.modelc').encode(),
                (base.squelette + '.skeleton').encode(): (corps.squelette + '.skeleton').encode()}
     entrees = []
@@ -454,8 +474,8 @@ def assembler(ee: bytes, chemin_ee: str, geo: Mapping, corps: Corps, textures: M
         elif chemin.endswith('.epe') and data is not None:
             data, faits = E.patch_rtpc(data, changes)
             if len(faits) != len(changes):
-                raise ECorps('{} : {} remplacement(s) au lieu de {}'.format(chemin, len(faits), len(changes)))
-            log.extend('  entite : {}'.format(f) for f in faits)
+                raise ECorps('{}: {} replacement(s) instead of {}'.format(chemin, len(faits), len(changes)))
+            log.extend('  entity: {}'.format(f) for f in faits)
         entrees.append(S.Entry(chemin, data, e.length if data is None else len(data)))
     neuf[chemin_ee] = S.reecrire(s.version, entrees, ECorps)
     return neuf
@@ -485,7 +505,7 @@ def convertir_textures(corps: Corps, dossier_png: Path, geo: Mapping) -> Dict[st
     taches = [(str(Path(dossier_png) / '{}_{}_{}.png'.format(corps.prefixe, m, s)), s) for m, s in attendues]
     manquants = [t[0] for t in taches if not Path(t[0]).is_file()]
     if manquants:
-        raise ECorps('images introuvables : ' + ', '.join(manquants))
+        raise ECorps('images not found: ' + ', '.join(manquants))
     textures: Dict[str, bytes] = {}
     sorties = [corps.texture(m, s) for m, s in attendues]
     try:
@@ -506,7 +526,7 @@ def lire_textures(corps: Corps, dropzone: Path, geo: Mapping) -> Dict[str, bytes
             p = corps.texture(m, s)[:-len('.ddsc')] + ext
             f = Path(dropzone) / p
             if not f.is_file():
-                raise ECorps('texture introuvable : {}'.format(f))
+                raise ECorps('texture not found: {}'.format(f))
             textures[p] = f.read_bytes()
     return textures
 
@@ -540,14 +560,14 @@ def main(argv=None):
         if not args.ecraser:
             CM.verifier_absents(fichiers, racine)
     except (ECorps, CM.EClone, DA.EDeformer, S.ESarc, OSError) as e:  # OSError : fichier deja present, entre autres
-        print('Refus : {}'.format(e), file=sys.stderr)
+        print('Refused: {}'.format(e), file=sys.stderr)
         return 1
     for chemin, data in fichiers.items():
         cible = racine / chemin
         cible.parent.mkdir(parents=True, exist_ok=True)
         cible.write_bytes(data)
     print('\n'.join(log))
-    print('{} fichiers ecrits sous {}'.format(len(fichiers), racine))
+    print('{} files written under {}'.format(len(fichiers), racine))
     return 0
 
 

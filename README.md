@@ -15,7 +15,7 @@ COTWed DECA has two goals:
 
 ## What works today
 
-> **Modding is a preview.** Release 1.0 is the reader, and 1.1 adds weapons. The tools may still change.
+> **Modding is a preview.** Release 1.0 is the reader, 1.1 adds weapons, 1.2 mixes weapons and merges mods. The tools may still change.
 
 ### Adding ammunition
 
@@ -35,6 +35,11 @@ A new weapon is added next to the game's own, with its own name, price, texts, i
 - **A custom weapon**: your own 3D model on the skeleton, animations and sounds of a weapon of the game, with extra moving parts if you describe their animations. Verified in game with the .243 Ranger and the .30-30 lever-action as bases.
 - The **Weapon Workshop** (**Rebuilder** tab, also **Tools → Weapon Workshop**) does both without the command line. It takes a model exported from Blender (`.glb`): see the [step-by-step guide](docs/en/weapon-workshop.md) and the [guide for modellers](docs/en/blender-models.md). The workshop and the Blender import were tried in game on 2026-12-27.
 - The command-line tools are described in [docs/fr/armes.md](docs/fr/armes.md) (French).
+
+### Mixing and merging
+
+- A new weapon can take the ammunition (another caliber too), sights, zeroing distances and cartridge models of other weapons.
+- The **Mod Merger** (**Rebuilder** tab) makes one `dropzone` out of several mods that replace the same files: see [Merging mods](docs/en/mod-merger.md).
 
 ### Reading game files
 
@@ -106,7 +111,7 @@ DECA keeps its projects in a `work` folder next to the repository: `..\work\hp` 
 | [`docs/fr`](docs/fr/README.md) | detailed documentation (French) |
 | [`docs/deca`](docs/deca/README.md) | DECA's original README, changelog and notes |
 
-The GUI is in English. Tool names, command-line options and messages, code comments and the detailed documentation are in French.
+The GUI is in English. Tool names, command-line options and their help, code comments and the detailed documentation are in French.
 
 ## Credits and license
 
@@ -147,7 +152,7 @@ Le projet part de [DECA](https://github.com/kk49/deca), de Krzysztof Kamieniecki
 - Nommage des fichiers et des hashes internes dans un projet existant, sans rescanner, avec annulation possible. Les manifestes du dépôt Steam de débogage sont à jour du build 3413561 (mise à jour Goodnight Ranch, 151 archives, 96 801 entrées) : au scan complet de ce build, tous les hashes de chemins des archives ont un nom.
 
 **Modding (munitions et armes)**
-- **Le modding est un aperçu.** La version 1.0 est la liseuse, la 1.1 ajoute les armes. Les outils peuvent encore changer.
+- **Le modding est un aperçu.** La version 1.0 est la liseuse, la 1.1 ajoute les armes, la 1.2 les mélange et fusionne les mods. Les outils peuvent encore changer.
 - Une munition copiée d'une autre marche en jeu : magasin, achat, stats, nom, description et icône propres ; elle se charge, se tire et consomme ses propres cartouches. Tous les fichiers vont dans le dossier `dropzone` du jeu, sans écraser d'original.
 - **Ammo Workshop** (onglet **Rebuilder** de l'interface, aussi **Tools → Ammo Workshop**) : édite un fichier de mod `.cotwmod.json`. Onglet **Ballistics** (valeurs du `.ammotunec`, classes d'animaux), onglet **Icon** (icône de la source, d'une autre munition, ou image choisie). **Build** reconstruit le `dropzone` du mod en une passe.
 - **Modèle de cartouche** : les fichiers du modèle (`.modelc`, `.meshc`, `.ddsc`) sont embarqués dans l'entité de la nouvelle munition, comme le jeu le fait pour les siennes. Vérifié en jeu le 2026-12-19 (test19).
@@ -155,6 +160,8 @@ Le projet part de [DECA](https://github.com/kk49/deca), de Krzysztof Kamieniecki
 - **Copie d'arme** : ses propres réglages de tir, stats, textes, icône, son de tir, cadence, munitions et lunettes. Validée en jeu.
 - **Arme maison** : votre modèle 3D sur le squelette, les animations et les sons d'une arme du jeu, avec des pièces mobiles en plus si on décrit leurs animations. Validée en jeu sur la Ranger .243 et le levier .30-30.
 - **Weapon Workshop** (onglet **Rebuilder**, aussi **Tools → Weapon Workshop**) : les deux sans ligne de commande, avec l'import d'un modèle Blender `.glb` ([guide pas à pas](docs/fr/atelier-armes.md), [guide du modeleur](docs/fr/modele-blender.md)). L'atelier et l'import ont été essayés en jeu le 2026-12-27. Outils en ligne de commande : [armes.md](docs/fr/armes.md).
+- **Mélange d'armes** : une arme neuve peut prendre les munitions (même d'un autre calibre), les lunettes, les distances de visée et les cartouches d'autres armes.
+- **Mod Merger** (onglet **Rebuilder**) : un seul `dropzone` pour plusieurs mods qui remplacent les mêmes fichiers ([fusionner des mods](docs/fr/fusion-mods.md)).
 
 ### Prérequis
 

@@ -76,15 +76,15 @@ class _Gltf:
     def __init__(self, chemin: Path):
         import pygltflib
         if not chemin.is_file():
-            raise EImport('fichier introuvable : {}'.format(chemin), 'File not found: {}'.format(chemin))
+            raise EImport('file not found: {}'.format(chemin), 'File not found: {}'.format(chemin))
         try:
             self.g = pygltflib.GLTF2().load(str(chemin))
         except Exception as e:   # pygltflib leve des erreurs de toute sorte sur un fichier abime
-            raise EImport('{} : lecture impossible ({}: {})'.format(chemin, type(e).__name__, e),
+            raise EImport('{}: cannot be read ({}: {})'.format(chemin, type(e).__name__, e),
                           '{} cannot be read ({}: {}). Export it again from Blender as glTF Binary (.glb).'.format(
                               chemin, type(e).__name__, e))
         if self.g is None or not self.g.meshes:
-            raise EImport('{} : aucun maillage'.format(chemin), 'The file has no mesh: {}'.format(chemin))
+            raise EImport('{}: no mesh'.format(chemin), 'The file has no mesh: {}'.format(chemin))
         self.dossier = chemin.parent
         self._tampons: Dict[int, bytes] = {}
 
@@ -93,7 +93,7 @@ class _Gltf:
             return base64.b64decode(uri.split(',', 1)[1])
         fichier = self.dossier / unquote(uri)
         if not fichier.is_file():
-            raise EImport('fichier absent, cite par le glTF : {}'.format(fichier),
+            raise EImport('file missing, named by the glTF: {}'.format(fichier),
                           'A file named by the glTF is missing: {}. Export as a single .glb file instead.'.format(fichier))
         return fichier.read_bytes()
 
@@ -109,7 +109,7 @@ class _Gltf:
         """(elements, composantes) ; entiers normalises ramenes entre 0 et 1."""
         a = self.g.accessors[i]
         if a.sparse is not None or a.bufferView is None:
-            raise EImport('accesseur creux (sparse) non gere : exporter sans cles de forme',
+            raise EImport('sparse accessor not handled: export without shape keys',
                           'Shape keys are not supported: remove them, then export again.')
         dtype, n = np.dtype(COMPOSANTS[a.componentType]).newbyteorder('<'), LARGEURS[a.type]
         taille = dtype.itemsize * n
@@ -127,14 +127,14 @@ class _Gltf:
         from PIL import Image
         source = self.g.textures[texture].source
         if source is None:
-            raise EImport('texture sans image (format non lu : exporter en PNG ou JPEG)',
+            raise EImport('texture without an image (format not read: export as PNG or JPEG)',
                           'A texture has no readable image: use PNG or JPEG images, then export again.')
         im = self.g.images[source]
         data = self.vue(im.bufferView) if im.bufferView is not None else self._uri(im.uri)
         try:
             return Image.open(io.BytesIO(data))
         except OSError as e:
-            raise EImport('image "{}" illisible : {}'.format(im.name or source, e),
+            raise EImport('image "{}" unreadable: {}'.format(im.name or source, e),
                           'The image "{}" cannot be read: {}'.format(im.name or source, e))
 
 
@@ -211,7 +211,7 @@ def _unitaires(v: np.ndarray) -> np.ndarray:
 
 def _matiere(materiau: Optional[str], prefixe: str) -> str:
     if not materiau:
-        raise EImport('une face n\'a pas de materiau : lui en donner un, nomme d\'apres sa matiere (metal, crosse...)',
+        raise EImport('a face has no material: give it one, named after its material (metal, crosse...)',
                       'Some faces have no material: give every part a material named "metal" or "crosse".')
     nom = re.sub(r'[^0-9a-z_]+', '_', re.sub(r'\.\d{3}$', '', materiau).lower()).strip('_')
     if nom.startswith(prefixe.lower() + '_'):
@@ -219,7 +219,7 @@ def _matiere(materiau: Optional[str], prefixe: str) -> str:
     elif nom.rsplit('_', 1)[-1] in MATIERES:     # "patriot_metal" quand le prefixe est "mon_fusil" : la matiere metal
         nom = nom.rsplit('_', 1)[-1]
     if not nom:
-        raise EImport('materiau "{}" : nom sans lettre ni chiffre'.format(materiau),
+        raise EImport('material "{}": name without any letter or digit'.format(materiau),
                       'The material "{}" needs a name with letters or digits.'.format(materiau))
     return ALIAS.get(nom, nom)
 
@@ -229,7 +229,7 @@ def _poids(gl: _Gltf, i: int, prim, joints: List[str], monde_joints: List[np.nda
     a = prim.attributes
     j, w = gl.accesseur(a.JOINTS_0).astype(int), gl.accesseur(a.WEIGHTS_0).astype(np.float64)
     if getattr(a, 'JOINTS_1', None) is not None and gl.accesseur(a.WEIGHTS_1).max() > 1e-3:
-        raise EImport('objet "{}" : plus de {} os par sommet (limiter les groupes de sommets)'.format(
+        raise EImport('object "{}": more than {} bones per vertex (limit the vertex groups)'.format(
             gl.g.nodes[i].name, INFLUENCES),
             'Object "{}": a vertex follows more than {} bones. In Blender, use Weights > Limit Total.'.format(
                 gl.g.nodes[i].name, INFLUENCES))
@@ -253,7 +253,7 @@ def _piece(nom: str, parts: Dict[str, np.ndarray], tri: np.ndarray, geo: Dict[st
     noms = sorted(parts)
     table = np.stack([parts[n] for n in noms], 1)                   # (sommets, os)
     if (table > 0).sum(1).max() > INFLUENCES:
-        raise EImport('piece {} : plus de {} os par sommet'.format(nom, INFLUENCES),
+        raise EImport('part {}: more than {} bones per vertex'.format(nom, INFLUENCES),
                       'Part "{}": a vertex follows more than {} bones.'.format(nom, INFLUENCES))
     if len(noms) == 1:
         geo[nom + '.os'] = np.array(noms[0])
@@ -290,13 +290,13 @@ def _geometrie(gl: _Gltf, prefixe: str):
         for prim in g.meshes[node.mesh].primitives:
             a = prim.attributes
             if (4 if prim.mode is None else prim.mode) != 4:
-                raise EImport('objet "{}" : seuls les triangles sont lus (pas les lignes ni les points)'.format(node.name),
+                raise EImport('object "{}": only triangles are read (not lines or points)'.format(node.name),
                               'Object "{}" holds loose edges or points: delete them, or delete the object.'.format(node.name))
             if a.NORMAL is None:
-                raise EImport('objet "{}" : sans normales (les cocher a l\'export)'.format(node.name),
+                raise EImport('object "{}": no normals (tick them at export)'.format(node.name),
                               'Object "{}" has no normals: tick "Normals" in the glTF export options.'.format(node.name))
             if a.TEXCOORD_0 is None:
-                raise EImport('objet "{}" : sans UV (deplier le maillage)'.format(node.name),
+                raise EImport('object "{}": no UV (unwrap the mesh)'.format(node.name),
                               'Object "{}" has no UV map: unwrap it, and tick "UVs" in the export options.'.format(node.name))
             p, n = gl.accesseur(a.POSITION).astype(np.float64), gl.accesseur(a.NORMAL).astype(np.float64)
             uv = gl.accesseur(a.TEXCOORD_0).astype(np.float64)
@@ -307,8 +307,7 @@ def _geometrie(gl: _Gltf, prefixe: str):
             matiere = _matiere(materiau.name if materiau is not None else None, prefixe)
             autre = materiaux.setdefault(matiere, prim.material)
             if autre != prim.material and _cle_textures(g.materials[autre]) != _cle_textures(materiau):
-                raise EImport('deux materiaux differents pour la matiere "{}" : "{}" et "{}" (un seul jeu de textures '
-                              'par matiere)'.format(matiere, g.materials[autre].name, materiau.name),
+                raise EImport('two different materials for "{}": "{}" and "{}" (one set of textures per material)'.format(matiere, g.materials[autre].name, materiau.name),
                               'Two different materials count as "{}": "{}" and "{}". The game has one set of textures '
                               'for each: merge them into one material.'.format(
                                   matiere, g.materials[autre].name, materiau.name))
@@ -324,7 +323,7 @@ def _geometrie(gl: _Gltf, prefixe: str):
             m3 = matrices[:, :3, :3]
             det = np.linalg.det(m3)
             if np.abs(det).min() < 1e-12:
-                raise EImport('objet "{}" : echelle nulle'.format(node.name),
+                raise EImport('object "{}": zero scale'.format(node.name),
                               'Object "{}" has a scale of zero.'.format(node.name))
             p = np.einsum('vab,vb->va', m3, p) + matrices[:, :3, 3]
             n = _unitaires(np.einsum('vba,vb->va', np.linalg.inv(m3), n))
@@ -346,25 +345,25 @@ def _geometrie(gl: _Gltf, prefixe: str):
             sommets[matiere] = sommets.get(matiere, 0) + len(np.unique(coins.astype(np.int64), axis=0))
             d1, d2 = (geo[nom + '.uv'][:, k] - geo[nom + '.uv'][:, 0] for k in (1, 2))
             miroirs += int((d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0] < -1e-12).sum())
-            rapport.append('  {} : {} triangles, {}, os {}{}'.format(nom, len(tri), matiere, ', '.join(noms),
-                                                                     '' if t is not None else ', sans tangentes'))
+            rapport.append('  {}: {} triangles, {}, bone {}{}'.format(nom, len(tri), matiere, ', '.join(noms),
+                                                                     '' if t is not None else ', no tangents'))
     if not points:
-        raise EImport('aucune piece : tous les objets sont vides ou ignores',
+        raise EImport('no part: all objects are empty or ignored',
                       'No part found: every object is empty or ignored (name starting with "_").')
     tout = np.concatenate(points)
     mini, maxi = tout.min(0), tout.max(0)
     taille = maxi - mini
     triangles = sum(len(v) for k, v in geo.items() if k.endswith('.p'))
-    tete = ['{} piece(s), {} triangles ; longueur {:.3f} m, hauteur {:.3f} m, largeur {:.3f} m'.format(
+    tete = ['{} part(s), {} triangles; length {:.3f} m, height {:.3f} m, width {:.3f} m'.format(
         len(points), triangles, taille[2], taille[1], taille[0])]
     if not 0.2 <= taille[2] <= 2.5 or taille[2] < max(taille[0], taille[1]):
-        tete.append('ATTENTION : taille ou orientation surprenante pour une arme (metres, canon vers +Y dans Blender ?)')
+        tete.append('WARNING: surprising size or orientation for a weapon (metres, barrel towards +Y in Blender?)')
     for matiere, n in sorted(sommets.items()):
-        tete.append('matiere {} : {} sommets ({} au plus){}'.format(
-            matiere, n, SOMMETS_MAX, ' ATTENTION : trop, alleger le maillage' if n > SOMMETS_MAX else ''))
+        tete.append('material {}: {} vertices ({} at most){}'.format(
+            matiere, n, SOMMETS_MAX, ' WARNING: too many, make the mesh lighter' if n > SOMMETS_MAX else ''))
     if miroirs > triangles // 100:
-        tete.append('ATTENTION : {} triangles ont des UV en miroir ; les sommets du jeu ne gardent pas le sens des '
-                    'tangentes, leur relief (carte de normales) risque d\'etre faux'.format(miroirs))
+        tete.append("WARNING: {} triangles have mirrored UV; the game's vertices do not keep the direction of the "
+                    'tangents, their relief (normal map) may be wrong'.format(miroirs))
     return geo, materiaux, bouche, tete + rapport
 
 
@@ -462,13 +461,13 @@ def importer(chemin: Path, prefixe: str) -> Modele:
         for matiere, rang in sorted(materiaux.items()):
             images = _textures(gl, gl.g.materials[rang])
             textures.update({(matiere, suffixe): im for suffixe, im in images.items()})
-            rapport.append('  textures {} : couleur {} x {}'.format(matiere, images['dif'].shape[1], images['dif'].shape[0]))
+            rapport.append('  textures {}: colour {} x {}'.format(matiere, images['dif'].shape[1], images['dif'].shape[0]))
     except (KeyError, IndexError, ValueError, struct.error) as e:
-        raise EImport('{} : glTF incomplet ou inattendu ({}: {})'.format(chemin, type(e).__name__, e),
+        raise EImport('{}: incomplete or unexpected glTF ({}: {})'.format(chemin, type(e).__name__, e),
                       '{}: incomplete or unexpected glTF ({}: {}). Export it again from Blender.'.format(
                           chemin, type(e).__name__, e))
     if bouche is not None:
-        rapport.append('  bouche du canon : y {:.4f}, z {:.4f} (repere du jeu)'.format(*bouche))
+        rapport.append('  muzzle: y {:.4f}, z {:.4f} (game coordinates)'.format(*bouche))
     return Modele(geo, textures, bouche, rapport)
 
 
@@ -492,7 +491,7 @@ def main(argv=None):
     ap.add_argument('--sortie', required=True, help='dossier ou ecrire <prefixe>_geo.npz et textures\\')
     args = ap.parse_args(argv)
     if not args.prefixe.isascii() or not args.prefixe.replace('_', '').isalnum():
-        raise SystemExit('ERREUR : --prefixe : lettres ASCII, chiffres et _ seulement')
+        raise SystemExit('ERROR: --prefixe: ASCII letters, digits and _ only')
     sortie = Path(args.sortie).expanduser().resolve()
     try:
         modele = importer(Path(args.modele), args.prefixe)
@@ -500,9 +499,9 @@ def main(argv=None):
         np.savez_compressed(sortie / (args.prefixe + '_geo.npz'), **modele.geometrie)
         ecrits = ecrire_textures(modele, args.prefixe, sortie / 'textures')
     except (EImport, OSError) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     print('\n'.join(modele.rapport))
-    print('{} et {} textures dans {}'.format(args.prefixe + '_geo.npz', len(ecrits), sortie))
+    print('{} and {} textures in {}'.format(args.prefixe + '_geo.npz', len(ecrits), sortie))
     return 0
 
 

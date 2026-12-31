@@ -41,6 +41,11 @@ def _weapon_workshop_class():
     return WeaponWorkshop
 
 
+def _mod_merger_class():
+    from .mod_merger import ModMerger
+    return ModMerger
+
+
 LOG_MAX_LINES = 5000
 
 window_title = 'COTWed DECA v{}'.format(__version__)
@@ -110,8 +115,10 @@ class MainWindow(QMainWindow):
         self._tabs_switching = False
         self.ammo_tab = WorkshopTab(self, 'Ammo Workshop', _ammo_workshop_class, self.ui.tab_ammo_workshop,
                                     self.ui.ammo_workshop_page, self.ui.ammo_workshop_placeholder)
-        self.weapon_tab = self._add_weapon_workshop_tab()
-        self.workshop_tabs = (self.ammo_tab, self.weapon_tab)
+        self.weapon_tab = self._add_workshop_tab(
+            'tab_weapon_workshop', 'Weapon Workshop', _weapon_workshop_class)
+        self.merger_tab = self._add_workshop_tab('tab_mod_merger', 'Mod Merger', _mod_merger_class)
+        self.workshop_tabs = (self.ammo_tab, self.weapon_tab, self.merger_tab)
         self.action_ammo_workshop = QAction('Ammo &Workshop', self)
         self.action_ammo_workshop.setToolTip('Rebuilder tab: add new ammunition without overwriting anything '
                                              '(mod file, dropzone)')
@@ -120,7 +127,10 @@ class MainWindow(QMainWindow):
         self.action_weapon_workshop.setToolTip('Rebuilder tab: add new weapons without overwriting anything '
                                                '(mod file, dropzone)')
         self.action_weapon_workshop.triggered.connect(self.weapon_workshop_open)
-        for action in (self.action_ammo_workshop, self.action_weapon_workshop):
+        self.action_mod_merger = QAction('Mod &Merger', self)
+        self.action_mod_merger.setToolTip('Rebuilder tab: several mods (dropzone folders) into one')
+        self.action_mod_merger.triggered.connect(self.mod_merger_open)
+        for action in (self.action_ammo_workshop, self.action_weapon_workshop, self.action_mod_merger):
             action.setEnabled(False)
             self.ui.menu_Tools.addAction(action)
         self.ui.tabs_main.currentChanged.connect(self.slot_rebuilder_tab_changed)
@@ -306,10 +316,10 @@ class MainWindow(QMainWindow):
             return
         self.task_start(KIND_OPEN, path)
 
-    def _add_weapon_workshop_tab(self) -> WorkshopTab:
-        """The Weapon Workshop tab, built like the Ammo Workshop one of main_window.ui."""
+    def _add_workshop_tab(self, name: str, title: str, load) -> WorkshopTab:
+        """A sub-tab of Rebuilder, built like the Ammo Workshop one of main_window.ui."""
         tab = QWidget()
-        tab.setObjectName('tab_weapon_workshop')
+        tab.setObjectName(name)
         outer = QVBoxLayout(tab)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea(tab)
@@ -318,16 +328,16 @@ class MainWindow(QMainWindow):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        placeholder = QLabel('The Weapon Workshop works on the open project.\n'
+        placeholder = QLabel('The {} works on the open project.\n'
                              'Open or create one (File > Open Project... or File > New Project...): it appears here '
-                             'once the project is loaded.', page)
+                             'once the project is loaded.'.format(title), page)
         placeholder.setAlignment(Qt.AlignCenter)
         placeholder.setWordWrap(True)
         layout.addWidget(placeholder)
         scroll.setWidget(page)
         outer.addWidget(scroll)
-        self.ui.tabs_rebuilder.addTab(tab, 'Weapon Workshop')
-        return WorkshopTab(self, 'Weapon Workshop', _weapon_workshop_class, tab, page, placeholder)
+        self.ui.tabs_rebuilder.addTab(tab, title)
+        return WorkshopTab(self, title, load, tab, page, placeholder)
 
     @property
     def ammo_workshop(self):
@@ -336,6 +346,10 @@ class MainWindow(QMainWindow):
     @property
     def weapon_workshop(self):
         return self.weapon_tab.workshop
+
+    @property
+    def mod_merger(self):
+        return self.merger_tab.workshop
 
     def ammo_workshop_tab_current(self) -> bool:
         """True when Rebuilder > Ammo Workshop is the tab shown."""
@@ -366,6 +380,10 @@ class MainWindow(QMainWindow):
     def weapon_workshop_open(self, checked=False):
         """Show Rebuilder > Weapon Workshop (Tools > Weapon Workshop)."""
         self._workshop_open(self.weapon_tab)
+
+    def mod_merger_open(self, checked=False):
+        """Show Rebuilder > Mod Merger (Tools > Mod Merger)."""
+        self._workshop_open(self.merger_tab)
 
     def save_project(self):
         """Project whose files name the items of a save: the open one, unless it is being opened or scanned."""
@@ -400,7 +418,7 @@ class MainWindow(QMainWindow):
         return self.weapon_tab.close()
 
     def workshops_close(self) -> bool:
-        """Both workshops; False as soon as one refuses."""
+        """Every workshop tab; False as soon as one refuses."""
         return all(tab.close() for tab in self.workshop_tabs)
 
     def closeEvent(self, event: QCloseEvent):
@@ -606,12 +624,14 @@ class MainWindow(QMainWindow):
             self.ui.action_external_add.setEnabled(False)
             self.action_ammo_workshop.setEnabled(False)
             self.action_weapon_workshop.setEnabled(False)
+            self.action_mod_merger.setEnabled(False)
         else:
             self.ui.bt_mod_build_folder_show.setEnabled(True)
             self.ui.bt_mod_build.setEnabled(True)
             self.ui.action_external_add.setEnabled(True)
             self.action_ammo_workshop.setEnabled(True)
             self.action_weapon_workshop.setEnabled(True)
+            self.action_mod_merger.setEnabled(True)
         self.filter_text_changed()
 
     def update_select_state(self, vfs_view):

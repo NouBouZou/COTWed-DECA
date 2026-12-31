@@ -90,28 +90,28 @@ def patch_rtpc(data: bytes, mapping: Dict[bytes, bytes], new_name: str = None) -
 
     def walk(node, path):
         for p in node.prop_table:
-            where = '{} propriete 0x{:08x}'.format(path, p.name_hash)
+            where = '{} property 0x{:08x}'.format(path, p.name_hash)
             if p.type == k_type_str and bytes(p.data) in mapping:
                 new = mapping[bytes(p.data)]
-                changes.append('{} : "{}" -> "{}"'.format(where, bytes(p.data).decode('utf-8', 'replace'), new.decode('utf-8')))
+                changes.append('{}: "{}" -> "{}"'.format(where, bytes(p.data).decode('utf-8', 'replace'), new.decode('utf-8')))
                 p.data = new
             elif p.type == k_type_u32 and p.data in hashes:
-                changes.append('{} : u32 0x{:08x} -> 0x{:08x} (hash)'.format(where, p.data, hashes[p.data]))
+                changes.append('{}: u32 0x{:08x} -> 0x{:08x} (hash)'.format(where, p.data, hashes[p.data]))
                 p.data = hashes[p.data]
             elif p.type == k_type_array_u32 and any(v in hashes for v in p.data):
                 p.data = [hashes.get(v, v) for v in p.data]
-                changes.append('{} : tableau u32, hashes remplaces'.format(where))
+                changes.append('{}: u32 array, hashes replaced'.format(where))
             elif p.type == k_type_objid and new_name is not None and p.name_hash == H_OBJECT_ID:
                 old_id = p.data
                 p.data = new_object_id(old_id, new_name)
-                changes.append('{} : _object_id 0x{:016x} -> 0x{:016x}'.format(where, old_id, p.data))
+                changes.append('{}: _object_id 0x{:016x} -> 0x{:016x}'.format(where, old_id, p.data))
         for i, c in enumerate(node.child_table):
             walk(c, '{}.{}'.format(path, i))
 
     walk(tree.root_node, '0')
     out = W.rtpc_to_binary(tree)
     if not changes and out != data:
-        raise EEntite('reecriture RTPC differente de l\'original sans modification : ecrivain non fidele')
+        raise EEntite('RTPC rewrite differs from the original without any change: the writer is not faithful')
     return out, changes
 
 
@@ -137,8 +137,8 @@ def new_instance_name(old_name: str, old_path: str, new_path: str, source: str, 
     else:
         return None
     if cand == old_name:
-        raise EEntite('instance "{}" : tronque a {} caracteres, le nouveau nom donne le meme nom d\'instance que la '
-                      'source ; choisir un nom qui differe plus tot'.format(old_name, INSTANCE_NAME_MAX))
+        raise EEntite('instance "{}": truncated to {} characters, the new name gives the same instance name as the '
+                      'source; choose a name that differs earlier'.format(old_name, INSTANCE_NAME_MAX))
     return cand
 
 
@@ -169,9 +169,9 @@ def patch_adf(payload: bytes, old_path: str, new_path: str, source: str, new: st
             if reserved is None:
                 reserved = adf_reserved_names(payload)
             out = AE.rename_instance(out, i, cand, reserved)
-            changes.append('instance ADF {} : "{}" -> "{}"'.format(i, old_name, cand))
+            changes.append('ADF instance {}: "{}" -> "{}"'.format(i, old_name, cand))
     except AE.EAdfEcriture as e:
-        raise EEntite('{} : {}'.format(new_path, e))
+        raise EEntite('{}: {}'.format(new_path, e))
     return out, changes
 
 
@@ -182,29 +182,29 @@ def residual_citations(payload: bytes, source: str, renames: Dict[str, str]) -> 
     found = []
     n = payload.count(source.encode('utf-8'))
     if n:
-        found.append('texte "{}" x{}'.format(source, n))
+        found.append('text "{}" x{}'.format(source, n))
     texts = [source] + [v for p in renames for v in variants(p)]
     for t in dict.fromkeys(texts):
         h = W.name_hash(t.encode('utf-8'))
         n = payload.count(struct.pack('<I', h))
         if n:
-            found.append('hash32 de "{}" (0x{:08x}) x{}'.format(t, h, n))
+            found.append('hash32 of "{}" (0x{:08x}) x{}'.format(t, h, n))
     return found
 
 
 def clone_entity(data: bytes, source: str, new: str) -> Tuple[bytes, Dict[str, str], List[str]]:
     """(octets du nouveau .ee, renommages d'entrees, rapport)."""
     if not new or source == new:
-        raise EEntite('nouveau nom vide ou identique a la source')
+        raise EEntite('new name empty or identical to the source')
     s = S.parse(data)
     renames = {}
     for e in s.entries:
         if not e.is_link and source in e.path:
             renames[e.path] = rename_path(e.path, source, new)
     if not renames:
-        raise EEntite('aucune entree incluse ne porte le nom "{}" : structure d\'entite inattendue'.format(source))
+        raise EEntite('no included entry carries the name "{}": unexpected entity structure'.format(source))
     mapping = text_map(source, new, renames)
-    report = ['entite : SARC v{}, {} entrees dont {} liens'.format(
+    report = ['entity: SARC v{}, {} entries including {} links'.format(
         s.version, len(s.entries), sum(1 for e in s.entries if e.is_link))]
     entries = []
     for e in s.entries:
@@ -215,16 +215,16 @@ def clone_entity(data: bytes, source: str, new: str) -> Tuple[bytes, Dict[str, s
         payload = e.data
         if payload[:4] == W.RTPC_MAGIC:
             payload, changes = patch_rtpc(payload, mapping, new)
-            report += ['  {} :'.format(path)] + ['    ' + c for c in changes] if changes else ['  {} : RTPC sans changement'.format(path)]
+            report += ['  {}:'.format(path)] + ['    ' + c for c in changes] if changes else ['  {}: RTPC unchanged'.format(path)]
         elif path != e.path and is_adf(payload):
             payload, changes = patch_adf(payload, e.path, path, source, new)
-            report += ['  {} : {}'.format(path, c) for c in changes]
+            report += ['  {}: {}'.format(path, c) for c in changes]
         if path != e.path:
-            report.append('  entree renommee : {} -> {}'.format(e.path, path))
+            report.append('  entry renamed: {} -> {}'.format(e.path, path))
         left = residual_citations(payload, source, renames)
         if left:
-            kind = 'RTPC' if payload[:4] == W.RTPC_MAGIC else ('ADF' if is_adf(payload) else 'format non modifiable')
-            report.append('  ATTENTION : {} cite encore la source ({}) : {}'.format(path, kind, ', '.join(left)))
+            kind = 'RTPC' if payload[:4] == W.RTPC_MAGIC else ('ADF' if is_adf(payload) else 'format that cannot be changed')
+            report.append('  WARNING: {} still names the source ({}): {}'.format(path, kind, ', '.join(left)))
         entries.append(S.Entry(path, payload, len(payload)))
     out = S.reecrire(s.version, entries, EEntite)
     verify(data, out, renames)
@@ -244,18 +244,18 @@ def verify_adf_rename(old: bytes, new: bytes, path: str):
         no, so, _eo = AE.name_table(old, bo, ho)
         nn, sn, en = AE.name_table(new, bn, hn)
     except AE.EAdfEcriture as e:
-        raise EEntite('verification : {} : {}'.format(path, e))
+        raise EEntite('check: {}: {}'.format(path, e))
     if bo != bn or so != sn or en != len(new) or hn.total != len(new) - bn or len(no) != len(nn):
-        raise EEntite('verification : {} : disposition changee'.format(path))
+        raise EEntite('check: {}: layout changed'.format(path))
     allowed = {bo + AE.Header.TOTAL_POSITION + k for k in range(4)}
     renamed = set()
     for pos, _o, _s in AE.instance_entries(old, bo, ho):
         allowed |= {pos + k for k in range(4)}
         renamed.add(struct.unpack_from('<Q', old, pos + 16)[0])
     if any(a != b and i not in allowed for i, (a, b) in enumerate(zip(old[:so], new[:sn]))):
-        raise EEntite('verification : {} : octets modifies ailleurs que sur le nom des instances'.format(path))
+        raise EEntite('check: {}: bytes changed elsewhere than on the instance names'.format(path))
     if any(a != b for k, (a, b) in enumerate(zip(no, nn)) if k not in renamed):
-        raise EEntite('verification : {} : un nom autre qu\'un nom d\'instance a change'.format(path))
+        raise EEntite('check: {}: a name other than an instance name changed'.format(path))
 
     def values(data):
         adf = Adf()
@@ -264,11 +264,11 @@ def verify_adf_rename(old: bytes, new: bytes, path: str):
     vo, _ao = values(old)
     vn, an = values(new)
     if vo != vn:
-        raise EEntite('verification : {} : valeurs relues par DECA differentes'.format(path))
+        raise EEntite('check: {}: values read back by DECA differ'.format(path))
     from deca.hashes import hash32_func
     for ins in an.table_instance:
         if int(hash32_func(ins.name)) != ins.name_hash:
-            raise EEntite('verification : {} : hash du nom d\'instance incorrect'.format(path))
+            raise EEntite('check: {}: instance name hash incorrect'.format(path))
 
 
 def verify(original: bytes, produced: bytes, renames: Dict[str, str]):
@@ -276,15 +276,15 @@ def verify(original: bytes, produced: bytes, renames: Dict[str, str]):
     ADF renomme ne differe que par le nom de ses instances)."""
     a, b = S.parse(original), S.parse(produced)
     if len(a.entries) != len(b.entries) or a.version != b.version:
-        raise EEntite('verification : nombre d\'entrees ou version differents')
+        raise EEntite('check: number of entries or version differ')
     for x, y in zip(a.entries, b.entries):
         if renames.get(x.path, x.path) != y.path or x.is_link != y.is_link:
-            raise EEntite('verification : entree {} devenue {}'.format(x.path, y.path))
+            raise EEntite('check: entry {} became {}'.format(x.path, y.path))
         if x.is_link and x.length != y.length:
-            raise EEntite('verification : taille du lien {} modifiee'.format(x.path))
+            raise EEntite('check: size of link {} changed'.format(x.path))
         if x.is_link or x.data[:4] == W.RTPC_MAGIC or x.data == y.data:
             continue
         if is_adf(x.data) and x.path != y.path:
             verify_adf_rename(x.data, y.data, y.path)
         else:
-            raise EEntite('verification : contenu de {} modifie'.format(x.path))
+            raise EEntite('check: content of {} changed'.format(x.path))

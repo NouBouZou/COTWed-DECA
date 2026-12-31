@@ -117,7 +117,7 @@ class TestSarc(unittest.TestCase):
         self.assertEqual(sum(S.verifier_chargement(data, bloc)), 10)
         self.assertEqual([e.data for e in S.parse(data).entries], [e.data for e in archive.entries])
         # rangee pour de plus grands blocs, la meme archive ferait planter le jeu
-        with self.assertRaisesRegex(S.ESarc, 'cheval'):
+        with self.assertRaisesRegex(S.ESarc, 'straddles'):
             S.verifier_chargement(S.build(archive, 1 << 20)[0], bloc)
 
     def test_an_entry_may_end_exactly_on_a_block(self):
@@ -128,7 +128,7 @@ class TestSarc(unittest.TestCase):
         self.assertEqual(S.verifier_chargement(data, bloc), [1, 1])
 
     def test_an_entry_larger_than_a_block_is_refused(self):
-        with self.assertRaisesRegex(S.ESarc, 'depasse'):
+        with self.assertRaisesRegex(S.ESarc, 'larger than'):
             S.build(S.Sarc(2, [S.Entry('a.bin', bytes(5000), 5000)]), 4096)
 
 
@@ -152,14 +152,14 @@ class TestEntity(unittest.TestCase):
         self.assertEqual(len(renames), 2)
         self.assertTrue(any('item_id' not in line and '->' in line for line in report))
         # l'ADF recopie cite encore la source en texte : signale ; le .epe corrige ne cite plus rien
-        warnings = [line for line in report if 'ATTENTION' in line]
+        warnings = [line for line in report if 'WARNING' in line]
         self.assertEqual(len(warnings), 1, report)
         self.assertIn(DIR + NEW + '.ammotunec', warnings[0])
-        self.assertIn('texte "{}" x1'.format(SRC), warnings[0])
+        self.assertIn('text "{}" x1'.format(SRC), warnings[0])
 
     def test_residual_citations_hash(self):
         payload = b'\0\0' + struct.pack('<I', W.name_hash(SRC)) + b'\0' * 7 + struct.pack('<I', W.name_hash(SRC))
-        self.assertEqual(E.residual_citations(payload, SRC, {}), ['hash32 de "{}" (0x{:08x}) x2'.format(SRC, W.name_hash(SRC))])
+        self.assertEqual(E.residual_citations(payload, SRC, {}), ['hash32 of "{}" (0x{:08x}) x2'.format(SRC, W.name_hash(SRC))])
         path = DIR + SRC + '.ammotunec'
         payload = struct.pack('<I', W.name_hash((DIR + SRC + '.ammotune').replace('/', '\\')))
         self.assertEqual(len(E.residual_citations(payload, SRC, {path: path.replace(SRC, NEW)})), 1)
@@ -178,7 +178,7 @@ class TestEntity(unittest.TestCase):
         AE.verify_chain(b, tune, 0, exact=True)
         self.assertEqual(len(tune), len(src))       # meme longueur de nom : meme taille
         self.assertIn('"{}" -> "{}"'.format(tuning_name(SRC), tuning_name(NEW)), '\n'.join(report))
-        self.assertEqual([line for line in report if 'ATTENTION' in line], [])   # plus aucune citation de la source
+        self.assertEqual([line for line in report if 'WARNING' in line], [])   # plus aucune citation de la source
         # deux copies : trois reglages de noms distincts
         out2, _r, _rep = E.clone_entity(entity(SRC, tuning='jeu'), SRC, 'equipment_ammo_243_test_02')
         names = {tuning_name(SRC), AE.instance_names(tune)[0], AE.instance_names(S.parse(out2).entries[1].data)[0]}
@@ -254,7 +254,7 @@ class TestClonerOwnEntity(unittest.TestCase):
             _, entry = C.find_item(spawn.root_node, new, C.H_SPAWN_NAME)
             self.assertEqual(W.node_get_prop(entry, C.H_ENTITY).data, (DIR + new + '.ee').replace('/', '\\').encode())
             report = (out / 'rapport_clonage.txt').read_text(encoding='utf-8')
-            self.assertIn('entree renommee', report)
+            self.assertIn('entry renamed', report)
             # reglage a la disposition du jeu : instance renommee par le cloneur
             src2, new2 = TS.SOLD[0], 'equipment_ammo_308_test_01'      # equipment_ammo_308_pt_01
             out3 = Path(root) / 'mod3'
@@ -267,8 +267,8 @@ class TestClonerOwnEntity(unittest.TestCase):
             tune = S.parse((out3 / 'dropzone' / Path(DIR + new2 + '.ee')).read_bytes()).entries[1].data
             self.assertEqual(AE.instance_names(tune), [tuning_name(new2)])
             report = (out3 / 'rapport_clonage.txt').read_text(encoding='utf-8')
-            self.assertIn('instance ADF 0', report)
-            self.assertNotIn('ATTENTION', report)
+            self.assertIn('ADF instance 0', report)
+            self.assertNotIn('WARNING', report)
             # variante de diagnostic : copie a l'identique sous un nouveau chemin
             out2 = Path(root) / 'mod2'
             C.main([project, '--source', src, '--nom', new, '--entite-copie', '--sortie', str(out2)])

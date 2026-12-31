@@ -260,6 +260,86 @@ class TestWeaponWindow(TA.Tmp):
         self.assertIn('3D model not found', ws.problems_label.text())
         self.assertFalse(ws.build_button.isEnabled())
 
+    def test_ammunition_and_sights_of_another_weapon(self):
+        from PySide6.QtCore import Qt
+        ws = self.ws
+        items = {it.name: it for it in ws.catalogue.weapons}      # le projet demo n'a pas de listes de compatibilite
+        items[RIFLE].listed_by = ['equipment_ammo_243_sp_01']
+        items[PISTOL].listed_by = ['equipment_ammo_243_pt_01', 'equipment_sight_scope_01', 'equipment_sight_iron_x_01']
+        self.add(RIFLE)
+        ws._combo_select(ws.lender_combo, PISTOL)
+        ws.add_ammo_button.click()
+        ws.add_sights_button.click()
+        rows = lambda: [ws.items_list.item(r) for r in range(ws.items_list.count())]
+        self.assertEqual([i.data(Qt.UserRole) for i in rows()],
+                         ['equipment_ammo_243_sp_01', 'equipment_ammo_243_pt_01', 'equipment_sight_scope_01'])
+        self.assertIn(PISTOL, rows()[1].text())
+        rows()[0].setCheckState(Qt.Unchecked)                     # que les balles de l'autre arme
+        self.assertEqual(ws.problems_label.text(), '')
+        ws._combo_select(ws.zeroing_combo, PISTOL)
+        arme = ws.current_entry().arme
+        self.assertEqual((arme.munitions_de, arme.lunettes_de, arme.zerotage_de, arme.incompatibles),
+                         ([PISTOL], [PISTOL], PISTOL, ['equipment_ammo_243_sp_01']))
+        rows()[1].setCheckState(Qt.Unchecked)
+        self.assertIn('No ammunition fits', ws.problems_label.text())
+        ws.drop_lent_button.click()
+        self.assertEqual((arme.munitions_de, arme.lunettes_de, arme.incompatibles),
+                         ([], [], ['equipment_ammo_243_sp_01']))
+        self.assertEqual(ws.items_list.count(), 1)
+
+    def test_animations_and_player_gestures_of_a_custom_weapon(self):
+        from PySide6.QtWidgets import QTableWidgetItem
+        ws = self.ws
+        self.add(RIFLE)
+        tab = ws.editor_tabs.indexOf(ws.animations_editor)
+        self.assertFalse(ws.editor_tabs.isTabEnabled(tab))          # une copie garde les animations de la source
+        model = modele_glb(self.tmp / 'arme.glb')
+        path = self.tmp / 'e.cotwmod.json'
+        ws.ask_save_path = lambda: str(path)
+        ws.ask_model_path = lambda: str(model)
+        self.assertTrue(ws.select_game_item(RIFLE))
+        self.assertTrue(ws.add_custom())
+        self.idle()
+        self.errors.clear()
+        self.assertTrue(ws.editor_tabs.isTabEnabled(tab))
+        ed = ws.animations_editor
+
+        def fill(table, row, *cells, first=0):
+            for c, value in enumerate(cells, first):
+                table.setItem(row, c, QTableWidgetItem(value))
+
+        ed._add_row(ed.instead_table)
+        fill(ed.instead_table, 0, 'reload_a', 'reload_b')
+        ed._add_row(ed.speed_table)
+        fill(ed.speed_table, 0, 'ANIM_TO_RELOAD', '0,5', '0.2')
+        ed._add_rule(ed.rules_table)
+        ed.rules_table.cellWidget(0, 0).setCurrentIndex(1)
+        fill(ed.rules_table, 0, 'elmer_*_to_reload, autre', '', '', '0.8', 'fp_weapon_to_aim=0.5', first=1)
+        self.assertEqual(ws.problems_label.text(), '')
+        self.assertTrue(ws.mod_save())
+        fiche = AM.lire_fiche(self.tmp / 'arme.json')               # la ligne de commande la lit
+        self.assertEqual((fiche.animations.a_la_place, fiche.animations.reglages),
+                         ({'reload_a': 'reload_b'}, {'ANIM_TO_RELOAD': {'vitesse': 0.5, 'fondu': 0.2}}))
+        self.assertEqual(fiche.joueur.retouches, [{'table': 'premiere', 'gestes': ['elmer_*_to_reload', 'autre'],
+                                                   'vitesse': 0.8, 'messages': {'fp_weapon_to_aim': 0.5}}])
+        self.assertTrue(ws.mod_open(str(path)))                      # relu, puis rien ne change
+        ws.entry_list.setCurrentRow(1)
+        self.assertEqual(ed.speed_table.item(0, 1).text(), '0.5')
+        self.assertEqual(ed.rules_table.cellWidget(0, 0).currentData(), 'premiere')
+        self.assertFalse(ws.dirty)
+        ed.tracks_edit.setText('absent.npz')
+        self.assertIn('tracks file not found', ws.problems_label.text())
+        ed.tracks_edit.setText('')
+        fill(ed.rules_table, 0, 'vite', first=4)
+        self.assertIn('rate of fire', ws.problems_label.text())
+        fill(ed.rules_table, 0, '', first=4)
+        fill(ed.rules_table, 0, '', first=5)
+        self.assertIn('no effect', ws.problems_label.text())
+        ed.rules_table.selectRow(0)
+        ed._remove_row(ed.rules_table)
+        self.assertEqual(ws.problems_label.text(), '')
+        self.assertNotIn('joueur', ws.sheet(ws.current_entry()).raw)
+
     def test_unreadable_sheet(self):
         path = self.tmp / 'd.cotwmod.json'
         path.write_text(json.dumps({'format': CMOD.FORMAT, 'version': CMOD.VERSION, 'name': 'd',
@@ -316,6 +396,10 @@ class TestWeaponWindow(TA.Tmp):
         w.ui.tabs_main.setCurrentWidget(w.ui.tab_rebuilder)   # l'onglet affiche recree l'atelier
         self.assertIsNotNone(w.weapon_workshop)
         self.ws = self.ready(w.weapon_workshop)
+        w.mod_merger_open()                                   # le troisieme sous-onglet, meme principe
+        self.assertEqual(w.ui.tabs_rebuilder.tabText(w.ui.tabs_rebuilder.currentIndex()), 'Mod Merger')
+        self.assertFalse(w.mod_merger.isWindow())
+        self.assertFalse(w.mod_merger.merge_button.isEnabled())
 
 
 if __name__ == '__main__':

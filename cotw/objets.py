@@ -59,9 +59,9 @@ def find_item(root: RtpcNode, name: str, name_prop: int) -> Tuple[RtpcNode, Rtpc
     """(parent, noeud) de l'unique objet ``name`` (voir item_matches)."""
     found = item_matches(root, name, name_prop)
     if not found:
-        raise EClone('objet "{}" introuvable'.format(name))
+        raise EClone('object "{}" not found'.format(name))
     if len(found) > 1:
-        raise EClone('objet "{}" trouve {} fois : cas non prevu'.format(name, len(found)))
+        raise EClone('object "{}" found {} times: unexpected case'.format(name, len(found)))
     return found[0]
 
 
@@ -70,7 +70,7 @@ def entity_path_of(sp_tree: Rtpc, name: str) -> str:
     _, spawn = find_item(sp_tree.root_node, name, H_SPAWN_NAME)
     prop = W.node_get_prop(spawn, H_ENTITY)
     if prop is None or prop.type != k_type_str:
-        raise EClone('{} : pas d\'entite dans spawn_ammunition_defs'.format(name))
+        raise EClone('{}: no entity in spawn_ammunition_defs'.format(name))
     return bytes(prop.data).decode('utf-8').replace('\\', '/')
 
 
@@ -79,7 +79,7 @@ def load(vfs, base: Optional[Path], v_path: str) -> Tuple[bytes, str]:
         local = base / Path(v_path)
         if local.is_file():
             return local.read_bytes(), str(local)
-    return _projet.read_by_path(vfs, v_path), 'jeu : ' + v_path
+    return _projet.read_by_path(vfs, v_path), 'game: ' + v_path
 
 
 def entite_de(vfs, base: Optional[Path], name: str) -> Tuple[str, bytes, str]:
@@ -105,7 +105,7 @@ def ecrire_fichiers(fichiers: Sequence[Tuple[str, bytes]], racine: Path) -> List
         target = racine / Path(v_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        lines.append('Ecrit : {} ({} octets)'.format(target, len(data)))
+        lines.append('Written: {} ({} bytes)'.format(target, len(data)))
     return lines
 
 
@@ -114,4 +114,4 @@ def verifier_absents(chemins: Iterable[str], racine: Path) -> None:
     avant d'ecrire le premier."""
     for chemin in chemins:
         if (racine / Path(chemin)).exists():
-            raise FileExistsError('fichier deja present (option --ecraser) : {}'.format(racine / Path(chemin)))
+            raise FileExistsError('file already there (--ecraser option): {}'.format(racine / Path(chemin)))

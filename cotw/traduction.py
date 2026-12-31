@@ -38,28 +38,28 @@ def entries_from_args(adds: List[str], texts: List[str], model: str) -> List[SL.
     for spec in adds:
         key, sep, text = spec.partition('=')
         if not sep or not key.strip():
-            raise SystemExit('ERREUR : attendu CLE=TEXTE, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: expected KEY=TEXT, got "{}"'.format(spec))
         key = key.strip()
         if key in per:
-            raise SystemExit('ERREUR : cle "{}" donnee deux fois'.format(key))
+            raise SystemExit('ERROR: key "{}" given twice'.format(key))
         per[key] = [text]
         order.append(key)
     for spec in texts:
         key, sep, rest = spec.partition(':')
         if not sep or key.strip() not in per:
-            raise SystemExit('ERREUR : --texte attend CLE:langue=TEXTE pour une cle de --ajouter, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: --texte expects KEY:language=TEXT for a key of --ajouter, got "{}"'.format(spec))
         code, sep, _text = rest.partition('=')
         try:
             SL.language_index(code)
         except SL.EStringLookup as e:
-            raise SystemExit('ERREUR : --texte "{}" : {}'.format(spec, e))
+            raise SystemExit('ERROR: --texte "{}": {}'.format(spec, e))
         if not sep:
-            raise SystemExit('ERREUR : --texte attend CLE:langue=TEXTE, recu "{}"'.format(spec))
+            raise SystemExit('ERROR: --texte expects KEY:language=TEXT, got "{}"'.format(spec))
         per[key.strip()].append(rest)
     try:
         return [SL.Entree(k, SL.textes_par_langue(per[k]), model) for k in order]
     except SL.EStringLookup as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
 
 
 def main(argv=None):
@@ -88,31 +88,31 @@ def main(argv=None):
     if args.commande == 'lire':
         data, src = load(args.projet, args.base, args.fichier)
         vue = SL.Vue(data)
-        print('Origine : {} ({} langues)'.format(src, vue.n_lang))
+        print('Origin: {} ({} languages)'.format(src, vue.n_lang))
         for key in args.cles:
-            print('{} (hash 0x{:08x}) :'.format(key, SL.key_hash(key)))
+            print('{} (hash 0x{:08x}):'.format(key, SL.key_hash(key)))
             for code, text in zip(SL.LANGUES, vue.texts(key)):
-                print('  {} : {}'.format(code, text if text is not None else '(absente)'))
+                print('  {}: {}'.format(code, text if text is not None else '(missing)'))
         return 0
 
     entries = entries_from_args(args.ajouter, args.texte, args.modele)
     target = Path(args.sortie).expanduser().resolve() / 'dropzone' / Path(args.fichier)
     if target.exists() and not args.ecraser:
-        raise SystemExit('ERREUR : {} existe deja (option --ecraser pour le remplacer)'.format(target))
+        raise SystemExit('ERROR: {} already exists (--ecraser option to replace it)'.format(target))
     data, src = load(args.projet, args.base, args.fichier)
     try:
         out, plan = SL.add(SL.decode, data, entries)
         SL.verify(SL.decode, data, out, plan)
     except SL.EStringLookup as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(out)
-    lines = ['Origine : {}'.format(src)]
+    lines = ['Origin: {}'.format(src)]
     for e, h in zip(plan.entrees, plan.hashes):
-        lines.append('  {} (hash 0x{:08x}) : {}'.format(e.cle, h, ' | '.join(
+        lines.append('  {} (hash 0x{:08x}): {}'.format(e.cle, h, ' | '.join(
             '{}={}'.format(c, t) for c, t in zip(SL.LANGUES, e.textes))))
-    lines += ['Verification : relu ; paires triees, textes d\'origine intacts, chaine de relocation {}.'.format(plan.chain),
-              'Ecrit : {} ({} -> {} octets)'.format(target, len(data), len(out))]
+    lines += ['Check: read back; pairs sorted, original texts intact, relocation chain {}.'.format(plan.chain),
+              'Written: {} ({} -> {} bytes)'.format(target, len(data), len(out))]
     print('\n'.join(lines))
     return 0
 

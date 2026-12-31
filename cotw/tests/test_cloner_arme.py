@@ -23,7 +23,7 @@ import cloner_munition as CM  # noqa: E402
 import test_cloner_munition as T  # noqa: E402
 import texture_fabrique as TF  # noqa: E402
 import deca.ff_rtpc_write as W  # noqa: E402
-from deca.ff_rtpc import Rtpc, k_type_str  # noqa: E402
+from deca.ff_rtpc import Rtpc, k_type_str, k_type_u32  # noqa: E402
 
 WEAPON = 'equipment_weapon_ba_rifle_243_01'
 NEW = 'equipment_weapon_ba_rifle_243_test_01'
@@ -85,6 +85,21 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(item.name_hash, W.name_hash(NEW))
         self.assertEqual(bytes(W.node_get_prop(item, CM.H_NAME).data).decode(), NEW)
 
+    def test_copy_of_a_reward_locked_item_is_unlocked(self):
+        def item(valeur):
+            return T.raw_node(1, [W.make_prop(CM.field_hash('locked'), k_type_u32, valeur)])
+
+        def verrou(noeud):
+            return W.node_get_prop(noeud, CM.field_hash('locked')).data
+
+        ferme = item(0)
+        self.assertEqual(len(CM.debloquer(ferme, [], WEAPON)), 1)
+        self.assertEqual(verrou(ferme), 1)
+        for valeur, specs in ((1, []), (3, []), (0, ['locked=0'])):
+            noeud = item(valeur)
+            self.assertEqual(CM.debloquer(noeud, specs, WEAPON), [])
+            self.assertEqual(verrou(noeud), valeur)
+
     def test_refuses_an_ammo(self):
         with self.assertRaises(CA.EClone):
             CA.clone_equipment_arme(self.tree, T.SRC, NEW)
@@ -110,7 +125,7 @@ class TestEquipment(unittest.TestCase):
             CA.ajouter_compatibilite(self.tree, WEAPON, NEW, sauf=['equipment_ammo_308_pt_01'])
         n, _ = CA.ajouter_compatibilite(W.rtpc_from_bytes(self.orig), WEAPON, NEW, sauf=[T.SRC])
         self.assertEqual(n, 0)
-        with self.assertRaisesRegex(CA.EClone, 'a la fois'):
+        with self.assertRaisesRegex(CA.EClone, 'both compatible'):
             CA.Arme(WEAPON, NEW, compatibles=[T.SRC], incompatibles=[T.SRC]).valider()
 
     def test_compat_twice_refused(self):
@@ -188,6 +203,52 @@ class TestSights(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertNotIn(NEW, [CA._name_of(e) for e in CM.compat_entries(
             CM.find_item(self.tree.root_node, T.SRC, CM.H_NAME)[1])[1]])
+
+
+class TestLending(unittest.TestCase):
+    """Munitions et lunettes prises a une autre arme : la source est la .308, la preteuse la .243."""
+    OTHER = 'equipment_weapon_ba_rifle_308_01'
+
+    def setUp(self):
+        self.orig = equipment_with_sights()
+        self.tree = W.rtpc_from_bytes(self.orig)
+
+    def names(self, weapon):
+        return sorted(CA.objets_compatibles(self.tree, weapon))
+
+    def test_items_of_the_source_and_of_the_lenders(self):
+        own, other = self.names(self.OTHER), self.names(WEAPON)
+        arme = CA.Arme(self.OTHER, NEW, munitions_de=[WEAPON], lunettes_de=[WEAPON])
+        _, item, _ = CA.clone_equipment_arme(self.tree, self.OTHER, NEW)
+        n, lines, vues = CA.compatibilites(self.tree, arme)
+        self.assertEqual(self.names(NEW), sorted(set(own) | set(other)))
+        self.assertEqual(n, len(set(own) | set(other)))
+        self.assertEqual(vues, {})                  # la lunette a est deja celle de la source
+        self.assertTrue(any(l.endswith('(from {})'.format(WEAPON)) for l in lines))
+        CA.verifier_equipment(self.orig, W.rtpc_to_binary(self.tree), item.name_hash, NEW, n)
+
+    def test_a_lent_sight_keeps_the_place_it_has_on_its_lender(self):
+        arme = CA.Arme(WEAPON, NEW, lunettes_de=[self.OTHER], incompatibles=['equipment_sight_a'])
+        _, _lines, vues = CA.compatibilites(self.tree, arme)
+        self.assertEqual(vues, {'equipment_sight_b': self.OTHER})
+        self.assertNotIn('equipment_sight_a', self.names(NEW))
+
+    def test_refusals(self):
+        for arme, message in ((CA.Arme(WEAPON, NEW, munitions_de=['equipment_weapon_x']), 'no ammunition to lend'),
+                              (CA.Arme(WEAPON, NEW, lunettes_de=[self.OTHER], incompatibles=['nothing']), 'do not list')):
+            with self.assertRaisesRegex(CA.EClone, message):
+                CA.compatibilites(W.rtpc_from_bytes(self.orig), arme)
+        with self.assertRaisesRegex(CA.EClone, 'from itself'):
+            CA.Arme(WEAPON, NEW, zerotage_de=NEW).valider()
+
+    def test_mod_file_keys(self):
+        import construire_mod as CMOD
+        d = {'source': WEAPON, 'name': NEW, 'ammo_from': [self.OTHER], 'sights_from': [self.OTHER],
+             'zeroing_from': self.OTHER, 'cartridges_from': self.OTHER}
+        w = CMOD.arme_from_dict(d, 0)
+        self.assertEqual((w.arme.munitions_de, w.arme.cartouches_de), ([self.OTHER], self.OTHER))
+        out = CMOD.arme_to_dict(w)
+        self.assertEqual({k: out[k] for k in d}, d)
 
 
 def attach_rows(data: bytes):
@@ -305,7 +366,7 @@ class TestConstruire(unittest.TestCase):
                 (base / Path(v)).write_bytes(data)
             res = CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, rail=False), base)
             self.assertEqual(res.chemins(), [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW)])
-            self.assertTrue(any('equipment_sight_a' in x and 'rien a placer' in x for x in res.rapport))
+            self.assertTrue(any('equipment_sight_a' in x and 'nothing to place' in x for x in res.rapport))
 
     def test_a_rail_whose_entity_the_game_does_not_have_keeps_only_its_entry(self):
         rails = T.raw_node(0, [], [T.raw_node(W.name_hash(WEAPON + '_rail_01'), [W.make_prop(CM.H_SPAWN_NAME, k_type_str, (WEAPON + '_rail_01').encode()),
@@ -320,11 +381,11 @@ class TestConstruire(unittest.TestCase):
                             (CA.SPAWN_SIGHT, W.rtpc_to_binary(arbre)), (EE, entity_bytes())):
                 (base / Path(v)).parent.mkdir(parents=True, exist_ok=True)
                 (base / Path(v)).write_bytes(data)
-            with mock.patch.object(_projet, 'read_by_path', side_effect=SystemExit('ERREUR : absent')):
+            with mock.patch.object(_projet, 'read_by_path', side_effect=SystemExit('ERROR: absent')):
                 res = CA.construire(None, CA.Arme(WEAPON, NEW, stats=False, lunettes=False), base)
             self.assertEqual(res.chemins(),
                              [CM.EQUIPMENT_DATA, CM.SPAWN_WEAPON, EE.replace(WEAPON, NEW), CA.SPAWN_SIGHT])
-            self.assertTrue(any('n\'existe pas dans le jeu' in x for x in res.rapport))
+            self.assertTrue(any('does not exist in the game' in x for x in res.rapport))
 
     def test_name_checks(self):
         with self.assertRaises(CA.EClone):
@@ -439,7 +500,7 @@ class TestSonEtCadence(unittest.TestCase):
         res = self.construire(son_de=self.autre)
         self.assertEqual(len(res.fichiers), 3)
         self.assertEqual(SON.son_de_tir(dict(res.fichiers)[EE.replace(WEAPON, NEW)]), self.A.AUTRE)
-        self.assertTrue(any('Son de tir de ' + self.autre in x for x in res.rapport))
+        self.assertTrue(any('Shot sound of ' + self.autre in x for x in res.rapport))
         with self.assertRaises(CA.EClone):
             self.construire(son_de='equipment_weapon_inconnue')
 

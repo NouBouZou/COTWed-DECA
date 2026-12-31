@@ -67,24 +67,24 @@ def _nombre(v, haut: float) -> bool:
 
 def valider(gestes: GestesJoueur) -> None:
     for i, r in enumerate(gestes.retouches):
-        quoi = 'joueur, retouche {} : '.format(i + 1)
+        quoi = 'player, rule {}: '.format(i + 1)
         if not isinstance(r, dict) or set(r) - set(CHOIX + EFFETS):
-            raise EClone(quoi + 'champs {} attendus'.format(', '.join(CHOIX + EFFETS)))
+            raise EClone(quoi + 'fields {} expected'.format(', '.join(CHOIX + EFFETS)))
         if not set(r) & set(EFFETS):
-            raise EClone(quoi + 'aucun effet ({})'.format(', '.join(EFFETS)))
+            raise EClone(quoi + 'no effect ({})'.format(', '.join(EFFETS)))
         if r.get('table', 'mains') not in TABLES:
-            raise EClone(quoi + 'table "{}" inconnue ({})'.format(r['table'], ', '.join(TABLES)))
+            raise EClone(quoi + 'unknown table "{}" ({})'.format(r['table'], ', '.join(TABLES)))
         for k in ('gestes', 'ids'):
             if k in r and (not isinstance(r[k], list) or not all(isinstance(x, str) for x in r[k])):
-                raise EClone(quoi + '"{}" : liste de noms attendue'.format(k))
+                raise EClone(quoi + '"{}": list of names expected'.format(k))
         if 'vitesse' in r:
             AA.valider_facteur(r['vitesse'])
         if not all(_nombre(v, 60) for v in r.get('messages', {}).values()):
-            raise EClone(quoi + '"messages" : {argument: secondes} attendu')
+            raise EClone(quoi + '"messages": {argument: seconds} expected')
         o = r.get('ordre')
         if o is not None and not (isinstance(o, list) and len(o) == 3 and isinstance(o[0], str) and isinstance(o[1], int)
                                   and _nombre(o[2], 60)):
-            raise EClone(quoi + '"ordre" : [nom, couche, secondes] attendu')
+            raise EClone(quoi + '"ordre": [name, layer, seconds] expected')
 
 
 def _octets(noeud, prop: int) -> Optional[bytes]:
@@ -150,7 +150,7 @@ class Retoucheur:
         modele = next((m for m in (messages.child_table if messages is not None else [])
                        if _octets(m, H_MESSAGE) == ORDRE), None)
         if modele is None:
-            raise EClone('joueur : le geste {} n\'envoie aucun ordre a l\'arme, rien a copier pour "{}"'.format(
+            raise EClone('player: the animation {} sends no order to the weapon, nothing to copy for "{}"'.format(
                 base, ordre[0]))
         neuf = W.clone_node(modele)
         for prop, v in ((H_ARG1, ordre[0].encode('utf-8')), (H_ARG2, ordre[1]), (H_TEMPS, float(ordre[2]))):
@@ -158,7 +158,7 @@ class Retoucheur:
         pris = {m.name_hash for m in messages.child_table}
         libres = [x for x in self._messages_du_jeu(table) if x not in pris]
         if not libres:
-            raise EClone('joueur : le geste {} a deja autant de messages que le jeu en permet'.format(base))
+            raise EClone('player: the animation {} already has as many messages as the game allows'.format(base))
         neuf.name_hash = libres[0]
         AA.ranger(messages, list(messages.child_table) + [neuf])
 
@@ -179,7 +179,7 @@ def archive(octets: bytes, ancien: str, nouveau: str, corps: str, gestes: Gestes
     sarc = S.parse(octets)
     noms_os = SE.noms_os(AA.entree(sarc.entries, SQUELETTE).data)
     if GA.os_neufs(gestes.pistes):
-        raise EClone('joueur : pas d\'os neufs, le squelette du joueur est commun a toutes les armes')
+        raise EClone('player: no new bones, the player skeleton is shared by all weapons')
     copies = GA.nouvelles(sarc.entries, noms_os, gestes.pistes, gestes.fichiers, corps)
     chemins = {a: n for a, (n, _d) in copies.items()}
     retoucheur = Retoucheur('mains', chemins, gestes.retouches)
@@ -207,39 +207,45 @@ def regler(ee: bytes, source: str, nom: str, corps: str, gestes: GestesJoueur, f
         AA.valider_facteur(facteur)
         ancien, couche = AA.verifier_rearmement(ee)
     modificateur, neuve = AA.noms_propres(source, nom, couche, modificateur)
-    rapport = ['', 'Gestes du joueur propres a l\'arme : {} -> {}'.format(ancien, modificateur)]
+    rapport = ['', 'Player animations of this weapon: {} -> {}'.format(ancien, modificateur)]
     if facteur is None:
         s = S.parse(ee)
         ee = S.reecrire(s.version, AA.rebaptiser(s.entries, {ancien: modificateur}), EClone)
     else:
         ee, lignes = AA.arme(ee, modificateur, neuve, facteur)
-        rapport += ['  cadence : {:g} fois la vitesse de rearmement de {}'.format(facteur, source)] + lignes
+        rapport += ['  rate of fire: {:g} times the cycling speed of {}'.format(facteur, source)] + lignes
     octets, origine = lire(JOUEUR)
     neuf, chemins, retoucheur, positions, transitions = archive(octets, ancien, modificateur, corps, gestes)
     fichiers: Dict[str, bytes] = {}
     if neuf is not None:
-        rapport += ['Origine : ' + origine, '  {} position(s) de doigts copiee(s), {} geste(s) neuf(s), {} transition(s) '
-                    'd\'automate ajoutee(s)'.format(positions, len(chemins), transitions)]
+        rapport += ['Origin: ' + origine, '  {} finger position(s) copied, {} new animation(s), {} automaton '
+                                            'transition(s) added'.format(positions, len(chemins), transitions)]
         rapport += ['  {} -> {}'.format(a, n) for a, n in chemins.items()]
-    rapport += AA.autres_joueurs(ancien, lire)
+    if AA.suit_le_premier_geste(octets, ancien):
+        rapport.append('  first take-out: the game keeps one "already taken out" memory for this weapon and {}; the '
+                       'first take-out gesture may play for only one of the two'.format(source))
+    reseau, lignes = AA.completer_reseau(ancien, modificateur, lire)
+    fichiers.update(reseau)
+    rapport += lignes
     retoucheurs = [retoucheur]
     for cle in ('premiere', 'troisieme'):
         octets, origine = lire(TABLES[cle])
         r = Retoucheur(cle, chemins, gestes.retouches, 1.0 if facteur is None else facteur)
         fichiers[TABLES[cle]], neuves = AA.copier(octets, ancien, modificateur, r)
         if not neuves or facteur is not None and not r.rearmements:
-            raise EClone('table du joueur : aucun geste {}pour "{}"'.format('de rearmement ' if neuves else '', ancien))
+            raise EClone('player table: no {}animation for "{}"'.format('cycling ' if neuves else '', ancien))
         retoucheurs.append(r)
-        rapport += ['Origine : ' + origine, '  {} animations ajoutees ; relu, identique a l\'original sans elles'.format(
+        rapport += ['Origin: ' + origine, '  {} animations added; read back, identical to the original without '
+                                            'them'.format(
             neuves)]
     if neuf is not None:
         fichiers[JOUEUR] = neuf
     jamais = [a for a in chemins if not sum(r.renommes[a] for r in retoucheurs)]
     if jamais:
-        raise EClone('joueur : aucun geste de l\'arme copiee ne joue {}'.format(', '.join(jamais)))
+        raise EClone('player: no animation of the copied weapon plays {}'.format(', '.join(jamais)))
     for i, regle in enumerate(gestes.retouches):
         n = sum(r.faits.get(i, 0) for r in retoucheurs)
         if not n:
-            raise EClone('joueur : la retouche {} ne change rien ({})'.format(i + 1, regle))
-        rapport.append('  retouche {} : {} effet(s)'.format(i + 1, n))
+            raise EClone('player: rule {} changes nothing ({})'.format(i + 1, regle))
+        rapport.append('  rule {}: {} effect(s)'.format(i + 1, n))
     return ee, fichiers, rapport

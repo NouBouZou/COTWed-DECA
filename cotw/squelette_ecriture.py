@@ -55,13 +55,13 @@ def _lire(octets: bytes) -> _Squelette:
     try:
         pf = H.Packfile(octets)
     except H.EHavok as e:
-        raise ESquelette('pas un fichier Havok ({})'.format(e))
+        raise ESquelette('not a Havok file ({})'.format(e))
     trouves = [o for o in pf.objects if o.class_name == 'hkaSkeleton']
     if len(trouves) != 1:
-        raise ESquelette('{} squelettes dans le fichier, 1 attendu'.format(len(trouves)))
+        raise ESquelette('{} skeletons in the file, 1 expected'.format(len(trouves)))
     o, debut = trouves[0].offset, pf.data_section.start
     if any(pf.i32(o + k + 8) for k in (72, 88, 104, 120)):
-        raise ESquelette('squelette avec flottants, reperes locaux ou partitions : non gere')
+        raise ESquelette('skeleton with floats, local frames or partitions: not handled')
     parents, n = pf.array(o + 24)
     noms, _ = pf.array(o + 40)
     poses, _ = pf.array(o + 56)
@@ -121,29 +121,29 @@ def ajouter(octets: bytes, nouveaux: Sequence[Os]) -> bytes:
     Relu : les os d'origine sont identiques, les neufs ont le parent et la place demandes."""
     sk = _lire(octets)
     if _ecrire(sk) != octets:
-        raise ESquelette('ce squelette ne se reecrit pas a l\'identique : non gere')
+        raise ESquelette('this skeleton is not written back identically: not handled')
     avant = H.skeletons(octets)[0]['bones']
     for o in nouveaux:
         noms = [x[0] for x in sk.os]
         if not o.nom or not o.nom.isascii() or not o.nom.replace('_', '').isalnum():
-            raise ESquelette('nom d\'os "{}" refuse : lettres ASCII, chiffres et _ seulement'.format(o.nom))
+            raise ESquelette('bone name "{}" refused: ASCII letters, digits and _ only'.format(o.nom))
         if o.nom in noms:
-            raise ESquelette('l\'os "{}" existe deja'.format(o.nom))
+            raise ESquelette('bone "{}" already exists'.format(o.nom))
         if o.parent not in noms:
-            raise ESquelette('os "{}" : parent "{}" inconnu (os : {})'.format(o.nom, o.parent, ', '.join(noms)))
+            raise ESquelette('bone "{}": unknown parent "{}" (bones: {})'.format(o.nom, o.parent, ', '.join(noms)))
         meme = [x for x in noms if H.bone_hash16(x) == H.bone_hash16(o.nom)]
         if meme:
-            raise ESquelette('l\'os "{}" a le meme hash sur 16 bits que "{}" : le jeu les confondrait, choisir un autre '
-                             'nom'.format(o.nom, meme[0]))
+            raise ESquelette('bone "{}" has the same 16-bit hash as "{}": the game would confuse them, choose '
+                             'another name'.format(o.nom, meme[0]))
         sk.os.append((o.nom, noms.index(o.parent), 0,
                       tuple(o.position) + (0.0,) + tuple(o.rotation) + (1.0, 1.0, 1.0, 0.0)))
     out = _ecrire(sk)
     apres = H.skeletons(out)[0]['bones']
     if apres[:len(avant)] != avant or len(apres) != len(avant) + len(nouveaux):
-        raise ESquelette('verification : les os d\'origine ont change')
+        raise ESquelette('check: the original bones changed')
     for o, b in zip(nouveaux, apres[len(avant):]):
         ecart = max(abs(x - y) for x, y in zip(tuple(o.position) + tuple(o.rotation),
                                                tuple(b['translation'][:3]) + tuple(b['rotation'])))
         if b['name'] != o.nom or apres[b['parent']]['name'] != o.parent or ecart > 1e-6:
-            raise ESquelette('verification : os {} mal relu'.format(o.nom))
+            raise ESquelette('check: bone {} wrongly read back'.format(o.nom))
     return out

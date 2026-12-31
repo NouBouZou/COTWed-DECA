@@ -69,7 +69,7 @@ def adf_base(data: bytes) -> int:
         return 0
     if data[5:9] == b' FDA':
         return 5
-    raise EAdfEcriture('pas un fichier ADF (en-tete " FDA" absent)')
+    raise EAdfEcriture('not an ADF file (header " FDA" missing)')
 
 
 def prim_sizes() -> Dict[int, int]:
@@ -84,7 +84,7 @@ class Header:
 
     def __init__(self, data: bytes, base: int):
         if len(data) < base + 0x40:
-            raise EAdfEcriture('fichier ADF trop court')
+            raise EAdfEcriture('ADF file too short')
         f = HEADER.unpack_from(data, base)
         self.version = f[1]
         self.tables = {name: (f[2 + 2 * i], f[3 + 2 * i]) for i, name in enumerate(self.TABLES)}
@@ -108,7 +108,7 @@ def instance_entries(data: bytes, base: int, header: Header) -> List[Tuple[int, 
     for i in range(count):
         pos = base + offset + INSTANCE_ENTRY * i
         if pos + INSTANCE_ENTRY > len(data):
-            raise EAdfEcriture('table des instances hors du fichier')
+            raise EAdfEcriture('instance table outside the file')
         _h, _t, ins_off, ins_size = struct.unpack_from('<IIII', data, pos)
         out.append((pos, ins_off, ins_size))
     return out
@@ -122,22 +122,22 @@ def insert(data: bytes, index: int, new_instance: bytes) -> bytes:
     header = Header(data, base)
     entries = instance_entries(data, base, header)
     if not 0 <= index < len(entries):
-        raise EAdfEcriture('instance {} absente ({} instances)'.format(index, len(entries)))
+        raise EAdfEcriture('instance {} missing ({} instances)'.format(index, len(entries)))
     _pos, start, size = entries[index]
     end = start + size
     if base + end > len(data):
-        raise EAdfEcriture('instance {} hors du fichier'.format(index))
+        raise EAdfEcriture('instance {} outside the file'.format(index))
     if len(new_instance) < size:
-        raise EAdfEcriture('insert : instance raccourcie ({} -> {} octets)'.format(size, len(new_instance)))
+        raise EAdfEcriture('insert: instance shortened ({} -> {} bytes)'.format(size, len(new_instance)))
     if header.total != len(data) - base:
-        raise EAdfEcriture('taille totale de l\'en-tete ({}) differente de la taille de l\'ADF ({}) : disposition '
-                           'inconnue, refus'.format(header.total, len(data) - base))
+        raise EAdfEcriture('total size of the header ({}) differs from the size of the ADF ({}): unknown layout, '
+                           'refused'.format(header.total, len(data) - base))
     for name, (count, offset) in header.tables.items():
         if count and start <= offset < end:
-            raise EAdfEcriture('la table "{}" est a l\'interieur de l\'instance {} : refus'.format(name, index))
+            raise EAdfEcriture('table "{}" is inside instance {}: refused'.format(name, index))
     for j, (_p, o, s) in enumerate(entries):
         if j != index and s and o < end and start < o + s:
-            raise EAdfEcriture('les instances {} et {} se chevauchent : refus'.format(index, j))
+            raise EAdfEcriture('instances {} and {} overlap: refused'.format(index, j))
 
     delta = len(new_instance) - size
     shift = -(-delta // INSERT_ALIGN) * INSERT_ALIGN
@@ -172,13 +172,13 @@ def name_table(data: bytes, base: int, header: Header) -> Tuple[List[bytes], int
     count, offset = header.tables['noms']
     start = base + offset
     if start + count > len(data):
-        raise EAdfEcriture('table des noms hors du fichier')
+        raise EAdfEcriture('name table outside the file')
     lengths = data[start:start + count]
     pos = start + count
     names = []
     for n in lengths:
         if pos + n >= len(data) or data[pos + n] != 0:
-            raise EAdfEcriture('table des noms illisible (nom {} sans octet nul final)'.format(len(names)))
+            raise EAdfEcriture('name table unreadable (name {} without a final zero byte)'.format(len(names)))
         names.append(bytes(data[pos:pos + n]))
         pos += n + 1
     return names, start, pos
@@ -193,7 +193,7 @@ def instance_names(data: bytes) -> List[str]:
     for pos, _o, _sz in instance_entries(data, base, header):
         k = struct.unpack_from('<Q', data, pos + 16)[0]
         if k >= len(names):
-            raise EAdfEcriture('instance : index de nom {} hors de la table ({} noms)'.format(k, len(names)))
+            raise EAdfEcriture('instance: name index {} outside the table ({} names)'.format(k, len(names)))
         out.append(names[k].decode('utf-8', 'replace'))
     return out
 
@@ -207,27 +207,27 @@ def rename_instance(data: bytes, index: int, new_name: str, reserved: Optional[L
     base = adf_base(data)
     header = Header(data, base)
     if header.total != len(data) - base:
-        raise EAdfEcriture('taille totale de l\'en-tete ({}) differente de la taille de l\'ADF ({}) : refus'.format(
+        raise EAdfEcriture('total size of the header ({}) differs from the size of the ADF ({}): refused'.format(
             header.total, len(data) - base))
     names, start, end = name_table(data, base, header)
     if end != len(data):
-        raise EAdfEcriture('la table des noms ne finit pas le fichier : disposition non prise en charge, refus')
+        raise EAdfEcriture('the name table does not end the file: layout not handled, refused')
     entries = instance_entries(data, base, header)
     if not 0 <= index < len(entries):
-        raise EAdfEcriture('instance {} absente ({} instances)'.format(index, len(entries)))
+        raise EAdfEcriture('instance {} missing ({} instances)'.format(index, len(entries)))
     pos = entries[index][0]
     k = struct.unpack_from('<Q', data, pos + 16)[0]
     if k >= len(names):
-        raise EAdfEcriture('instance {} : index de nom {} hors de la table'.format(index, k))
+        raise EAdfEcriture('instance {}: name index {} outside the table'.format(index, k))
     others = [struct.unpack_from('<Q', data, p + 16)[0] for j, (p, _o, _s) in enumerate(entries) if j != index]
     if k in others or (reserved and names[k].decode('utf-8', 'replace') in reserved):
-        raise EAdfEcriture('le nom "{}" sert aussi a autre chose dans le fichier : refus'.format(
+        raise EAdfEcriture('the name "{}" is also used for something else in the file: refused'.format(
             names[k].decode('utf-8', 'replace')))
     new = new_name.encode('utf-8')
     if not new or b'\0' in new or len(new) > 255:
-        raise EAdfEcriture('nom d\'instance vide, avec un octet nul, ou de plus de 255 octets')
+        raise EAdfEcriture('instance name empty, with a zero byte, or longer than 255 bytes')
     if new in names:
-        raise EAdfEcriture('le nom "{}" existe deja dans la table des noms'.format(new_name))
+        raise EAdfEcriture('the name "{}" already exists in the name table'.format(new_name))
     names = names[:k] + [new] + names[k + 1:]
     out = bytearray(data[:start]) + bytes(len(n) for n in names) + b''.join(n + b'\0' for n in names)
     struct.pack_into('<I', out, pos, int(hash32_func(new)))
@@ -254,7 +254,7 @@ class InstanceEditor:
         self.size = ins.size
         self.buf = bytearray(data[self.base + ins.offset:self.base + ins.offset + ins.size])
         if len(self.buf) != ins.size:
-            raise EAdfEcriture('instance {} tronquee'.format(index))
+            raise EAdfEcriture('instance {} truncated'.format(index))
         self.types = adf.extended_map_typedef
         self._prims = prim_sizes()
         self.fields = pointer_fields(adf, index)          # champs pointeurs d'origine (positions relatives)
@@ -266,7 +266,7 @@ class InstanceEditor:
     def rel(self, abs_offset: int) -> int:
         r = abs_offset - self.start
         if not 0 <= r < self.size:
-            raise EAdfEcriture('offset 0x{:x} hors de l\'instance {}'.format(abs_offset, self.index))
+            raise EAdfEcriture('offset 0x{:x} outside instance {}'.format(abs_offset, self.index))
         return r
 
     def read_uint(self, pos: int, size: int) -> int:
@@ -274,7 +274,7 @@ class InstanceEditor:
 
     def write_uint(self, pos: int, size: int, value: int):
         if not 0 <= value < (1 << (8 * size)):
-            raise EAdfEcriture('valeur {} hors limites pour {} octet(s)'.format(value, size))
+            raise EAdfEcriture('value {} out of range for {} byte(s)'.format(value, size))
         self.buf[pos:pos + size] = value.to_bytes(size, 'little')
 
     def append(self, payload: bytes, align: int) -> int:
@@ -294,10 +294,10 @@ class InstanceEditor:
         candidates = set(self.fields) | set(self.new_fields)
         chain = sorted(p for p in candidates if struct.unpack_from('<I', self.buf, p)[0] != 0)
         if self.chain and chain and chain[0] != self.chain[0]:
-            raise EAdfEcriture('la tete de la chaine de relocation changerait (0x{:x} -> 0x{:x}) : on ne sait pas '
-                               'ou elle est notee, refus'.format(self.chain[0], chain[0]))
+            raise EAdfEcriture('the head of the relocation chain would change (0x{:x} -> 0x{:x}): where it is '
+                               'recorded is unknown, refused'.format(self.chain[0], chain[0]))
         if not self.chain and chain:
-            raise EAdfEcriture('instance sans chaine de relocation : impossible d\'y ajouter des champs pointeurs')
+            raise EAdfEcriture('instance without a relocation chain: pointer fields cannot be added to it')
         for i, p in enumerate(chain):
             struct.pack_into('<I', self.buf, p + CHAIN_LINK, chain[i + 1] - p if i + 1 < len(chain) else 0)
         self.final_chain = chain
@@ -311,11 +311,11 @@ class InstanceEditor:
     def member(self, struct_type: int, name: str):
         td = self.types.get(struct_type)
         if td is None or td.metatype != META_STRUCT:
-            raise EAdfEcriture('type 0x{:08x} : pas une structure'.format(struct_type))
+            raise EAdfEcriture('type 0x{:08x}: not a structure'.format(struct_type))
         for m in td.members:
             if m.name_utf8 == name:
                 return m
-        raise EAdfEcriture('structure {} : pas de membre "{}"'.format(td.name.decode('utf-8', 'replace'), name))
+        raise EAdfEcriture('structure {}: no member "{}"'.format(td.name.decode('utf-8', 'replace'), name))
 
     def member_pos(self, struct_value, name: str) -> Tuple[int, object]:
         """(position du membre dans l'instance, MemberDef) pour une structure lue par DECA (AdfValue)."""
@@ -327,9 +327,9 @@ class InstanceEditor:
         """(position de l'en-tete, type des elements, taille d'un element, alignement)."""
         td = self.types.get(array_value.type_id)
         if td is None or td.metatype not in (META_ARRAY, META_INLINE_ARRAY):
-            raise EAdfEcriture('pas un tableau (type 0x{:08x})'.format(array_value.type_id))
+            raise EAdfEcriture('not an array (type 0x{:08x})'.format(array_value.type_id))
         if td.metatype == META_INLINE_ARRAY:
-            raise EAdfEcriture('tableau en ligne (taille fixe) : impossible a agrandir')
+            raise EAdfEcriture('inline array (fixed size): cannot be enlarged')
         size, align = self.type_layout(td.element_type_hash)
         return self.rel(array_value.info_offset), td.element_type_hash, size, align
 
@@ -343,7 +343,7 @@ class InstanceEditor:
         header, _t, size, _a = self.array(array_value)
         offset, count = self.array_state(header)
         if not 0 <= i < count:
-            raise EAdfEcriture('element {} absent ({} elements)'.format(i, count))
+            raise EAdfEcriture('element {} missing ({} elements)'.format(i, count))
         pos = offset + i * size
         return pos, bytes(self.buf[pos:pos + size])
 
@@ -356,13 +356,13 @@ class InstanceEditor:
         offset, count = self.array_state(header)
         for e in new_elements:
             if len(e) != size:
-                raise EAdfEcriture('element de {} octets pour un tableau d\'elements de {} octets'.format(len(e), size))
+                raise EAdfEcriture('element of {} bytes for an array of elements of {} bytes'.format(len(e), size))
         old = bytes(self.buf[offset:offset + count * size]) if count else b''
         if len(old) != count * size:
-            raise EAdfEcriture('tableau hors de l\'instance')
+            raise EAdfEcriture('array outside the instance')
         at = count if insert_at is None else insert_at
         if not 0 <= at <= count:
-            raise EAdfEcriture('insertion en {} hors du tableau ({} elements)'.format(at, count))
+            raise EAdfEcriture('insertion at {} outside the array ({} elements)'.format(at, count))
         inner = type_pointer_fields(self.types, self._prims, elem_type)
         if at == count and count and offset + count * size == len(self.buf):
             # le tableau finit exactement a la fin de l'instance (ex : le bloc Text de 24,7 Mo des .stringlookup) :
@@ -390,7 +390,7 @@ class InstanceEditor:
         header, elem_type, size, align = self.array(array_value)
         for e in elements:
             if len(e) != size:
-                raise EAdfEcriture('element de {} octets pour un tableau d\'elements de {} octets'.format(len(e), size))
+                raise EAdfEcriture('element of {} bytes for an array of elements of {} bytes'.format(len(e), size))
         new_offset = self.append(b''.join(elements), max(align, ARRAY_DATA_ALIGN))
         inner = type_pointer_fields(self.types, self._prims, elem_type)
         for i in range(len(elements)):
@@ -411,7 +411,7 @@ class InstanceEditor:
         """Ecrit le texte (termine par 0, aligne sur 8 comme dans les fichiers du jeu) a la fin de l'instance ;
         renvoie l'en-tete de chaine (8 octets), lien a 0 : result() le rattache a la chaine."""
         if b'\0' in text:
-            raise EAdfEcriture('chaine contenant un octet nul')
+            raise EAdfEcriture('string containing a zero byte')
         pos = self.append(text + b'\0', 8)
         return struct.pack('<II', pos, 0)
 
@@ -423,7 +423,7 @@ def type_layout(types, prims, type_hash: int) -> Tuple[int, int]:
         return 8, 8
     td = types.get(type_hash)
     if td is None:
-        raise EAdfEcriture('type 0x{:08x} inconnu'.format(type_hash))
+        raise EAdfEcriture('unknown type 0x{:08x}'.format(type_hash))
     return td.size, max(1, td.alignment)
 
 
@@ -434,10 +434,10 @@ def type_pointer_fields(types, prims, type_hash: int) -> List[int]:
     if type_hash == STRING_TYPE:
         return [0]
     if type_hash == DEFERRED_TYPE:
-        raise EAdfEcriture('type Deferred : forme du champ pointeur inconnue, refus')
+        raise EAdfEcriture('Deferred type: form of the pointer field unknown, refused')
     td = types.get(type_hash)
     if td is None:
-        raise EAdfEcriture('type 0x{:08x} inconnu'.format(type_hash))
+        raise EAdfEcriture('unknown type 0x{:08x}'.format(type_hash))
     if td.metatype == META_STRUCT:
         return [m.offset + f for m in td.members for f in type_pointer_fields(types, prims, m.type_hash)]
     if td.metatype == META_ARRAY:
@@ -447,7 +447,7 @@ def type_pointer_fields(types, prims, type_hash: int) -> List[int]:
         inner = type_pointer_fields(types, prims, td.element_type_hash)
         return [i * size + f for i in range(td.element_length) for f in inner]
     if td.metatype == META_POINTER:
-        raise EAdfEcriture('type Pointer : forme du champ pointeur inconnue, refus')
+        raise EAdfEcriture('Pointer type: form of the pointer field unknown, refused')
     return []
 
 
@@ -459,17 +459,17 @@ def pointer_fields(adf, index: int) -> List[int]:
     start = adf.table_instance[index].offset
     root = adf.table_instance_full_values[index]
     if root is None:
-        raise EAdfEcriture('instance {} illisible par DECA'.format(index))
+        raise EAdfEcriture('instance {} unreadable by DECA'.format(index))
     found = set()
 
     def walk(v):
         if not isinstance(v, AdfValue):
             return
         if v.type_id in (DEFERRED_TYPE,):
-            raise EAdfEcriture('type Deferred dans l\'instance : forme du champ pointeur inconnue, refus')
+            raise EAdfEcriture('Deferred type in the instance: form of the pointer field unknown, refused')
         td = types.get(v.type_id)
         if td is not None and td.metatype == META_POINTER:
-            raise EAdfEcriture('type Pointer dans l\'instance : forme du champ pointeur inconnue, refus')
+            raise EAdfEcriture('Pointer type in the instance: form of the pointer field unknown, refused')
         if v.type_id == STRING_TYPE or (td is not None and td.metatype == META_ARRAY):
             found.add(v.info_offset - start)
         val = v.value
@@ -489,13 +489,13 @@ def walk_chain(buf: bytes, head: int) -> List[int]:
     chain, pos = [], head
     while True:
         if not 0 <= pos <= len(buf) - 8:
-            raise EAdfEcriture('chaine de relocation : champ 0x{:x} hors de l\'instance'.format(pos))
+            raise EAdfEcriture('relocation chain: field 0x{:x} outside the instance'.format(pos))
         chain.append(pos)
         link = struct.unpack_from('<I', buf, pos + CHAIN_LINK)[0]
         if link == 0:
             return chain
         if link % 4 or len(chain) > len(buf) // 8:
-            raise EAdfEcriture('chaine de relocation : lien {} invalide en 0x{:x}'.format(link, pos))
+            raise EAdfEcriture('relocation chain: invalid link {} at 0x{:x}'.format(link, pos))
         pos += link
 
 
@@ -510,14 +510,14 @@ def read_chain(buf: bytes, fields: List[int]) -> Tuple[List[int], List[int]]:
         return [], []
     chain = walk_chain(buf, targets[0])
     if any(b <= a for a, b in zip(chain, chain[1:])):
-        raise EAdfEcriture('chaine de relocation non croissante : disposition inconnue, refus')
+        raise EAdfEcriture('relocation chain not increasing: unknown layout, refused')
     missing = sorted(set(targets) - set(chain))
     if missing:
-        raise EAdfEcriture('chaine de relocation absente ou incomplete : {} champ(s) pointeur(s) non rattache(s) '
-                           'sur {}, ex. 0x{:x} : disposition inconnue, refus'.format(len(missing), len(targets), missing[0]))
+        raise EAdfEcriture('relocation chain missing or incomplete: {} pointer field(s) not attached out of {}, '
+                           'e.g. 0x{:x}: unknown layout, refused'.format(len(missing), len(targets), missing[0]))
     for p in chain:
         if not 0 < struct.unpack_from('<I', buf, p)[0] < len(buf):
-            raise EAdfEcriture('chaine de relocation : cible invalide en 0x{:x}'.format(p))
+            raise EAdfEcriture('relocation chain: invalid target at 0x{:x}'.format(p))
     return chain, sorted(set(chain) - set(targets))
 
 
@@ -529,9 +529,9 @@ def verify_chain(adf, data: bytes, index: int, head: Optional[int] = None, exact
     buf = data[base + ins.offset:base + ins.offset + ins.size]
     chain, extras = read_chain(buf, pointer_fields(adf, index))
     if head is not None and chain and chain[0] != head:
-        raise EAdfEcriture('tete de la chaine de relocation changee (0x{:x} -> 0x{:x})'.format(head, chain[0]))
+        raise EAdfEcriture('head of the relocation chain changed (0x{:x} -> 0x{:x})'.format(head, chain[0]))
     if exact and extras:
-        raise EAdfEcriture('chaine de relocation : {} champ(s) en trop, ex. 0x{:x}'.format(len(extras), extras[0]))
+        raise EAdfEcriture('relocation chain: {} field(s) too many, e.g. 0x{:x}'.format(len(extras), extras[0]))
     return chain
 
 

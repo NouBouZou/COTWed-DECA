@@ -35,7 +35,7 @@ class TestSon(unittest.TestCase):
             self.assertEqual((x.path, x.length), (y.path, y.length))
             if not x.path.endswith(('.epe', '.fmod_guids')):
                 self.assertEqual(x.data, y.data)
-        self.assertIn('2 endroits', rapport[0])
+        self.assertIn('2 places', rapport[0])
 
     def test_there_and_back(self):
         avant = A.entite()
@@ -44,7 +44,7 @@ class TestSon(unittest.TestCase):
     def test_weapon_without_its_fire_sound_in_the_table(self):
         apres, rapport = SON.changer(A.entite(A.epe(son_dans_table=False)), A.AUTRE)
         self.assertEqual(SON.son_de_tir(apres), A.AUTRE)
-        self.assertIn('1 endroits', rapport[0])
+        self.assertIn('1 places', rapport[0])
 
     def test_new_sound_already_listed_is_not_listed_twice(self):
         ee = A.entite(guids=(A.AUTRE, A.TIR))

@@ -45,7 +45,7 @@ class EXls(Exception):
 def require_book(values):
     for key in ('Sheet', 'Cell', 'StringData'):
         if not isinstance(values, dict) or key not in values:
-            raise EXls('pas une feuille XLSBook (membre "{}" absent)'.format(key))
+            raise EXls('not an XLSBook sheet (member "{}" missing)'.format(key))
 
 
 def cell_text(values, cell) -> Optional[bytes]:
@@ -137,7 +137,7 @@ def resolve_column(header: List[object], key: str) -> int:
     if key.isdigit():
         c = int(key)
         if not 0 <= c < len(header):
-            raise EXls('colonne {} absente ({} colonnes)'.format(c, len(header)))
+            raise EXls('column {} missing ({} columns)'.format(c, len(header)))
         return c
     k = _fold(key)
     texts = [(c, _fold(h)) for c, h in enumerate(header) if isinstance(h, str)]
@@ -145,8 +145,8 @@ def resolve_column(header: List[object], key: str) -> int:
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
-            raise EXls('colonne "{}" ambigue : {}'.format(key, ', '.join('"{}"'.format(header[c]) for c in matches)))
-    raise EXls('colonne "{}" introuvable ; en-tetes : {}'.format(key, ', '.join(repr(h) for h in header)))
+            raise EXls('column "{}" ambiguous: {}'.format(key, ', '.join('"{}"'.format(header[c]) for c in matches)))
+    raise EXls('column "{}" not found; headers: {}'.format(key, ', '.join(repr(h) for h in header)))
 
 
 def _parse(kind: int, text: str):
@@ -154,14 +154,14 @@ def _parse(kind: int, text: str):
         try:
             return struct.unpack('<f', struct.pack('<f', float(str(text).replace(',', '.'))))[0]
         except ValueError:
-            raise EXls('nombre attendu, recu "{}"'.format(text))
+            raise EXls('number expected, got "{}"'.format(text))
     if kind == CELL_BOOL:
         v = _fold(str(text))
         if v in ('true', 'vrai', 'oui', '1'):
             return True
         if v in ('false', 'faux', 'non', '0'):
             return False
-        raise EXls('booleen attendu (true/false), recu "{}"'.format(text))
+        raise EXls('boolean expected (true/false), got "{}"'.format(text))
     return str(text)
 
 
@@ -173,20 +173,20 @@ def add_row(adf, data: bytes, template: str, new_name: str, sheet_name: Optional
     cellule du modele : nombre, texte ou booleen). Chaque colonne modifiee recoit sa propre cellule ; les autres
     designent les cellules du modele, sauf avec own_cells (toutes les cases ont alors leur propre cellule)."""
     if adf.table_instance[instance].type_hash != XLSBOOK_TYPE:
-        raise EXls('instance {} : type 0x{:08x}, pas XLSBook (0x{:08x})'.format(
+        raise EXls('instance {}: type 0x{:08x}, not XLSBook (0x{:08x})'.format(
             instance, adf.table_instance[instance].type_hash, XLSBOOK_TYPE))
     book = AE.plain_values(adf, instance)
     require_book(book)
     if not new_name or new_name == template:
-        raise EXls('nouveau nom vide ou identique au modele')
+        raise EXls('new name empty or identical to the template')
     if find_rows(book, new_name):
-        raise EXls('"{}" a deja une ligne dans le fichier'.format(new_name))
+        raise EXls('"{}" already has a row in the file'.format(new_name))
     matches = find_rows(book, template, sheet_name)
     if not matches:
-        raise EXls('aucune ligne pour "{}"{}'.format(template, ' dans la feuille "{}"'.format(sheet_name) if sheet_name else ''))
+        raise EXls('no row for "{}"{}'.format(template, ' in sheet "{}"'.format(sheet_name) if sheet_name else ''))
     if len(matches) > 1:
-        raise EXls('"{}" a {} lignes ({}) : preciser la feuille'.format(
-            template, len(matches), ', '.join('{} ligne {}'.format(mm.sheet_name, mm.row) for mm in matches)))
+        raise EXls('"{}" has {} rows ({}): name the sheet'.format(
+            template, len(matches), ', '.join('{} row {}'.format(mm.sheet_name, mm.row) for mm in matches)))
     m = matches[0]
 
     full = adf.table_instance_full_values[instance].value
@@ -196,7 +196,7 @@ def add_row(adf, data: bytes, template: str, new_name: str, sheet_name: Optional
     row_indices = [int(x) for x in sheet['CellIndex'][m.row * cols:(m.row + 1) * cols]]
     template_cell = row_indices[m.columns[0]]
     if any(row_indices[c] != template_cell for c in m.columns):
-        raise EXls('le nom du modele occupe plusieurs cellules differentes dans sa ligne')
+        raise EXls('the name of the template is in several different cells of its row')
     shown = sheet_rows(book, m.sheet)
     header, template_row = shown[0], shown[m.row]
 
@@ -205,7 +205,7 @@ def add_row(adf, data: bytes, template: str, new_name: str, sheet_name: Optional
     for key, text in (values or {}).items():
         c = resolve_column(header, key)
         if c in m.columns:
-            raise EXls('la colonne du nom ne se change pas par --valeur')
+            raise EXls('the name column cannot be changed with --valeur')
         wanted[c] = _parse(int(book['Cell'][row_indices[c]]['Type']), text)
     own = sorted(set(wanted) | (set(range(cols)) - set(m.columns) if own_cells else set()))
 
@@ -246,7 +246,7 @@ def add_row(adf, data: bytes, template: str, new_name: str, sheet_name: Optional
         _h, vt, vsize, _a = ed.array(full['ValueData'])
         fmt = {4: '<f', 8: '<d'}.get(vsize)
         if fmt is None:
-            raise EXls('ValueData : elements de {} octets, format inconnu'.format(vsize))
+            raise EXls('ValueData: elements of {} bytes, unknown format'.format(vsize))
         ed.grow(full['ValueData'], [struct.pack(fmt, x) for x in new_values])
     if new_bools:
         ed.grow(full['BoolData'], [bytes([x]) for x in new_bools])
@@ -279,7 +279,7 @@ def add_row(adf, data: bytes, template: str, new_name: str, sheet_name: Optional
     expected_row = [new_name if c in m.columns else wanted.get(c, template_row[c]) for c in range(cols)]
     out = ed.result()
     plan = AddRowPlan(m, new_name, string_index, cell_index, template_cell, new_indices,
-                      '{} -> {} champs'.format(len(ed.chain), len(ed.final_chain)), new_row,
+                      '{} -> {} fields'.format(len(ed.chain), len(ed.final_chain)), new_row,
                       ed.chain[0] if ed.chain else None, new_strings, new_values, new_bools, new_cells,
                       expected_row, ['{} = {!r}'.format(header[c], wanted[c]) for c in sorted(wanted)])
     return out, plan
@@ -313,26 +313,26 @@ def verify(decode, old_data: bytes, new_data: bytes, plan: AddRowPlan, instance:
     demandees pres ; les autres instances doivent etre identiques."""
     old, new = decode(old_data), decode(new_data)
     if old is None or new is None:
-        raise EXls('verification : fichier illisible par DECA')
+        raise EXls('check: file unreadable by DECA')
     ov, nv = AE.plain_values(old, instance), AE.plain_values(new, instance)
     if AE.normalize(expected_values(ov, plan)) != AE.normalize(nv):
-        raise EXls('verification : la relecture differe de l\'original plus la ligne ajoutee')
+        raise EXls('check: the file read back differs from the original plus the added row')
     rows = sheet_rows(nv, plan.match.sheet)
     added = rows[plan.new_row]
     for c, (want, got) in enumerate(zip(plan.expected_row, added)):
         if AE.normalize(want) != AE.normalize(got):
-            raise EXls('verification : colonne {} de la ligne ajoutee : {!r} au lieu de {!r}'.format(c, got, want))
+            raise EXls('check: column {} of the added row: {!r} instead of {!r}'.format(c, got, want))
     old_rows = sheet_rows(ov, plan.match.sheet)
     if AE.normalize(rows[:plan.new_row] + rows[plan.new_row + 1:]) != AE.normalize(old_rows):
-        raise EXls('verification : les autres lignes de la feuille ont change')
+        raise EXls('check: the other rows of the sheet changed')
     if first_empty_row(nv, plan.match.sheet) <= plan.new_row:
-        raise EXls('verification : la ligne ajoutee est apres une ligne vide (le jeu ne lirait pas ses stats)')
+        raise EXls('check: the added row comes after an empty row (the game would not read its stats)')
     for j in range(len(old.table_instance)):
         if j != instance and AE.normalize(AE.plain_values(old, j)) != AE.normalize(AE.plain_values(new, j)):
-            raise EXls('verification : instance {} modifiee'.format(j))
+            raise EXls('check: instance {} changed'.format(j))
     # chaine de relocation du fichier produit : complete, croissante, meme tete
     try:
         AE.verify_chain(new, new_data, instance, plan.chain_head)
     except AE.EAdfEcriture as e:
-        raise EXls('verification : {}'.format(e))
+        raise EXls('check: {}'.format(e))
     return added

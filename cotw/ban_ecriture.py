@@ -91,11 +91,11 @@ class Ban:
             pf = self.pf = H.Packfile(self.octets)
             prises = A.animations_of(pf)
             if not prises:
-                raise EBan('pas d\'animation {} dans le fichier'.format(SPLINE))
+                raise EBan('no animation {} in the file'.format(SPLINE))
             self.objet, liaison = prises[0]
             self.valeurs = A.decode(pf, self.objet)
         except (H.EHavok, A.EHavokAnim) as e:
-            raise EBan('animation illisible ({})'.format(e))
+            raise EBan('animation unreadable ({})'.format(e))
         self.prises = len(prises)
         info = self.info = H.decode_animation(pf, self.objet)
         rangs = A.track_bones(self.valeurs, liaison, noms_os)
@@ -103,7 +103,7 @@ class Ban:
         self.origine = len(self.os)
         self.images, self.par_bloc = info['numFrames'], info['maxFramesPerBlock'] - 1
         if info['numberOfFloatTracks']:
-            raise EBan('l\'animation a des pistes de nombres : non gere')
+            raise EBan('the animation has number tracks: not handled')
         debut = pf.data_section.start + pf.array(self.objet.offset + 152)[0]
         self.blocs = []                                  # (images du bloc, [[en-tete, position, rotation, echelle]])
         for b, d in enumerate(info['blockOffsets']):
@@ -130,10 +130,10 @@ class Ban:
         v = np.asarray(valeurs, dtype=np.float64)
         n = COMPOSANTES[quoi]
         if v.shape not in ((n,), (self.images, n)) or not np.isfinite(v).all():
-            raise EBan('{} de l\'os {} : {} valeurs, ou {} x {}, attendues ; recu {}'.format(
+            raise EBan('{} of bone {}: {} values, or {} x {}, expected; got {}'.format(
                 quoi, os_, n, self.images, n, v.shape))
         if quoi == ROTATIONS and np.linalg.norm(np.atleast_2d(v), axis=1).min() < 1e-6:
-            raise EBan('rotation nulle pour l\'os {}'.format(os_))
+            raise EBan('null rotation for bone {}'.format(os_))
         return np.broadcast_to(v, (self.images, n))
 
     def _tranches(self, v: np.ndarray):
@@ -143,7 +143,7 @@ class Ban:
     def ecrire(self, os_: str, quoi: str, valeurs) -> None:
         """Remplace ``quoi`` ('rotations' ou 'translations') de l'os ``os_`` : une valeur fixe, ou une par image."""
         if os_ not in self.os:
-            raise EBan('l\'animation n\'a pas de piste pour l\'os {}'.format(os_))
+            raise EBan('the animation has no track for bone {}'.format(os_))
         v, t = self._par_image(os_, quoi, valeurs), self.os.index(os_)
         for pistes, tranche in self._tranches(v):
             tete = pistes[t][0]
@@ -158,7 +158,7 @@ class Ban:
     def ajouter(self, os_: str, rotations, translations) -> None:
         """Piste d'un os que l'animation ne connaissait pas."""
         if os_ in self.os:
-            raise EBan('l\'animation a deja une piste pour l\'os {}'.format(os_))
+            raise EBan('the animation already has a track for bone {}'.format(os_))
         self._refaisable()
         r, p = self._par_image(os_, ROTATIONS, rotations), self._par_image(os_, TRANSLATIONS, translations)
         for (pistes, tr), (_p, tp) in zip(self._tranches(r), self._tranches(p)):
@@ -194,7 +194,7 @@ class Ban:
         donnees, debuts, fins = self._donnees()
         pf, s, sec = self.pf, self.objet.offset, self.pf.data_section
         if sec.index != pf.section_count - 1:
-            raise EBan('la section de donnees n\'est pas la derniere')
+            raise EBan('the data section is not the last one')
         tete = bytearray(_aligner(self.octets[:sec.start + sec.local_fixups], 1))
         while (len(tete) - sec.start) % 16:
             tete.append(0)
@@ -204,7 +204,7 @@ class Ban:
         for champ, valeurs in ((88, debuts), (104, fins)):
             ou, n = pf.array(s + champ)
             if n != len(valeurs):
-                raise EBan('nombre de blocs inattendu')
+                raise EBan('unexpected number of blocks')
             struct.pack_into('<{}I'.format(n), tete, sec.start + ou, *valeurs)
         struct.pack_into('<ii', tete, sec.start + s + 160, len(donnees), pf.i32(s + 164) & ~0x3fffffff | len(donnees))
         suite = bytearray(self.octets[sec.start + sec.local_fixups:])
@@ -214,7 +214,7 @@ class Ban:
                 struct.pack_into('<i', suite, p + 4, neuf)
                 faits += 1
         if faits != 1:
-            raise EBan('pointeur des donnees introuvable')
+            raise EBan('data pointer not found')
         decalage, table = len(tete) + len(donnees) - sec.start - sec.local_fixups, self._tailles()
         for i in range(6):
             struct.pack_into('<i', tete, table + 4 * i, struct.unpack_from('<i', tete, table + 4 * i)[0] + decalage)
@@ -222,13 +222,13 @@ class Ban:
 
     def _refaisable(self) -> None:
         if self.prises != 1:
-            raise EBan('{} prises dans le fichier : ajouter une piste n\'est gere que pour une seule'.format(self.prises))
+            raise EBan('{} sockets in the file: adding a track is only handled for a single one'.format(self.prises))
         classes = [o.class_name for o in self.pf.objects]
         if classes != OBJETS:
-            raise EBan('objets inattendus dans le fichier ({}) : ajouter une piste n\'est pas gere'.format(
+            raise EBan('unexpected objects in the file ({}): adding a track is not handled'.format(
                 ', '.join(classes)))
         if any(t['annotations'] for t in self.info['annotationTracks']):
-            raise EBan('l\'animation a des annotations : ajouter une piste n\'est pas gere')
+            raise EBan('the animation has annotations: adding a track is not handled')
 
     def _refaire(self) -> bytes:
         """Section de donnees refaite : noms des pistes, blocs, repere de reference, liaison des pistes aux os."""
@@ -281,21 +281,21 @@ class Ban:
     def _relire(self, sortie: bytes) -> None:
         pf = H.Packfile(sortie)
         if [o.class_name for o in pf.objects] != [o.class_name for o in self.pf.objects]:
-            raise EBan('verification : les objets du fichier ont change')
+            raise EBan('check: the objects of the file changed')
         prises = A.animations_of(pf)
         v = A.decode(pf, prises[0][0])
         if not all(b['end_ok'] for b in v['blocks']):
-            raise EBan('verification : fin de bloc')
+            raise EBan('check: end of block')
         if v[ROTATIONS].shape[:2] != (self.images, len(self.os)):
-            raise EBan('verification : {} pistes relues, {} attendues'.format(v[ROTATIONS].shape[1], len(self.os)))
+            raise EBan('check: {} tracks read back, {} expected'.format(v[ROTATIONS].shape[1], len(self.os)))
         if len(self.os) > self.origine and A.track_bones(v, prises[0][1], self.os) != list(range(len(self.os))):
-            raise EBan('verification : pistes mal reliees aux os')
+            raise EBan('check: tracks wrongly bound to the bones')
         for t, nom in enumerate(self.os):
             for quoi in (TRANSLATIONS, ROTATIONS, 'scales'):
                 lu, voulu = v[quoi][:, t], self.changes.get((t, quoi))
                 if voulu is None:
                     if t < self.origine and not np.array_equal(lu, self.valeurs[quoi][:, t]):
-                        raise EBan('verification : la piste de {} a change'.format(nom))
+                        raise EBan('check: the track of {} changed'.format(nom))
                     continue
                 if quoi == ROTATIONS:
                     voulu = voulu / np.linalg.norm(voulu, axis=1)[:, None]
@@ -303,4 +303,4 @@ class Ban:
                 else:
                     ecart = np.abs(lu - voulu).max()
                 if ecart > TOLERANCE:
-                    raise EBan('verification : {} de {} mal relues (ecart {:.2g})'.format(quoi, nom, ecart))
+                    raise EBan('check: {} of {} wrongly read back (difference {:.2g})'.format(quoi, nom, ecart))

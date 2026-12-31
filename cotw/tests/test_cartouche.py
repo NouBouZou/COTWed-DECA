@@ -261,7 +261,7 @@ class TestAvecGabarits(unittest.TestCase):
         deps = MM.dependances(files[m3d.cartouche])
         self.assertIn(m3d.cartouche.replace('.modelc', '.meshc'), deps)
         self.assertEqual(sum(1 for d in deps if d.startswith(C.DOSSIER + '/textures/')), 3)
-        self.assertTrue(any('relu par DECA' in line for line in lines))
+        self.assertTrue(any('read back by DECA' in line for line in lines))
         for path, data in m3d.fichiers:
             if not path.endswith('.ddsc'):
                 with self.subTest(path=path):

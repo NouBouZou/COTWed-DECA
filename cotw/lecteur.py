@@ -34,11 +34,11 @@ class FileReader:
                 return 'rtpc', W.rtpc_from_bytes(data)
             if data[:4] == b' FDA':
                 adf = self.adf_db._load_adf(data)
-                return ('adf', adf) if adf is not None else ('autre', 'ADF illisible')
-            return 'autre', 'format non pris en charge (magic {})'.format(data[:4].hex(' '))
+                return ('adf', adf) if adf is not None else ('autre', 'ADF unreadable')
+            return 'autre', 'format not handled (magic {})'.format(data[:4].hex(' '))
         nodes = [n for n in _projet.nodes_by_path(self.vfs, name) if n.offset is not None]
         if not nodes:
-            return 'autre', 'absent du projet'
+            return 'autre', 'missing from the project'
         node = nodes[0]
         data = _projet.read_node(self.vfs, node)
         if data[:4] == W.RTPC_MAGIC:
@@ -48,6 +48,6 @@ class FileReader:
             try:
                 adf = self.adf_db.read_node(self.vfs, node)
             except Exception as e:  # type ADF absent de la base, fichier tronque...
-                return 'autre', 'ADF illisible ({})'.format(type(e).__name__)
-            return ('adf', adf) if adf is not None else ('autre', 'ADF illisible')
-        return 'autre', 'format non pris en charge ({})'.format(node.file_type or 'sans type')
+                return 'autre', 'ADF unreadable ({})'.format(type(e).__name__)
+            return ('adf', adf) if adf is not None else ('autre', 'ADF unreadable')
+        return 'autre', 'format not handled ({})'.format(node.file_type or 'without a type')

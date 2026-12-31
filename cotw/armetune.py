@@ -34,6 +34,7 @@ from typing import Dict, List, Sequence, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import adf_ecriture as AE  # noqa: E402
 import ammotune as AT  # noqa: E402
+import deca.ff_rtpc_write as W  # noqa: E402
 
 TUNING_TYPE = 0xdb5ed513
 META_STRUCT, META_ARRAY, META_INLINE_ARRAY, META_STRINGHASH = 1, 3, 4, 9
@@ -52,7 +53,7 @@ class EArmetune(AT.EAmmotune):
 def tuning_index(adf) -> int:
     found = [i for i, ins in enumerate(adf.table_instance) if ins.type_hash == TUNING_TYPE]
     if len(found) != 1:
-        raise EArmetune('{} instance(s) WeaponTuning (type 0x{:08x}), 1 attendue'.format(len(found), TUNING_TYPE))
+        raise EArmetune('{} WeaponTuning instance(s) (type 0x{:08x}), 1 expected'.format(len(found), TUNING_TYPE))
     return found[0]
 
 
@@ -73,12 +74,12 @@ def champs(data: bytes, adf) -> List[Champ]:
 
     def check(pos: int, length: int, what: str):
         if pos < 0 or pos + length > size:
-            raise EArmetune('{} : hors de l\'instance (position {}, {} octet(s))'.format(what, pos, length))
+            raise EArmetune('{}: outside the instance (position {}, {} byte(s))'.format(what, pos, length))
 
     def walk(type_hash: int, prefix: str, base: int, depth: int):
         td = types.get(type_hash)
         if td is None or td.metatype != META_STRUCT or depth > MAX_DEPTH:
-            raise EArmetune('type 0x{:08x} : structure attendue'.format(type_hash))
+            raise EArmetune('type 0x{:08x}: structure expected'.format(type_hash))
         for m in td.members:
             path = prefix + m.name_utf8
             pos = base + m.offset
@@ -98,7 +99,7 @@ def champs(data: bytes, adf) -> List[Champ]:
             elif sub.metatype == META_INLINE_ARRAY:
                 fmt, genre = formats.get(sub.element_type_hash, (None, None))
                 if fmt is None:
-                    raise EArmetune('{} : tableau en ligne d\'un type non pris en charge'.format(path))
+                    raise EArmetune('{}: inline array of a type not handled'.format(path))
                 step = struct.calcsize(fmt)
                 for k in range(sub.element_length):
                     check(pos + k * step, step, path)
@@ -138,7 +139,7 @@ def modifier(data: bytes, valeurs: Dict[str, str]) -> Tuple[bytes, List[str]]:
     for name, text in valeurs.items():
         c = resolve(fields, name)
         if c.chemin in wanted:
-            raise EArmetune('champ "{}" donne deux fois'.format(c.chemin))
+            raise EArmetune('field "{}" given twice'.format(c.chemin))
         wanted[c.chemin] = parse_value(c, text)
     by_path = {c.chemin: c for c in fields}
     start = _start(data, adf, tuning_index(adf))
@@ -148,10 +149,61 @@ def modifier(data: bytes, valeurs: Dict[str, str]) -> Tuple[bytes, List[str]]:
         c = by_path[path]
         struct.pack_into(c.fmt, out, start + c.offset, v)
         new = struct.unpack_from(c.fmt, out, start + c.offset)[0]
-        lines.append('tir : {} : {} -> {}'.format(path, AT._show(c, old_values[path]), AT._show(c, new)))
+        lines.append('firing: {}: {} -> {}'.format(path, AT._show(c, old_values[path]), AT._show(c, new)))
     result = bytes(out)
     verifier(data, result, wanted)
     return result, lines
+
+
+def copier_lunettes(data: bytes, modele: bytes, lunettes: Sequence[str], gardees: Sequence[str]) -> Tuple[bytes, List[str]]:
+    """Copie dans ``data`` les elements ScopeOffsetSettings qu'a ``modele`` pour ces lunettes (decalage de la lunette sur
+    l'arme). Un element de meme lunette est remplace, sinon l'element d'une lunette hors de ``gardees`` est repris,
+    sinon le tableau grandit. Renvoie (nouveau fichier, rapport)."""
+    def lignes(d):
+        adf = decode(d)
+        i = tuning_index(adf)
+        ed = AE.InstanceEditor(adf, d, i)
+        tableau = adf.table_instance_full_values[i].value['ScopeOffsetSettings']
+        header, elem_type, taille, _a = ed.array(tableau)
+        offset, nombre = ed.array_state(header)
+        cle = ed.member(elem_type, 'ScopeNameHash').offset
+        rangs = [bytes(ed.buf[offset + k * taille:offset + (k + 1) * taille]) for k in range(nombre)]
+        return ed, tableau, offset, taille, rangs, [struct.unpack_from('<I', r, cle)[0] for r in rangs]
+
+    try:
+        _e, _t, _o, taille_m, rangs_m, cles_m = lignes(modele)
+        ed, tableau, offset, taille, rangs, cles = lignes(data)
+        if taille != taille_m:
+            raise EArmetune('ScopeOffsetSettings: elements of different sizes')
+        garder = {W.name_hash(n) & 0xffffffff for n in gardees}
+        voulus, ajouts, report = list(rangs), [], []
+        libres = [k for k, c in enumerate(cles) if c not in garder]
+        for nom in lunettes:
+            h = W.name_hash(nom) & 0xffffffff
+            if h not in cles_m:
+                report.append('{}: no offset of its own, none copied'.format(nom))
+                continue
+            rang = rangs_m[cles_m.index(h)]
+            if h in cles:
+                voulus[cles.index(h)] = rang
+            elif libres:
+                voulus[libres.pop(0)] = rang
+            else:
+                ajouts.append(rang)
+            report.append('{}: offset on the weapon copied'.format(nom))
+        for k, rang in enumerate(voulus):
+            ed.buf[offset + k * taille:offset + (k + 1) * taille] = rang
+        if ajouts:
+            ed.grow(tableau, ajouts)
+        out = ed.result()
+        if lignes(out)[4] != voulus + ajouts:
+            raise EArmetune('check: the scope offsets read back differ')
+        avant, apres = lire(data)[0], lire(out)[0]
+        if any(avant[k] != apres[k] for k in avant if not k.startswith('ScopeOffsetSettings') and avant[k] == avant[k]):
+            raise EArmetune('check: a field outside the scope offsets changed')
+    except AE.EAdfEcriture as e:
+        raise EArmetune(str(e))
+    return out, report
 
 
 def verifier(old: bytes, new: bytes, wanted: Dict[str, object]):
@@ -159,20 +211,20 @@ def verifier(old: bytes, new: bytes, wanted: Dict[str, object]):
     (arrondie au format) s'il est demande, l'ancienne sinon ; aucun octet change hors des champs demandes ; chaine
     de relocation complete et de meme tete."""
     if len(old) != len(new):
-        raise EArmetune('verification : taille {} au lieu de {}'.format(len(new), len(old)))
+        raise EArmetune('check: size {} instead of {}'.format(len(new), len(old)))
     a, b = decode(old), decode(new)
     if len(a.table_instance) != len(b.table_instance) or len(a.table_typedef) != len(b.table_typedef):
-        raise EArmetune('verification : instances ou types differents')
+        raise EArmetune('check: instances or types differ')
     ov, fields = lire(old)
     nv, nfields = lire(new)
     if [(c.chemin, c.offset, c.fmt) for c in fields] != [(c.chemin, c.offset, c.fmt) for c in nfields]:
-        raise EArmetune('verification : champs differents')
+        raise EArmetune('check: fields differ')
     for c in fields:
         expect = wanted.get(c.chemin, ov[c.chemin])
         if c.genre == 'reel' and c.fmt == '<f':
             expect = AT._f32(expect)
         if nv[c.chemin] != expect and not (isinstance(expect, float) and math.isnan(expect)):
-            raise EArmetune('verification : {} vaut {} au lieu de {}'.format(c.chemin, nv[c.chemin], expect))
+            raise EArmetune('check: {} is {} instead of {}'.format(c.chemin, nv[c.chemin], expect))
     i = tuning_index(a)
     start = _start(old, a, i)
     by_path = {c.chemin: c for c in fields}
@@ -182,12 +234,12 @@ def verifier(old: bytes, new: bytes, wanted: Dict[str, object]):
         allowed.update(range(start + c.offset, start + c.offset + struct.calcsize(c.fmt)))
     changed = {k for k, (x, y) in enumerate(zip(old, new)) if x != y}
     if not changed <= allowed:
-        raise EArmetune('verification : octets changes hors des champs demandes ({})'.format(sorted(changed - allowed)[:8]))
+        raise EArmetune('check: bytes changed outside the requested fields ({})'.format(sorted(changed - allowed)[:8]))
     try:
         head = AE.verify_chain(a, old, i)
         AE.verify_chain(b, new, i, head[0] if head else None)
     except AE.EAdfEcriture as e:
-        raise EArmetune('verification : {}'.format(e))
+        raise EArmetune('check: {}'.format(e))
 
 
 def main(argv: Sequence[str] = None):
@@ -206,9 +258,9 @@ def main(argv: Sequence[str] = None):
     try:
         values, fields = lire(data)
     except AT.EAmmotune as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     print('{}'.format(args.chemin))
-    print('Origine : {}'.format(src))
+    print('Origin: {}'.format(src))
     for c in fields:
         print('  {:<70} {:<14} ({})'.format(c.chemin, AT._show(c, values[c.chemin]), c.genre))
     return 0

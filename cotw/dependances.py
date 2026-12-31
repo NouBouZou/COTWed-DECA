@@ -53,7 +53,7 @@ import _projet  # noqa: E402  (installe aussi le substitut de zugbruecke hors Wi
 import deca.ff_rtpc_write as W  # noqa: E402
 from deca.ff_rtpc import k_type_f32, k_type_none, k_type_objid, k_type_str, k_type_u32  # noqa: E402
 
-PARTAGE, ABSENT, INCONNU, HERITE, PROPRE = 'partage', 'absent', 'inconnu', 'herite', 'propre'
+PARTAGE, ABSENT, INCONNU, HERITE, PROPRE = 'shared', 'missing', 'unknown', 'inherited', 'own'
 STATUTS = (PARTAGE, ABSENT, INCONNU, HERITE, PROPRE)   # ordre d'affichage : ce qui reste a faire d'abord
 
 H_CLASS = W.name_hash('_class')
@@ -100,7 +100,7 @@ class Bilan:
     def partage_avec_le_mod(self, rubrique: str, ancetre: str, detail: str):
         """Ressource d'une munition ajoutee plus haut dans le mod : pas une dependance au jeu, mais le jeu montre ou
         utilise la meme chose pour les deux munitions."""
-        self.ajouter(rubrique, PARTAGE, '{} (munition du mod)'.format(detail), ancetre, du_mod=True)
+        self.ajouter(rubrique, PARTAGE, '{} (ammunition of the mod)'.format(detail), ancetre, du_mod=True)
 
     def compte(self) -> Dict[str, int]:
         return {s: sum(1 for e in self.elements if e.statut == s) for s in STATUTS}
@@ -267,7 +267,7 @@ def noeuds_egaux(a, b) -> bool:
 def valeur(p) -> str:
     """Valeur courte pour le rapport."""
     if p is None:
-        return '(absent)'
+        return '(missing)'
     if p.type == k_type_u32:
         return str(p.data)
     if p.type == k_type_f32:
@@ -307,7 +307,7 @@ def _cell(v) -> str:
 def _champ(c, v) -> str:
     """Valeur d'un champ du reglage balistique (ammotune.Champ) pour le rapport."""
     if v is None:
-        return '(absent)'
+        return '(missing)'
     if c.genre == 'hash':
         return '0x{:08x}'.format(v)
     if c.genre == 'reel':
@@ -316,7 +316,7 @@ def _champ(c, v) -> str:
 
 
 def _classes_texte(levels: Sequence[int]) -> str:
-    return ';'.join(str(x) for x in levels) if levels else '(aucune)'
+    return ';'.join(str(x) for x in levels) if levels else '(none)'
 
 
 def _classes_de(text) -> Optional[List[int]]:
@@ -365,7 +365,7 @@ def _section(b: Bilan, rubrique: str, func, *args):
     try:
         return func(*args)
     except Exception as e:   # analyse informative : aucune erreur ne doit l'arreter
-        b.ajouter(rubrique, INCONNU, 'analyse impossible ({}: {})'.format(type(e).__name__, e))
+        b.ajouter(rubrique, INCONNU, 'analysis impossible ({}: {})'.format(type(e).__name__, e))
         return None
 
 
@@ -383,14 +383,14 @@ def _objet(ctx: Contexte, b: Bilan, node, ref):
         if q is not None and props_egales(p, q):
             repris.append('{} = {}'.format(ctx.nom(p.name_hash), valeur(p)))
         else:
-            changes.append('{} : {} -> {}'.format(ctx.nom(p.name_hash), valeur(q), valeur(p)))
+            changes.append('{}: {} -> {}'.format(ctx.nom(p.name_hash), valeur(q), valeur(p)))
     for h, q in ref_props.items():
         if h not in skip:
-            changes.append('{} : {} -> (retire)'.format(ctx.nom(h), valeur(q)))
+            changes.append('{}: {} -> (removed)'.format(ctx.nom(h), valeur(q)))
     if repris:
-        b.ajouter('equipment_data, champs', HERITE, ', '.join(repris), b.racine)
+        b.ajouter('equipment_data, fields', HERITE, ', '.join(repris), b.racine)
     if changes:
-        b.ajouter('equipment_data, champs', PROPRE, ', '.join(changes))
+        b.ajouter('equipment_data, fields', PROPRE, ', '.join(changes))
 
     ref_children = {c.name_hash: c for c in ref.child_table}
     for c in node.child_table:
@@ -398,10 +398,10 @@ def _objet(ctx: Contexte, b: Bilan, node, ref):
         if c.name_hash == CM.H_COMPAT:
             mine, theirs = _armes(c), (_armes(r) if r is not None else [])
             if mine == theirs:
-                b.ajouter('armes compatibles', HERITE, ', '.join(mine) or '(aucune)', b.racine)
+                b.ajouter('compatible weapons', HERITE, ', '.join(mine) or '(none)', b.racine)
             else:
-                b.ajouter('armes compatibles', PROPRE, '{} (racine : {})'.format(', '.join(mine) or '(aucune)',
-                                                                                 ', '.join(theirs) or '(aucune)'))
+                b.ajouter('compatible weapons', PROPRE, '{} (root: {})'.format(', '.join(mine) or '(none)',
+                                                                                 ', '.join(theirs) or '(none)'))
         elif c.name_hash == H_SECONDARY_IDS:
             ids = [bytes(p.data).decode('utf-8', 'replace') for p in c.prop_table if p.type == k_type_str]
             label = ', '.join(ids) or '(vide)'
@@ -410,15 +410,15 @@ def _objet(ctx: Contexte, b: Bilan, node, ref):
             else:
                 b.ajouter('DLC (secondary_ids)', PROPRE, label)
             if ids and ids != [BASE_GAME]:
-                b.notes.append('DLC {} : la munition n\'est visible que si l\'un de ces DLC est possede ou offert a tous '
-                               '(releve du 2026-10-01)'.format(label))
+                b.notes.append('DLC {}: the ammunition is only visible if one of these DLC is owned or free for '
+                               'everyone (noted on 2026-10-01)'.format(label))
         elif r is not None and noeuds_egaux(c, r):
-            b.ajouter('equipment_data, enfant {}'.format(ctx.nom(c.name_hash)), HERITE, 'identique', b.racine)
+            b.ajouter('equipment_data, child {}'.format(ctx.nom(c.name_hash)), HERITE, 'identical', b.racine)
         else:
-            b.ajouter('equipment_data, enfant {}'.format(ctx.nom(c.name_hash)), PROPRE,
+            b.ajouter('equipment_data, child {}'.format(ctx.nom(c.name_hash)), PROPRE,
                       'ajoute' if r is None else 'modifie')
     for h in ref_children:
-        b.ajouter('equipment_data, enfant {}'.format(ctx.nom(h)), PROPRE, 'retire')
+        b.ajouter('equipment_data, child {}'.format(ctx.nom(h)), PROPRE, 'retire')
 
 
 def _armes(compat) -> List[str]:
@@ -433,27 +433,27 @@ def _armes(compat) -> List[str]:
 
 def _textes(ctx: Contexte, b: Bilan, node, ref, anc_nodes):
     import objets as CM
-    for h, rubrique in ((CM.H_DISPLAY_NAME, 'nom affiche'), (CM.H_DISPLAY_DESC, 'description')):
+    for h, rubrique in ((CM.H_DISPLAY_NAME, 'displayed name'), (CM.H_DISPLAY_DESC, 'description')):
         mine, theirs = _str(node, h), _str(ref, h)
         if mine is None:
-            b.ajouter(rubrique, ABSENT, 'pas de cle de traduction (propriete 0x{:08x})'.format(h))
+            b.ajouter(rubrique, ABSENT, 'no translation key (property 0x{:08x})'.format(h))
             continue
         if mine == theirs:
-            b.ajouter(rubrique, PARTAGE, 'cle "{}" de {} : le jeu affiche son texte'.format(mine, b.racine), b.racine)
+            b.ajouter(rubrique, PARTAGE, 'key "{}" of {}: the game shows its text'.format(mine, b.racine), b.racine)
             continue
         same = [a for a, n in anc_nodes if _str(n, h) == mine]
         if same:
-            b.partage_avec_le_mod(rubrique, same[0], 'cle "{}" de {} : le jeu affiche le meme texte'.format(mine, same[0]))
+            b.partage_avec_le_mod(rubrique, same[0], 'key "{}" of {}: the game shows the same text'.format(mine, same[0]))
             continue
         texts = ctx.textes(mine)
         if texts is None:
-            b.ajouter(rubrique, INCONNU, 'cle "{}" ; string_ids absent ou illisible'.format(mine))
+            b.ajouter(rubrique, INCONNU, 'key "{}"; string_ids missing or unreadable'.format(mine))
         elif not any(t is not None for t in texts):
-            b.ajouter(rubrique, INCONNU, 'cle "{}" absente de string_ids : le jeu afficherait la cle brute '
-                                         '[a verifier]'.format(mine))
+            b.ajouter(rubrique, INCONNU, 'key "{}" missing from string_ids: the game would show the raw key [to '
+                                         'check]'.format(mine))
         else:
             found = [t for t in texts if t is not None]
-            b.ajouter(rubrique, PROPRE, 'cle "{}", {} langue(s) sur {} : {}'.format(
+            b.ajouter(rubrique, PROPRE, 'key "{}", {} language(s) out of {}: {}'.format(
                 mine, len(found), len(texts), json.dumps(found[0], ensure_ascii=False)))
 
 
@@ -461,14 +461,14 @@ def _icone(ctx: Contexte, b: Bilan, m, node, ref, eq_depart, anc_nodes):
     import objets as CM
     mine, theirs = _str(node, CM.H_DISPLAY_ICON), _str(ref, CM.H_DISPLAY_ICON)
     if mine is None:
-        b.ajouter('icone', ABSENT, 'pas de display_icon')
+        b.ajouter('icon', ABSENT, 'no display_icon')
         return
     v = norm(mine)
     same = [a for a, n in anc_nodes if norm(_str(n, CM.H_DISPLAY_ICON) or '') == v]
     if theirs is not None and v == norm(theirs):
-        b.ajouter('icone', PARTAGE, 'texture de {} : {}'.format(b.racine, v), b.racine)
+        b.ajouter('icon', PARTAGE, 'texture of {}: {}'.format(b.racine, v), b.racine)
     elif same:
-        b.partage_avec_le_mod('icone', same[0], 'texture de {} : {}'.format(same[0], v))
+        b.partage_avec_le_mod('icon', same[0], 'texture of {}: {}'.format(same[0], v))
     elif v in ctx.produced:
         data = ctx.produced[v]
         copied = None
@@ -482,14 +482,14 @@ def _icone(ctx: Contexte, b: Bilan, m, node, ref, eq_depart, anc_nodes):
                 copied = other
                 break
         if copied:
-            b.ajouter('icone', HERITE, 'texture {} : copie a l\'octet pres de l\'icone de {}'.format(v, copied), copied)
+            b.ajouter('icon', HERITE, 'texture {}: byte for byte copy of the icon of {}'.format(v, copied), copied)
         else:
-            b.ajouter('icone', PROPRE, 'texture {} ({} octets)'.format(v, len(data)))
+            b.ajouter('icon', PROPRE, 'texture {} ({} bytes)'.format(v, len(data)))
     elif ctx.existe_dans_le_jeu(v):
         owner = _proprietaire(eq_depart, CM.H_DISPLAY_ICON, v)
-        b.ajouter('icone', PARTAGE, 'texture du jeu {}{}'.format(v, ', celle de ' + owner if owner else ''), owner or 'jeu')
+        b.ajouter('icon', PARTAGE, 'texture of the game {}{}'.format(v, ', the one of ' + owner if owner else ''), owner or 'game')
     else:
-        b.ajouter('icone', INCONNU, 'texture {} introuvable dans le mod et dans le jeu'.format(v))
+        b.ajouter('icon', INCONNU, 'texture {} not found in the mod nor in the game'.format(v))
 
 
 def _proprietaire(tree, prop_hash: int, v_path: str) -> Optional[str]:
@@ -509,10 +509,10 @@ def _etiquettes(b: Bilan, spawn, spawn_ref, nom: str, ref_nom: str):
     mine = [t for t in (_str(spawn, CM.H_TAGS) or '').split(',') if t and t != nom]
     theirs = [t for t in (_str(spawn_ref, CM.H_TAGS) or '').split(',') if t and t != ref_nom]
     if mine == theirs:
-        b.ajouter('etiquettes de spawn', HERITE, '{} [role inconnu]'.format(', '.join(mine) or '(aucune)'), b.racine)
+        b.ajouter('spawn tags', HERITE, '{} [role unknown]'.format(', '.join(mine) or '(none)'), b.racine)
     else:
-        b.ajouter('etiquettes de spawn', PROPRE, '{} (racine : {})'.format(', '.join(mine) or '(aucune)',
-                                                                          ', '.join(theirs) or '(aucune)'))
+        b.ajouter('spawn tags', PROPRE, '{} (root: {})'.format(', '.join(mine) or '(none)',
+                                                                          ', '.join(theirs) or '(none)'))
 
 
 def fichiers_modeles(entity: bytes) -> Tuple[set, Dict[str, List[str]]]:
@@ -566,7 +566,7 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
     s, r = S.parse(data), S.parse(ref_data)
     links = [e.path for e in s.entries if e.is_link]
     if links:
-        b.ajouter('entite, fichiers lies', PARTAGE, 'designes par l\'entite, pas inclus : {}'.format(', '.join(links)))
+        b.ajouter('entity, linked files', PARTAGE, 'named by the entity, not included: {}'.format(', '.join(links)))
     ref_by_path = {e.path: e for e in r.entries if not e.is_link}
     included = [e.path for e in s.entries if not e.is_link]
 
@@ -578,30 +578,30 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
     if item_id == nom:
         b.ajouter('item_id (.epe)', PROPRE, item_id)
     elif item_id in mod_names:
-        b.partage_avec_le_mod('item_id (.epe)', item_id, '"{}" : l\'arme chargerait les munitions de cet objet '
-                              '(test4)'.format(item_id))
+        b.partage_avec_le_mod('item_id (.epe)', item_id, '"{}": the weapon would load the ammunition of this item '
+                                                         '(test4)'.format(item_id))
     else:
-        b.ajouter('item_id (.epe)', PARTAGE, '"{}" : l\'arme chargerait les munitions de cet objet (test4)'.format(
+        b.ajouter('item_id (.epe)', PARTAGE, '"{}": the weapon would load the ammunition of this item (test4)'.format(
             item_id), item_id)
     tuning = _str(item, H_TUNING_FILE) if item is not None else None
     if tuning is not None:
         forms = set(E.variants(tuning))
         own = [p for p in included if forms & set(E.variants(p))]
         if own:
-            b.ajouter('tuning_file (.epe)', PROPRE, 'son propre reglage : {}'.format(own[0]))
+            b.ajouter('tuning_file (.epe)', PROPRE, 'its own tuning: {}'.format(own[0]))
         else:
-            b.ajouter('tuning_file (.epe)', PARTAGE, '"{}" : reglage hors de l\'entite'.format(tuning))
+            b.ajouter('tuning_file (.epe)', PARTAGE, '"{}": tuning outside the entity'.format(tuning))
     common = _objids(tree) & _objids(ref_tree)
     common_mod = [(a, ids & _objids(tree)) for a, ids, _n in ancestors if ids & _objids(tree)]
     if common:
-        b.ajouter('_object_id (.epe)', PARTAGE, '{} identifiant(s) egaux a ceux de {} : deux entites chargees '
-                  'ensemble declareraient les memes objets (test13)'.format(len(common), b.racine), b.racine)
+        b.ajouter('_object_id (.epe)', PARTAGE, '{} identifier(s) equal to those of {}: two entities loaded '
+                                                'together would declare the same objects (test13)'.format(len(common), b.racine), b.racine)
     elif common_mod:
         a, ids = common_mod[0]
-        b.partage_avec_le_mod('_object_id (.epe)', a, '{} identifiant(s) egaux a ceux de {} : deux entites chargees '
-                              'ensemble declareraient les memes objets (test13)'.format(len(ids), a))
+        b.partage_avec_le_mod('_object_id (.epe)', a, '{} identifier(s) equal to those of {}: two entities loaded '
+                                                      'together would declare the same objects (test13)'.format(len(ids), a))
     else:
-        b.ajouter('_object_id (.epe)', PROPRE, '{} identifiant(s) propres'.format(len(_objids(tree))))
+        b.ajouter('_object_id (.epe)', PROPRE, '{} own identifier(s)'.format(len(_objids(tree))))
 
     # .ammotunec : nom d'instance, valeurs, classes
     levels = None
@@ -610,14 +610,13 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
     inst, inst_ref = AE.instance_names(tune), AE.instance_names(tune_ref)
     same_mod = [(a, names & set(inst)) for a, _ids, names in ancestors if names & set(inst)]
     if set(inst) & set(inst_ref):
-        b.ajouter('reglage, nom d\'instance', PARTAGE, '"{}" comme {} : changement de munition bloque (test13)'.format(
+        b.ajouter('tuning, instance name', PARTAGE, '"{}" like {}: changing ammunition blocked (test13)'.format(
             '", "'.join(sorted(set(inst) & set(inst_ref))), b.racine), b.racine)
     elif same_mod:
         a, names = same_mod[0]
-        b.partage_avec_le_mod('reglage, nom d\'instance', a, '"{}" comme {} : changement de munition bloque '
-                              '(test13)'.format('", "'.join(sorted(names)), a))
+        b.partage_avec_le_mod('tuning, instance name', a, '"{}" like {}: changing ammunition blocked (test13)'.format('", "'.join(sorted(names)), a))
     else:
-        b.ajouter('reglage, nom d\'instance', PROPRE, ', '.join('"{}"'.format(n) for n in inst))
+        b.ajouter('tuning, instance name', PROPRE, ', '.join('"{}"'.format(n) for n in inst))
     values, levels, fields = AT.lire(tune)
     ref_values, ref_levels, _ = AT.lire(tune_ref)
     same, changed = [], []
@@ -625,24 +624,24 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
         v, rv = values[c.chemin], ref_values.get(c.chemin)
         if c.genre == 'hash' and v != STRINGHASH_VIDE:
             if v == rv:
-                b.ajouter('reglage, {}'.format(c.chemin), PARTAGE, 'hash 0x{:08x} comme {} (ressource designee : '
-                          'modele de fleche, collision...)'.format(v, b.racine), b.racine)
+                b.ajouter('tuning, {}'.format(c.chemin), PARTAGE, 'hash 0x{:08x} like {} (named resource: arrow '
+                                                                   'model, collision...)'.format(v, b.racine), b.racine)
             else:
-                b.ajouter('reglage, {}'.format(c.chemin), PROPRE, 'hash 0x{:08x}'.format(v))
+                b.ajouter('tuning, {}'.format(c.chemin), PROPRE, 'hash 0x{:08x}'.format(v))
             continue
         if v == rv:
             same.append(c.chemin)
         else:
-            changed.append('{} : {} -> {}'.format(c.chemin, _champ(c, rv), _champ(c, v)))
+            changed.append('{}: {} -> {}'.format(c.chemin, _champ(c, rv), _champ(c, v)))
     if same:
-        b.ajouter('balistique', HERITE, '{} champ(s) sur {} egaux a {} : {}'.format(
+        b.ajouter('ballistics', HERITE, '{} field(s) out of {} equal to {}: {}'.format(
             len(same), len(fields), b.racine, ', '.join(same)), b.racine)
     if changed:
-        b.ajouter('balistique', PROPRE, ', '.join(changed))
+        b.ajouter('ballistics', PROPRE, ', '.join(changed))
     if levels == ref_levels:
-        b.ajouter('classes d\'animaux', HERITE, _classes_texte(levels), b.racine)
+        b.ajouter('animal classes', HERITE, _classes_texte(levels), b.racine)
     else:
-        b.ajouter('classes d\'animaux', PROPRE, '{} (racine : {})'.format(_classes_texte(levels),
+        b.ajouter('animal classes', PROPRE, '{} (root: {})'.format(_classes_texte(levels),
                                                                          _classes_texte(ref_levels)))
 
     # autres entrees incluses : son (.fmod_guids) et le reste ; les fichiers des modeles declares sont vus avec le
@@ -657,14 +656,14 @@ def _entite(ctx: Contexte, b: Bilan, nom: str, data: bytes, ref_data: bytes,
         ref_e = ref_by_path.get(e.path.replace(nom, b.racine)) or ref_by_path.get(e.path)
         if e.path.endswith('.fmod_guids'):
             if ref_e is not None and ref_e.data == e.data:
-                b.ajouter('son (.fmod_guids)', PARTAGE, 'GUID FMOD de {} : evenements sonores de {} [role exact '
-                          'inconnu ; ecrire un son n\'est pas pris en charge]'.format(b.racine, b.racine), b.racine)
+                b.ajouter('sound (.fmod_guids)', PARTAGE, 'FMOD GUID of {}: sound events of {} [exact role unknown; '
+                                                        'writing a sound is not handled]'.format(b.racine, b.racine), b.racine)
             else:
-                b.ajouter('son (.fmod_guids)', PROPRE, '{} octets'.format(len(e.data)))
+                b.ajouter('sound (.fmod_guids)', PROPRE, '{} bytes'.format(len(e.data)))
         elif ref_e is not None and ref_e.data == e.data:
-            b.ajouter('entite, {}'.format(e.path.rsplit('/', 1)[-1]), HERITE, 'copie a l\'identique', b.racine)
+            b.ajouter('entity, {}'.format(e.path.rsplit('/', 1)[-1]), HERITE, 'identical copy', b.racine)
         else:
-            b.ajouter('entite, {}'.format(e.path.rsplit('/', 1)[-1]), PROPRE, '{} octets'.format(len(e.data)))
+            b.ajouter('entity, {}'.format(e.path.rsplit('/', 1)[-1]), PROPRE, '{} bytes'.format(len(e.data)))
     return levels
 
 
@@ -674,7 +673,7 @@ def _modeles(ctx: Contexte, b: Bilan, entity: bytes, ref_entity: Optional[bytes]
     import modele_munition as MM
     points = [(c.point, c.nom, c.modele) for c in MM.lire(entity) if c.nom in MM.COMPOSANTS]
     if not points:
-        b.ajouter('modele', INCONNU, 'pas de composant fresh_round / empty_casing dans l\'entite')
+        b.ajouter('model', INCONNU, 'no fresh_round / empty_casing component in the entity')
         return
     ref_models = {}
     if ref_entity is not None:
@@ -686,59 +685,58 @@ def _modeles(ctx: Contexte, b: Bilan, entity: bytes, ref_entity: Optional[bytes]
         missing = fichiers_modeles(entity)[1]
     except Exception as e:
         missing = {}
-        b.ajouter('modele', INCONNU, 'fichiers des modeles non verifies ({}: {})'.format(type(e).__name__, e))
+        b.ajouter('model', INCONNU, 'model files not checked ({}: {})'.format(type(e).__name__, e))
     sw = ctx.rtpc(CM.SPAWN_WEAPON)
     if sw is None:
-        b.ajouter('modele', INCONNU, '{} absent : armes non analysees'.format(CM.SPAWN_WEAPON))
+        b.ajouter('model', INCONNU, '{} missing: weapons not analysed'.format(CM.SPAWN_WEAPON))
         return
-    labels = {MM.CARTOUCHE: 'cartouche chargee', MM.DOUILLE: 'douille ejectee'}
+    labels = {MM.CARTOUCHE: 'chambered cartridge', MM.DOUILLE: 'ejected casing'}
     for w in weapons:
         try:
             path = norm(CM.entity_path_of(sw, w))
         except CM.EClone as e:
-            b.ajouter('modele ({})'.format(w), INCONNU, str(e))
+            b.ajouter('model ({})'.format(w), INCONNU, str(e))
             continue
         data = ctx.actuel(path)
         if data is None:
-            b.ajouter('modele ({})'.format(w), INCONNU, 'entite de l\'arme introuvable : {}'.format(path))
+            b.ajouter('model ({})'.format(w), INCONNU, 'entity of the weapon not found: {}'.format(path))
             continue
         try:
             comps = MM.lire_arme(data)
         except (MM.EModele, MM.S.ESarc) as e:
-            b.ajouter('modele ({})'.format(w), INCONNU, 'entite de l\'arme illisible : {}'.format(e))
+            b.ajouter('model ({})'.format(w), INCONNU, 'entity of the weapon unreadable: {}'.format(e))
             continue
         converted = path in ctx.produced
         used = {p for p, _n, _m in points}
         others = sorted({c.point for c in comps} - used)
         if others and any(model for _p, _n, model in points):
-            b.notes.append('{} montre aussi ses propres modeles aux points {}, autres que ceux des munitions : le modele '
-                           'declare par la munition s\'y ajouterait ou non [a verifier en jeu]'.format(w, ', '.join(others)))
+            b.notes.append('{} also shows its own models at points {}, other than those of the ammunition: the '
+                           'model declared by the ammunition may or may not add to them [to check in game]'.format(w, ', '.join(others)))
         for point, comp_name, model in points:
-            rubrique = 'modele, {} ({})'.format(labels.get(comp_name, comp_name), w)
+            rubrique = 'model, {} ({})'.format(labels.get(comp_name, comp_name), w)
             at = [c for c in comps if c.point == point]
             if at and any(c.evenements for c in at):
-                b.ajouter(rubrique, INCONNU, 'variantes commandees par evenements (show_event / hide_event) : cas non '
-                                             'pris en charge')
+                b.ajouter(rubrique, INCONNU, 'variants driven by events (show_event / hide_event): case not handled')
             elif at:
-                b.ajouter(rubrique, PARTAGE, 'modele de l\'arme, le meme pour toutes ses munitions : {}'.format(
+                b.ajouter(rubrique, PARTAGE, 'model of the weapon, the same for all its ammunition: {}'.format(
                     at[0].modele), w)
             elif model is None and others:
-                b.ajouter(rubrique, PARTAGE, 'aucun modele au point {} ; l\'arme montre les siens aux points {}'.format(
+                b.ajouter(rubrique, PARTAGE, 'no model at point {}; the weapon shows its own at points {}'.format(
                     point, ', '.join(others)), w)
             elif model is None:
-                b.ajouter(rubrique, ABSENT, 'ni l\'arme ni la munition ne declarent de modele au point {} '
-                                            '[a verifier en jeu]'.format(point))
+                b.ajouter(rubrique, ABSENT, 'neither the weapon nor the ammunition declares a model at point {} '
+                                            '[to check in game]'.format(point))
             elif norm(model) in missing:
-                b.ajouter(rubrique, ABSENT, 'modele declare, mais pas embarque dans l\'entite (manque : {}) : le jeu ne '
-                                            'l\'affiche que si une autre entite chargee le contient (test18)'.format(
+                b.ajouter(rubrique, ABSENT, 'model declared, but not embedded in the entity (missing: {}): the '
+                                            'game only shows it if another loaded entity holds it (test18)'.format(
                                                 ', '.join(missing[norm(model)])))
             elif norm(model) in ctx.produced:
-                b.ajouter(rubrique, PROPRE, 'modele du mod : {}'.format(norm(model)))
+                b.ajouter(rubrique, PROPRE, 'model of the mod: {}'.format(norm(model)))
             else:
                 same = ref_models.get(point) is not None and norm(ref_models[point]) == norm(model)
-                b.ajouter(rubrique, PARTAGE, 'modele du jeu{} : {}, embarque dans l\'entite{}'.format(
-                    ', comme ' + b.racine if same else '', norm(model),
-                    ' (arme basculee par le mod)' if converted else ''), b.racine if same else 'jeu')
+                b.ajouter(rubrique, PARTAGE, 'model of the game{}: {}, embedded in the entity{}'.format(
+                    ', like ' + b.racine if same else '', norm(model),
+                    ' (weapon switched by the mod)' if converted else ''), b.racine if same else 'game')
 
 
 def _stats(ctx: Contexte, b: Bilan, m, munitions, levels: Optional[List[int]]):
@@ -747,22 +745,22 @@ def _stats(ctx: Contexte, b: Bilan, m, munitions, levels: Optional[List[int]]):
     current = ctx.feuille_stats(True)
     if current is None:
         if ctx.actuel(AL.STATS_UI) is None:
-            b.ajouter('ligne de stats', ABSENT, 'pas de fichier equipment_stats_ui : ni stats ni logo de possession')
+            b.ajouter('stats row', ABSENT, 'no equipment_stats_ui file: no stats nor ownership logo')
         else:
-            b.ajouter('ligne de stats', INCONNU, 'equipment_stats_ui illisible (ou sans feuille "{}")'.format(STATS_SHEET))
+            b.ajouter('stats row', INCONNU, 'equipment_stats_ui unreadable (or without sheet "{}")'.format(STATS_SHEET))
         return
     book, sheet = current
     hits = [h for h in X.find_rows(book, m.nom, STATS_SHEET) if 0 in h.columns]
     if not hits:
-        b.ajouter('ligne de stats', ABSENT, 'pas de ligne dans equipment_stats_ui : ni stats ni logo de possession au '
-                                            'magasin (test7, test8)')
+        b.ajouter('stats row', ABSENT, 'no row in equipment_stats_ui: no stats nor ownership logo in the '
+                                            'store (test7, test8)')
         return
     row_index = hits[0].row
     rows = X.sheet_rows(book, sheet)
     first_empty = X.first_empty_row(book, sheet)
     if row_index >= first_empty:
-        b.ajouter('ligne de stats', INCONNU, 'ligne {} apres la premiere ligne vide ({}) : le jeu ne lit pas ces stats '
-                                             '(test11)'.format(row_index, first_empty))
+        b.ajouter('stats row', INCONNU, 'row {} after the first empty row ({}): the game does not read these '
+                                             'stats (test11)'.format(row_index, first_empty))
     header, row = rows[0], rows[row_index]
     template = racine(munitions, m.nom, 'stats_de') if getattr(m, 'stats_de', None) else b.racine
     template = template or b.racine
@@ -773,26 +771,26 @@ def _stats(ctx: Contexte, b: Bilan, m, munitions, levels: Optional[List[int]]):
         if ref_hits:
             ref_row = X.sheet_rows(start[0], start[1])[ref_hits[0].row]
     if ref_row is None:
-        b.ajouter('ligne de stats', PROPRE, 'ligne {} ; pas de ligne de {} pour comparer'.format(row_index, template))
+        b.ajouter('stats row', PROPRE, 'row {}; no row of {} to compare'.format(row_index, template))
     else:
         same, changed = [], []
         for c in range(1, len(header)):
-            label = header[c] if isinstance(header[c], str) else 'colonne {}'.format(c)
+            label = header[c] if isinstance(header[c], str) else 'column {}'.format(c)
             if row[c] == ref_row[c]:
                 same.append('{} = {}'.format(label, _cell(row[c])))
             else:
-                changed.append('{} : {} -> {}'.format(label, _cell(ref_row[c]), _cell(row[c])))
+                changed.append('{}: {} -> {}'.format(label, _cell(ref_row[c]), _cell(row[c])))
         if same:
-            b.ajouter('ligne de stats', HERITE, 'valeurs de {} : {}'.format(template, ', '.join(same)), template)
+            b.ajouter('stats row', HERITE, 'values of {}: {}'.format(template, ', '.join(same)), template)
         if changed:
-            b.ajouter('ligne de stats', PROPRE, ', '.join(changed))
+            b.ajouter('stats row', PROPRE, ', '.join(changed))
     try:
         shown = _classes_de(row[X.resolve_column(header, 'class')])
     except X.EXls:
         shown = None
     if shown is not None and levels is not None and shown != list(levels):
-        b.notes.append('classes affichees au magasin ({}) differentes de celles du reglage balistique ({}) : la '
-                       'ligne de stats et le tir ne disent pas la meme chose'.format(_classes_texte(shown),
+        b.notes.append('classes shown in the store ({}) differ from those of the ballistic tuning ({}): the stats '
+                       'row and the shot do not say the same thing'.format(_classes_texte(shown),
                                                                                     _classes_texte(levels)))
 
 
@@ -805,17 +803,17 @@ def analyser_munition(ctx: Contexte, m, munitions: Sequence) -> Bilan:
     eq, eq_start = ctx.rtpc(CM.EQUIPMENT_DATA), ctx.rtpc(CM.EQUIPMENT_DATA, actuel=False)
     sp, sp_start = ctx.rtpc(CM.SPAWN_AMMO), ctx.rtpc(CM.SPAWN_AMMO, actuel=False)
     if eq is None or eq_start is None or sp is None or sp_start is None:
-        raise EDependances('equipment_data ou spawn_ammunition_defs illisible')
+        raise EDependances('equipment_data or spawn_ammunition_defs unreadable')
     _, node = CM.find_item(eq.root_node, m.nom, CM.H_NAME)
     _, ref = CM.find_item(eq_start.root_node, root, CM.H_NAME)
     anc_nodes = [(a, CM.find_item(eq.root_node, a, CM.H_NAME)[1]) for a in chain]
     _section(b, 'equipment_data', _objet, ctx, b, node, ref)
     _section(b, 'textes', _textes, ctx, b, node, ref, anc_nodes)
-    _section(b, 'icone', _icone, ctx, b, m, node, ref, eq_start, anc_nodes)
+    _section(b, 'icon', _icone, ctx, b, m, node, ref, eq_start, anc_nodes)
 
     _, spawn = CM.find_item(sp.root_node, m.nom, CM.H_SPAWN_NAME)
     _, spawn_ref = CM.find_item(sp_start.root_node, root, CM.H_SPAWN_NAME)
-    _section(b, 'etiquettes de spawn', _etiquettes, b, spawn, spawn_ref, m.nom, root)
+    _section(b, 'spawn tags', _etiquettes, b, spawn, spawn_ref, m.nom, root)
     path, ref_path = norm(_str(spawn, CM.H_ENTITY) or ''), norm(_str(spawn_ref, CM.H_ENTITY) or '')
     anc_paths = [(a, norm(_str(CM.find_item(sp.root_node, a, CM.H_SPAWN_NAME)[1], CM.H_ENTITY) or '')) for a in chain]
     # contenu compare a l'entite de depart de la racine ; modeles compares a sa version actuelle (une bascule d'arme
@@ -825,42 +823,42 @@ def analyser_munition(ctx: Contexte, m, munitions: Sequence) -> Bilan:
     same_mod = [a for a, ap in anc_paths if ap == path]
     entity, levels = None, None
     if path == ref_path:
-        b.ajouter('entite', PARTAGE, 'entite de {} ({}) : l\'arme charge les munitions de {}, avec son reglage et '
-                  'son son (test4)'.format(root, path, root), root)
+        b.ajouter('entity', PARTAGE, 'entity of {} ({}): the weapon loads the ammunition of {}, with its tuning '
+                                     'and sound (test4)'.format(root, path, root), root)
         entity = ref_entity_now
     elif same_mod:
-        b.partage_avec_le_mod('entite', same_mod[0], 'entite de {} ({}) : l\'arme charge les munitions de {} '
-                              '(test4)'.format(same_mod[0], path, same_mod[0]))
+        b.partage_avec_le_mod('entity', same_mod[0], 'entity of {} ({}): the weapon loads the ammunition of {} '
+                                                     '(test4)'.format(same_mod[0], path, same_mod[0]))
         entity = ctx.actuel(path)
     elif path in ctx.produced:
         entity = ctx.produced[path]
         if ref_entity is not None and entity == ref_entity:
-            b.ajouter('entite', HERITE, '{} : copie a l\'octet pres de celle de {} (diagnostic)'.format(path, root), root)
+            b.ajouter('entity', HERITE, '{}: byte for byte copy of the one of {} (diagnostic)'.format(path, root), root)
         else:
-            b.ajouter('entite', PROPRE, path)
+            b.ajouter('entity', PROPRE, path)
         if ref_entity is None:
-            b.ajouter('entite', INCONNU, 'entite de {} introuvable : contenu non compare'.format(root))
+            b.ajouter('entity', INCONNU, 'entity of {} not found: content not compared'.format(root))
         else:
             anc_entities = [(a, ctx.actuel(ap)) for a, ap in anc_paths if ap and ctx.actuel(ap) is not None]
-            levels = _section(b, 'entite', _entite, ctx, b, m.nom, entity, ref_entity, anc_entities, mod_names)
+            levels = _section(b, 'entity', _entite, ctx, b, m.nom, entity, ref_entity, anc_entities, mod_names)
     else:
         entity = ctx.depart(path)
         owner = _proprietaire(sp_start, CM.H_ENTITY, path)
         if entity is None:
-            b.ajouter('entite', INCONNU, '{} introuvable dans le mod et dans le jeu'.format(path))
+            b.ajouter('entity', INCONNU, '{} not found in the mod nor in the game'.format(path))
         else:
-            b.ajouter('entite', PARTAGE, 'entite du jeu {}{}'.format(path, ', celle de ' + owner if owner else ''),
-                      owner or 'jeu')
+            b.ajouter('entity', PARTAGE, 'entity of the game {}{}'.format(path, ', the one of ' + owner if owner else ''),
+                      owner or 'game')
     if entity is not None:
         compat = W.node_get_child(node, CM.H_COMPAT)
-        _section(b, 'modele', _modeles, ctx, b, entity, ref_entity_now, _armes(compat) if compat is not None else [])
+        _section(b, 'model', _modeles, ctx, b, entity, ref_entity_now, _armes(compat) if compat is not None else [])
         if levels is None:   # entite non analysee (partagee) : classes lues pour le controle de la ligne de stats
             try:
                 import ammotune as AT
                 levels = AT.lire_entite(entity)[2]
             except Exception:
                 levels = None
-    _section(b, 'ligne de stats', _stats, ctx, b, m, munitions, levels)
+    _section(b, 'stats row', _stats, ctx, b, m, munitions, levels)
     return b
 
 
@@ -883,26 +881,26 @@ def analyser(vfs, munitions: Sequence, produced: Dict[str, bytes], read_start: C
 # Rapport
 # ---------------------------------------------------------------------------
 
-LEGENDE = ['Ce que chaque munition ajoutee doit encore a un objet d\'origine, d\'apres les fichiers produits :',
-           '  partage = le jeu lit une ressource d\'un objet d\'origine ; absent = element manquant ;',
-           '  inconnu = non determine ; herite = valeur recopiee, encore egale a l\'origine ; propre = propre a la munition.']
+LEGENDE = ['What each added ammunition still owes to an original item, from the produced files:',
+           '  shared = the game reads a resource of an original item; missing = element missing;',
+           '  unknown = not determined; inherited = value copied, still equal to the original; own = specific to '
+           'the ammunition.']
 
 
 def rapport(bilans: Sequence[Bilan]) -> List[str]:
-    lines = ['', '# Dependances restantes (cotw/dependances.py)'] + LEGENDE
+    lines = ['', '# Remaining dependencies (cotw/dependances.py)'] + LEGENDE
     for b in bilans:
-        origin = b.source if b.source == b.racine else '{}, elle-meme issue de {}'.format(b.source, b.racine)
-        lines += ['', '## {} (copie de {})'.format(b.munition, origin)]
+        origin = b.source if b.source == b.racine else '{}, itself copied from {}'.format(b.source, b.racine)
+        lines += ['', '## {} (copy of {})'.format(b.munition, origin)]
         for statut in STATUTS:
             for e in b.par_statut(statut):
-                lines.append('  {:<8} {} : {}'.format(statut, e.rubrique, e.detail))
-        lines += ['  note : ' + n for n in dict.fromkeys(b.notes)]
+                lines.append('  {:<8} {}: {}'.format(statut, e.rubrique, e.detail))
+        lines += ['  note: ' + n for n in dict.fromkeys(b.notes)]
         c = b.compte()
         with_mod = sum(1 for e in b.par_statut(PARTAGE) if e.du_mod)
-        counts = ['{} {}{}'.format(c[s], s, ' (dont {} avec le mod)'.format(with_mod) if s == PARTAGE and with_mod
+        counts = ['{} {}{}'.format(c[s], s, ' (of which {} with the mod)'.format(with_mod) if s == PARTAGE and with_mod
                                    else '') for s in STATUTS]
-        lines.append('  bilan : {}{}'.format(', '.join(counts), ' ; plus aucune ressource partagee avec un objet '
-                                                               'd\'origine' if b.independante() else ''))
+        lines.append('  summary: {}{}'.format(', '.join(counts), '; no more resource shared with an original item' if b.independante() else ''))
     return lines
 
 
@@ -925,7 +923,7 @@ def main(argv=None):
         vfs = _projet.open_project(args.projet)
         result = CMOD.construire(vfs, mf)
     except (CMOD.EMod, CM.EClone) as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     sys.stdout.write('\n'.join(rapport(result.dependances)) + '\n')
     if args.json:
         Path(args.json).write_text(json.dumps([b.to_dict() for b in result.dependances], indent=2, ensure_ascii=False)

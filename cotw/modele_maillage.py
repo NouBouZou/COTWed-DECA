@@ -48,7 +48,7 @@ def _ecrire_controle(sc, instances, data: bytes) -> bytes:
     out = AW.ecrire(sc, instances, noms(data))
     ecarts = AW.verifier_aller_retour(out)
     if ecarts:
-        raise EModeleMaillage('le fichier reecrit ne se relit pas a l\'identique : ' + '; '.join(ecarts))
+        raise EModeleMaillage('the rewritten file is not read back identically: ' + '; '.join(ecarts))
     return out
 
 
@@ -57,24 +57,24 @@ def deplacer_sommets(data: bytes, delta: float, seuil: float, axe: int = 2, mail
     """Deplace de ``delta`` (metres, sur l'axe ``axe`` : 0 x, 1 y, 2 z) les sommets du maillage ``maillage`` dont la
     coordonnee est sous ``seuil`` (au-dessus si ``en_dessous`` est faux). Renvoie (fichier, deplaces, total)."""
     if axe not in (0, 1, 2):
-        raise EModeleMaillage('axe {} : 0, 1 ou 2 attendu'.format(axe))
+        raise EModeleMaillage('axis {}: 0, 1 or 2 expected'.format(axe))
     sc, inst = AW.lire(data)
     if len(inst) < 2:
-        raise EModeleMaillage('un .meshc a deux instances (en-tete et tampons) : {} trouvee(s)'.format(len(inst)))
+        raise EModeleMaillage('a .meshc has two instances (header and buffers): {} found'.format(len(inst)))
     entete, tampons = inst[0][2], inst[1][2]
     meshes = entete['LodGroups'][0]['Meshes']
     if not 0 <= maillage < len(meshes):
-        raise EModeleMaillage('maillage {} : le fichier en a {}'.format(maillage, len(meshes)))
+        raise EModeleMaillage('mesh {}: the file has {}'.format(maillage, len(meshes)))
     vb = bytearray(tampons['VertexBuffers'][0]['Data'])
     pos = []
     for k, m in enumerate(meshes):
         a = m['StreamAttributes'][0]
         if (a['Usage'], a['Format'], a['StreamIndex'], a['StreamOffset'], a['StreamStride']) != \
                 (USAGE_POSITION, FORMAT_POSITION, 0, 0, SOMMET.itemsize):
-            raise EModeleMaillage('maillage {} : le flux 0 n\'est pas une position snorm16 de {} octets (skinne)'.format(
+            raise EModeleMaillage('mesh {}: stream 0 is not a snorm16 position of {} bytes (skinned)'.format(
                 k, SOMMET.itemsize))
         if m['VertexBufferIndices'][0] != 0:
-            raise EModeleMaillage('maillage {} : le flux 0 n\'est pas dans le premier tampon de sommets'.format(k))
+            raise EModeleMaillage('mesh {}: stream 0 is not in the first vertex buffer'.format(k))
         echelle = float(np.frombuffer(bytes(a['PackingData']), '<f4')[0])
         flux = np.frombuffer(bytes(vb), SOMMET, m['VertexCount'], m['VertexStreamOffsets'][0])
         pos.append(flux['p'].astype(float) / 32767 * echelle)
@@ -98,10 +98,10 @@ def deplacer_sommets(data: bytes, delta: float, seuil: float, axe: int = 2, mail
 def changer_maillage(data: bytes, chemin_meshc: str) -> bytes:
     """.modelc dont le champ Mesh nomme ``chemin_meshc`` (chemin du jeu, avec l'extension .meshc)."""
     if not chemin_meshc.endswith('.meshc'):
-        raise EModeleMaillage('chemin de maillage "{}" : extension .meshc attendue'.format(chemin_meshc))
+        raise EModeleMaillage('mesh path "{}": .meshc extension expected'.format(chemin_meshc))
     sc, inst = AW.lire(data)
     if not isinstance(inst[0][2], dict) or 'Mesh' not in inst[0][2]:
-        raise EModeleMaillage('pas un .modelc : champ Mesh absent de la premiere instance')
+        raise EModeleMaillage('not a .modelc: Mesh field missing from the first instance')
     inst[0][2]['Mesh'] = chemin_meshc
     return _ecrire_controle(sc, inst, data)
 
@@ -119,18 +119,18 @@ def placer_os(data: bytes, nom: str, valeur: float, axe: int = 2) -> bytes:
 
 def _modifier_os(data: bytes, nom: str, axe: int, nouvelle) -> bytes:
     if axe not in (0, 1, 2):
-        raise EModeleMaillage('axe {} : 0, 1 ou 2 attendu'.format(axe))
+        raise EModeleMaillage('axis {}: 0, 1 or 2 expected'.format(axe))
     pf = H.Packfile(data)
     avant = H.skeletons(data)[0]['bones']
     noms_os = [b['name'] for b in avant]
     if noms_os.count(nom) != 1:
-        raise EModeleMaillage('os "{}" : {} trouve(s) dans le squelette (os : {})'.format(
+        raise EModeleMaillage('bone "{}": {} found in the skeleton (bones: {})'.format(
             nom, noms_os.count(nom), ', '.join(noms_os)))
     obj = [o for o in pf.objects if o.class_name == 'hkaSkeleton'][0]
     poses, n = pf.array(obj.offset + 56)
     i = noms_os.index(nom)
     if poses is None or i >= n:
-        raise EModeleMaillage('le squelette n\'a pas de pose de reference pour l\'os "{}"'.format(nom))
+        raise EModeleMaillage('the skeleton has no reference pose for bone "{}"'.format(nom))
     place = pf.data_section.start + poses + 48 * i + 4 * axe
     out = bytearray(data)
     struct.pack_into('<f', out, place, nouvelle(avant[i]['translation'][axe]))
@@ -138,5 +138,5 @@ def _modifier_os(data: bytes, nom: str, axe: int, nouvelle) -> bytes:
     apres = H.skeletons(out)[0]['bones']
     diff = [x['name'] for x, y in zip(avant, apres) if x != y]
     if diff != [nom]:
-        raise EModeleMaillage('le squelette modifie differe aussi sur : {}'.format(diff))
+        raise EModeleMaillage('the changed skeleton also differs on: {}'.format(diff))
     return out

@@ -77,19 +77,19 @@ class Forme:
 
 def forme(data: bytes) -> Forme:
     if data[:4] != b'AVTX':
-        raise EIcone('pas une texture AVTX (.ddsc)')
+        raise EIcone('not an AVTX texture (.ddsc)')
     fmt = struct.unpack_from('<I', data, 8)[0]
     w, h, depth = struct.unpack_from('<HHH', data, 12)
     flags = struct.unpack_from('<H', data, 18)[0]
     mips, in_file = data[20], data[21]
     head, body = struct.unpack_from('<II', data, 32)
     if depth != 1 or flags != 0 or data[7] != 2:
-        raise EIcone('texture non prise en charge (profondeur {}, drapeaux 0x{:x}, dimension {})'.format(depth, flags, data[7] + 1))
+        raise EIcone('texture not handled (depth {}, flags 0x{:x}, dimension {})'.format(depth, flags, data[7] + 1))
     if mips != in_file:
-        raise EIcone('{} niveaux dont {} dans le fichier : niveaux dans un autre fichier (.hmddsc), non pris en charge'.format(
+        raise EIcone('{} levels, {} of them in the file: levels in another file (.hmddsc), not handled'.format(
             mips, in_file))
     if head + body != len(data):
-        raise EIcone('taille {} au lieu de {} (en-tete {} + corps {})'.format(len(data), head + body, head, body))
+        raise EIcone('size {} instead of {} (header {} + body {})'.format(len(data), head + body, head, body))
     return Forme(w, h, fmt, mips, head, body)
 
 
@@ -150,12 +150,12 @@ def preparer(image, w: int, h: int) -> Tuple[np.ndarray, List[str]]:
     notes = []
     img = image if isinstance(image, Image.Image) else Image.open(image)
     if img.mode not in ('RGBA', 'LA', 'PA') and 'transparency' not in img.info:
-        notes.append('image sans transparence : le fond sera visible au magasin')
+        notes.append('image without transparency: the background will be visible in the store')
     img = img.convert('RGBA')
     if img.size != (w, h):
         s = min(w / img.size[0], h / img.size[1])
         size = (max(1, round(img.size[0] * s)), max(1, round(img.size[1] * s)))
-        notes.append('image {}x{} mise a {}x{} (proportions gardees), centree dans {}x{}'.format(
+        notes.append('image {}x{} scaled to {}x{} (proportions kept), centred in {}x{}'.format(
             img.size[0], img.size[1], size[0], size[1], w, h))
         small = img.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
         canvas = Image.new('RGBA', (w, h), (0, 0, 0, 0))
@@ -220,7 +220,7 @@ def decoder(data: bytes) -> List[np.ndarray]:
     """Tous les niveaux d'une icone BC3 par le decodage de reference (ce que le jeu affiche)."""
     f = forme(data)
     if f.format != BC3_UNORM:
-        raise EIcone('format DXGI {} : seul BC3_UNORM (77) est decode ici'.format(f.format))
+        raise EIcone('DXGI format {}: only BC3_UNORM (77) is decoded here'.format(f.format))
     out, pos = [], f.taille_entete
     for w, h in tailles_niveaux(f.largeur, f.hauteur, f.niveaux):
         out.append(decoder_bc3(data[pos:pos + taille_bc3(w, h)], w, h))
@@ -246,16 +246,16 @@ def fabriquer(image, modele: bytes) -> Tuple[bytes, List[str]]:
     """Image (chemin ou PIL) -> .ddsc de meme forme que le modele (une icone du jeu). Renvoie (octets, rapport)."""
     f = forme(modele)
     if f.format != BC3_UNORM:
-        raise EIcone('modele au format DXGI {} : seul BC3_UNORM (77, celui des icones) est pris en charge'.format(f.format))
+        raise EIcone('template in DXGI format {}: only BC3_UNORM (77, the one of icons) is handled'.format(f.format))
     sizes = tailles_niveaux(f.largeur, f.hauteur, f.niveaux)
     if sum(taille_bc3(w, h) for w, h in sizes) != f.taille_corps:
-        raise EIcone('taille du corps du modele ({}) differente de celle de {} niveaux BC3 de {}x{}'.format(
+        raise EIcone('size of the template body ({}) differs from that of {} BC3 levels of {}x{}'.format(
             f.taille_corps, f.niveaux, f.largeur, f.hauteur))
     rgba, notes = preparer(image, f.largeur, f.hauteur)
     levels = niveaux(rgba, sizes)
     body = b''.join(encoder_bc3(lv) for lv in levels)
     out = modele[:f.taille_entete] + body
-    lines = ['icone : {}x{}, BC3, {} niveaux, en-tete du modele'.format(f.largeur, f.hauteur, f.niveaux)] + \
+    lines = ['icon: {}x{}, BC3, {} levels, header of the template'.format(f.largeur, f.hauteur, f.niveaux)] + \
             ['  ' + n for n in notes]
     lines += controler(out, modele, levels)
     return out, lines
@@ -265,7 +265,7 @@ def controler(data: bytes, modele: bytes, attendu: List[np.ndarray]) -> List[str
     """Meme forme et meme en-tete que le modele ; chaque niveau, par le decodage de reference, proche de l'image
     voulue ; lecture par deca.ff_avtx concordante."""
     if data[:HEADER_SIZE] != modele[:HEADER_SIZE] or forme(data) != forme(modele):
-        raise EIcone('controle : en-tete ou forme differents du modele')
+        raise EIcone('check: header or shape differ from the template')
     refs, lus = decoder(data), lire(data)
     worst = []
     for k, (ref, got, want) in enumerate(zip(refs, lus, attendu)):
@@ -274,19 +274,19 @@ def controler(data: bytes, modele: bytes, attendu: List[np.ndarray]) -> List[str
             continue                                    # 1 a 3 blocs : quelques pixels, PSNR sans signification
         diff = np.abs(got[:h, :w].astype(np.int16) - ref[:h, :w].astype(np.int16))
         if diff[..., :3].max() > ECART_DECA_COULEUR or diff[..., 3].max() > ECART_DECA_ALPHA:
-            raise EIcone('controle : niveau {} ({}x{}) lu autrement par DECA (ecart {} en couleur, {} en alpha) : '
-                         'erreur d\'encodage'.format(k, w, h, diff[..., :3].max(), diff[..., 3].max()))
+            raise EIcone('check: level {} ({}x{}) read differently by DECA (difference {} in colour, {} in alpha): '
+                         'encoding error'.format(k, w, h, diff[..., :3].max(), diff[..., 3].max()))
         pc = psnr(ref[..., :3], want[..., :3], want[..., 3] >= 128)
         pa = psnr(ref[..., 3], want[..., 3])
         worst.append((k, pc, pa))
         seuil = PSNR_MIN if k == 0 and min(h, w) >= COTE_MIN_NIVEAU_0 else PSNR_MIN_NIVEAUX
         if pc < seuil or pa < seuil:
-            raise EIcone('controle : niveau {} ({}x{}) trop eloigne de l\'image (PSNR couleurs {:.1f} dB, alpha {:.1f} dB)'.format(
+            raise EIcone('check: level {} ({}x{}) too far from the image (PSNR colours {:.1f} dB, alpha {:.1f} dB)'.format(
                 k, w, h, pc, pa))
     k, pc, pa = worst[0]
     low = min(x[1] for x in worst[1:]) if len(worst) > 1 else pc
-    return ['  controle : niveau 0 a {:.1f} dB (couleurs visibles), {:.1f} dB (alpha) ; niveaux 1 a {} >= {:.1f} dB ; '
-            'lecture DECA concordante'.format(pc, pa, worst[-1][0], low)]
+    return ['  check: level 0 at {:.1f} dB (visible colours), {:.1f} dB (alpha); levels 1 to {} >= {:.1f} dB; DECA '
+            'reading agrees'.format(pc, pa, worst[-1][0], low)]
 
 
 def main(argv=None):
@@ -308,18 +308,18 @@ def main(argv=None):
         if args.commande == 'lire':
             data = Path(args.ddsc).read_bytes()
             f = forme(data)
-            print('{} : {}x{}, format DXGI {}, {} niveaux, en-tete {} + corps {} octets'.format(
+            print('{}: {}x{}, DXGI format {}, {} levels, header {} + body {} bytes'.format(
                 args.ddsc, f.largeur, f.hauteur, f.format, f.niveaux, f.taille_entete, f.taille_corps))
             if args.png:
                 from PIL import Image
                 Image.fromarray(lire(data)[0], 'RGBA').save(args.png)
-                print('Ecrit : {}'.format(args.png))
+                print('Written: {}'.format(args.png))
             return 0
         out, lines = fabriquer(args.image, Path(args.modele).read_bytes())
     except EIcone as e:
-        raise SystemExit('ERREUR : {}'.format(e))
+        raise SystemExit('ERROR: {}'.format(e))
     Path(args.sortie).write_bytes(out)
-    print('\n'.join(lines + ['Ecrit : {} ({} octets)'.format(args.sortie, len(out))]))
+    print('\n'.join(lines + ['Written: {} ({} bytes)'.format(args.sortie, len(out))]))
     return 0
 
 

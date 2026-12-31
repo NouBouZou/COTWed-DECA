@@ -210,7 +210,7 @@ class TestCoverageSynthetic(unittest.TestCase):
         self.assertIn('--noeuds 18 19', cmd)
         self.assertIn(str(Path('O') / 'echantillons' / 'sans_nom_rbmdl'), cmd)
         self.assertEqual(DA.sample_dir_name('.nl.mdic'), 'nl.mdic')
-        self.assertEqual(DA.sample_dir_name('(sans extension)'), 'sans_extension')
+        self.assertEqual(DA.sample_dir_name('(no extension)'), 'no_extension')
 
 
 class TestTablesAgree(unittest.TestCase):
@@ -232,7 +232,7 @@ class TestExtraireSelection(unittest.TestCase):
         rows = [('a/b.nl.mdic', 1), ('a/c.mdic', 2), ('a/d.MDIC', 3), ('a/e_mdic', 4), ('a.dir/f', 5)]
         self.assertEqual([r[0] for r in EX.with_extension(rows, '.mdic')], ['a/c.mdic', 'a/d.MDIC'])
         self.assertEqual([r[0] for r in EX.with_extension(rows, 'nl.mdic')], ['a/b.nl.mdic'])
-        self.assertEqual(EX.extension_of('a.dir/f'), '(sans extension)')
+        self.assertEqual(EX.extension_of('a.dir/f'), '(no extension)')
         self.assertEqual(EX.extension_of('x/y.fmod_guids'), DA.extension_of('x/y.fmod_guids'))
 
     def test_spread(self):

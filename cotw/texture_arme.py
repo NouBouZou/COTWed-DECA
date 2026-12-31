@@ -88,13 +88,13 @@ def coder(fmt: int, im: np.ndarray) -> bytes:
         return bc1_gris(im)
     if fmt == 77:
         if im.ndim != 3 or im.shape[2] != 4:
-            raise ETextureArme('BC3 : une image a 4 canaux (RGBA) est attendue')
+            raise ETextureArme('BC3: a 4-channel image (RGBA) is expected')
         return I.encoder_bc3(im)
     if fmt == 83:
         c = [_blocs(im[..., k]) for k in (0, 1)]
         return b''.join(np.concatenate([B.alpha_bloc(v[k:k + 65536]) for v in c], axis=1).tobytes()
                         for k in range(0, len(c[0]), 65536))
-    raise ETextureArme('format DXGI {} non gere'.format(fmt))
+    raise ETextureArme('DXGI format {} not handled'.format(fmt))
 
 
 def entete(fmt: int, w: int, h: int, couleur: bool) -> Tuple[bytes, int, int]:
@@ -104,7 +104,7 @@ def entete(fmt: int, w: int, h: int, couleur: bool) -> Tuple[bytes, int, int]:
                for k in range(n)]
     dedans = 9 if fmt == 71 else 8
     if n < dedans:
-        raise ETextureArme('image de {} x {} : trop petite (au moins {} niveaux)'.format(w, h, dedans))
+        raise ETextureArme('image of {} x {}: too small (at least {} levels)'.format(w, h, dedans))
     e = bytearray(TAILLE_ENTETE)
     struct.pack_into('<4sHBBIHHHHBBHII', e, 0, b'AVTX', 1, 8, 2, fmt, w, h, 1, 0x9 if couleur else 0x1, n, dedans, 0,
                      4, 0)
@@ -119,17 +119,17 @@ def entete(fmt: int, w: int, h: int, couleur: bool) -> Tuple[bytes, int, int]:
 def convertir(im: np.ndarray, suffixe: str) -> Tuple[bytes, bytes]:
     """Image (hauteur x largeur x canaux, uint8) -> (contenu du .ddsc, contenu du .hmddsc)."""
     if suffixe not in FORMATS:
-        raise ETextureArme('suffixe "{}" : {} attendu'.format(suffixe, ', '.join(SUFFIXES)))
+        raise ETextureArme('suffix "{}": {} expected'.format(suffixe, ', '.join(SUFFIXES)))
     h, w = im.shape[:2]
     fmt = FORMATS[suffixe]
     if (w & (w - 1)) or (h & (h - 1)):
-        raise ETextureArme('image de {} x {} : puissances de 2 attendues'.format(w, h))
+        raise ETextureArme('image of {} x {}: powers of 2 expected'.format(w, h))
     e, n, dedans = entete(fmt, w, h, suffixe == 'dif')
     corps = [coder(fmt, x) for x in C.niveaux(im, normales=fmt == 83)]   # du plus grand au plus petit
     petits = b''.join(corps[n - dedans:])
     grands = b''.join(reversed(corps[:n - dedans]))
     if len(corps) != n or struct.unpack_from('<I', e, 36)[0] != len(petits):
-        raise ETextureArme('niveaux : {} calcules pour {} attendus'.format(len(corps), n))
+        raise ETextureArme('levels: {} computed for {} expected'.format(len(corps), n))
     return e + petits, grands
 
 
@@ -155,7 +155,7 @@ def controler_entetes(textures: List[Tuple[str, bytes]]) -> List[str]:
         d = data[:TAILLE_ENTETE]
         fmt, w, h = struct.unpack_from('<IHH', d, 8)
         if fmt != FORMATS[suffixe] or entete(fmt, w, h, suffixe == 'dif')[0] != d:
-            ecarts.append('{} : en-tete different'.format(suffixe))
+            ecarts.append('{}: different header'.format(suffixe))
     return ecarts
 
 
@@ -168,9 +168,9 @@ def main(argv=None):
     try:
         nom, taille, n1, n2 = convertir_fichier((args.image, args.suffixe, args.sortie))
     except (ETextureArme, OSError) as e:
-        print('Refus : {}'.format(e), file=sys.stderr)
+        print('Refused: {}'.format(e), file=sys.stderr)
         return 1
-    print('{} : {}, {} octets + {} octets (.hmddsc)'.format(nom, taille, n1, n2))
+    print('{}: {}, {} bytes + {} bytes (.hmddsc)'.format(nom, taille, n1, n2))
     return 0
 
 

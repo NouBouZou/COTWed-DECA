@@ -100,55 +100,55 @@ class TestAnalyse(Base):
                                       nom_affiche=['BALLES DEP .243'], description=['Test.']))
         b = self.bilan(result)
         self.assertEqual((b.source, b.racine, b.ancetres), (SP, SP, []))
-        for rubrique, statut in (('nom affiche', DEP.PROPRE), ('description', DEP.PROPRE), ('icone', DEP.PARTAGE),
-                                 ('entite', DEP.PROPRE), ('item_id', DEP.PROPRE), ('tuning_file', DEP.PROPRE),
-                                 ('_object_id', DEP.PROPRE), ('reglage, nom d\'instance', DEP.PROPRE),
-                                 ('son', DEP.PARTAGE), ('etiquettes de spawn', DEP.HERITE),
-                                 ('armes compatibles', DEP.HERITE), ('classes d\'animaux', DEP.HERITE)):
+        for rubrique, statut in (('displayed name', DEP.PROPRE), ('description', DEP.PROPRE), ('icon', DEP.PARTAGE),
+                                 ('entity', DEP.PROPRE), ('item_id', DEP.PROPRE), ('tuning_file', DEP.PROPRE),
+                                 ('_object_id', DEP.PROPRE), ('tuning, instance name', DEP.PROPRE),
+                                 ('sound', DEP.PARTAGE), ('spawn tags', DEP.HERITE),
+                                 ('compatible weapons', DEP.HERITE), ('animal classes', DEP.HERITE)):
             with self.subTest(rubrique=rubrique):
                 self.assertEqual(self.statut(b, rubrique), statut)
         # Ranger : ses composants l'emportent (test17) ; pistolet : ses modeles a d'autres points
-        ranger = find(b, 'modele, cartouche chargee ({})'.format(RANGER))
+        ranger = find(b, 'model, chambered cartridge ({})'.format(RANGER))
         self.assertEqual((ranger[0].statut, ranger[0].origine), (DEP.PARTAGE, RANGER))
         self.assertIn('ammo_bullet_243_soft', ranger[0].detail)
-        pistol = find(b, 'modele, cartouche chargee ({})'.format(PISTOL))[0]
+        pistol = find(b, 'model, chambered cartridge ({})'.format(PISTOL))[0]
         self.assertEqual((pistol.statut, pistol.origine), (DEP.PARTAGE, PISTOL))
         self.assertIn('ammo_bullet, ammo_empty', pistol.detail)
         # equipment_data : prix propre, le reste herite
-        self.assertIn('cash_price : 0 -> 88', find(b, 'equipment_data, champs', DEP.PROPRE)[0].detail)
-        self.assertIn('locked = 1', find(b, 'equipment_data, champs', DEP.HERITE)[0].detail)
+        self.assertIn('cash_price: 0 -> 88', find(b, 'equipment_data, fields', DEP.PROPRE)[0].detail)
+        self.assertIn('locked = 1', find(b, 'equipment_data, fields', DEP.HERITE)[0].detail)
         # ligne de stats : 3 colonnes propres, les autres reprises de la .243 SP ; classes affichees != reglage
-        stats = find(b, 'ligne de stats', DEP.PROPRE)[0].detail
-        self.assertIn('Penetration : 15 -> 17', stats)
-        self.assertIn('Class : 2;3;4;5;6 -> 3;4;5;6', stats)
-        self.assertEqual(find(b, 'ligne de stats', DEP.HERITE)[0].origine, SP)
-        self.assertTrue(any('classes affichees au magasin (3;4;5;6)' in n for n in b.notes))
+        stats = find(b, 'stats row', DEP.PROPRE)[0].detail
+        self.assertIn('Penetration: 15 -> 17', stats)
+        self.assertIn('Class: 2;3;4;5;6 -> 3;4;5;6', stats)
+        self.assertEqual(find(b, 'stats row', DEP.HERITE)[0].origine, SP)
+        self.assertTrue(any('classes shown in the store (3;4;5;6)' in n for n in b.notes))
         self.assertFalse(b.independante())
         report = '\n'.join(result.rapport)
-        self.assertIn('# Dependances restantes', report)
-        self.assertIn('## {} (copie de {})'.format(NEW, SP), report)
-        self.assertLess(report.index('Verification'), report.index('# Dependances restantes'))
+        self.assertIn('# Remaining dependencies', report)
+        self.assertIn('## {} (copy of {})'.format(NEW, SP), report)
+        self.assertLess(report.index('Check'), report.index('# Remaining dependencies'))
 
     def test_source_entity(self):
         """Entite de la source : tout ce qui passe par l'entite est partage, pas de ligne de stats."""
         DEP = self.DEP
         b = self.bilan(self.build(self.ammo(source=PT, entite=self.CM.ENTITE_SOURCE)))
-        entity = find(b, 'entite')[0]
+        entity = find(b, 'entity')[0]
         self.assertEqual((entity.statut, entity.origine), (DEP.PARTAGE, PT))
-        self.assertEqual(self.statut(b, 'nom affiche'), DEP.PARTAGE)
-        self.assertEqual(self.statut(b, 'ligne de stats'), DEP.ABSENT)
+        self.assertEqual(self.statut(b, 'displayed name'), DEP.PARTAGE)
+        self.assertEqual(self.statut(b, 'stats row'), DEP.ABSENT)
         self.assertEqual(find(b, 'item_id'), [])          # entite non analysee : c'est celle de la PT
-        self.assertIn('cash_price = 45', find(b, 'equipment_data, champs', DEP.HERITE)[0].detail)
+        self.assertIn('cash_price = 45', find(b, 'equipment_data, fields', DEP.HERITE)[0].detail)
 
     def test_byte_copy_entity(self):
         """Copie a l'octet pres (diagnostic) : item_id, _object_id et nom d'instance de la source (test4, test13)."""
         DEP = self.DEP
         b = self.bilan(self.build(self.ammo(entite=self.CM.ENTITE_COPIE)))
-        self.assertEqual(self.statut(b, 'entite'), DEP.HERITE)
+        self.assertEqual(self.statut(b, 'entity'), DEP.HERITE)
         item = find(b, 'item_id')[0]
         self.assertEqual((item.statut, item.origine), (DEP.PARTAGE, SP))
         self.assertEqual(self.statut(b, '_object_id'), DEP.PARTAGE)
-        self.assertEqual(self.statut(b, 'reglage, nom d\'instance'), DEP.PARTAGE)
+        self.assertEqual(self.statut(b, 'tuning, instance name'), DEP.PARTAGE)
 
     def test_chain_in_mod(self):
         """Munition copiee d'une munition du mod : comparee a la racine (la .243 SP) ; ce qu'elle reprend de la
@@ -159,37 +159,37 @@ class TestAnalyse(Base):
                             self.ammo(source=NEW, nom=NEW2))
         first, second = self.bilan(result), self.bilan(result, NEW2)
         self.assertEqual((second.source, second.racine, second.ancetres), (NEW, SP, [NEW]))
-        for rubrique in ('nom affiche', 'description', 'icone'):
+        for rubrique in ('displayed name', 'description', 'icon'):
             with self.subTest(rubrique=rubrique):
                 e = find(second, rubrique)[0]
                 self.assertEqual((e.statut, e.origine, e.du_mod), (DEP.PARTAGE, NEW, True))
-        icon = find(first, 'icone')[0]
+        icon = find(first, 'icon')[0]
         self.assertEqual((icon.statut, icon.origine), (DEP.HERITE, S270))   # copie de l'icone de la .270
-        self.assertIn('tracer_settings.enabled : 0 -> 1', find(second, 'balistique', DEP.PROPRE)[0].detail)
+        self.assertIn('tracer_settings.enabled: 0 -> 1', find(second, 'ballistics', DEP.PROPRE)[0].detail)
         self.assertEqual(self.statut(second, 'item_id'), DEP.PROPRE)
         self.assertEqual(self.statut(second, '_object_id'), DEP.PROPRE)
-        self.assertIn('(dont 3 avec le mod)', '\n'.join(result.rapport))
+        self.assertIn('(of which 3 with the mod)', '\n'.join(result.rapport))
 
     def test_independent_when_only_mod_shares(self):
         b = self.DEP.Bilan('x', 'y', 'z')
-        b.partage_avec_le_mod('icone', 'y', 'texture de y')
-        b.ajouter('balistique', self.DEP.HERITE, 'valeurs')
+        b.partage_avec_le_mod('icon', 'y', 'texture of y')
+        b.ajouter('ballistics', self.DEP.HERITE, 'valeurs')
         self.assertTrue(b.independante())
-        b.ajouter('son (.fmod_guids)', self.DEP.PARTAGE, 'GUID de z', 'z')
+        b.ajouter('sound (.fmod_guids)', self.DEP.PARTAGE, 'GUID of z', 'z')
         self.assertFalse(b.independante())
 
     def test_converted_weapon_and_models(self):
         """Modeles repris de la .270 SP, Ranger basculee : modele du jeu (partage), arme signalee basculee."""
         DEP = self.DEP
         b = self.bilan(self.build(self.ammo(modele_de=S270, basculer_armes=True)))
-        e = find(b, 'modele, cartouche chargee ({})'.format(RANGER))[0]
+        e = find(b, 'model, chambered cartridge ({})'.format(RANGER))[0]
         self.assertEqual(e.statut, DEP.PARTAGE)
         self.assertIn('ammo_bullet_270_soft', e.detail)
-        self.assertIn('arme basculee par le mod', e.detail)
-        self.assertIn('embarque dans l\'entite', e.detail)
-        self.assertTrue(any(PISTOL in n and '[a verifier en jeu]' in n for n in b.notes))
+        self.assertIn('weapon switched by the mod', e.detail)
+        self.assertIn('embedded in the entity', e.detail)
+        self.assertTrue(any(PISTOL in n and '[to check in game]' in n for n in b.notes))
         # les fichiers embarques du modele sont vus avec le modele, pas comme d'autres entrees de l'entite
-        self.assertEqual([e.rubrique for e in b.elements if e.rubrique.startswith('entite, ')], [])
+        self.assertEqual([e.rubrique for e in b.elements if e.rubrique.startswith('entity, ')], [])
 
     def test_model_of_the_mod_is_own(self):
         """Un modele fourni par le mod, avec une arme sans composant (.270) : propre."""
@@ -205,17 +205,17 @@ class TestAnalyse(Base):
         files[path], _ = MM.embarquer(declared, [(own, b'modele du mod')])
         files[own] = b'modele du mod'
         b = DEP.analyser(self.vfs, [m], files, lambda v: CM.load(self.vfs, None, v)[0])[0]
-        loaded = find(b, 'modele, cartouche chargee ({})'.format(RIFLE270))[0]
-        self.assertEqual((loaded.statut, loaded.detail), (DEP.PROPRE, 'modele du mod : ' + own))
-        casing = find(b, 'modele, douille ejectee ({})'.format(RIFLE270))[0]
+        loaded = find(b, 'model, chambered cartridge ({})'.format(RIFLE270))[0]
+        self.assertEqual((loaded.statut, loaded.detail), (DEP.PROPRE, 'model of the mod: ' + own))
+        casing = find(b, 'model, ejected casing ({})'.format(RIFLE270))[0]
         self.assertEqual((casing.statut, casing.origine), (DEP.PARTAGE, S270))   # douille de la .270 SP, fichier du jeu
-        self.assertIn('comme ' + S270, casing.detail)
+        self.assertIn('like ' + S270, casing.detail)
         # declare sans etre embarque : le jeu ne l'affiche pas (test18)
         files[path] = declared
         b = DEP.analyser(self.vfs, [m], files, lambda v: CM.load(self.vfs, None, v)[0])[0]
-        loaded = find(b, 'modele, cartouche chargee ({})'.format(RIFLE270))[0]
+        loaded = find(b, 'model, chambered cartridge ({})'.format(RIFLE270))[0]
         self.assertEqual(loaded.statut, DEP.ABSENT)
-        self.assertIn('pas embarque dans l\'entite (manque : {})'.format(own), loaded.detail)
+        self.assertIn('not embedded in the entity (missing: {})'.format(own), loaded.detail)
         self.assertIn('test18', loaded.detail)
 
     def test_stats_row_after_empty_rows(self):
@@ -228,7 +228,7 @@ class TestAnalyse(Base):
         files = dict(result.fichiers)
         files['settings/hp_settings/equipment_stats_ui.bin'] = adf_fabrique.xlsbook([('ammo', rows)], order='donnees_avant')
         b = DEP.analyser(self.vfs, [m], files, lambda v: CM.load(self.vfs, None, v)[0])[0]
-        self.assertTrue(any('apres la premiere ligne vide' in e.detail for e in find(b, 'ligne de stats', DEP.INCONNU)))
+        self.assertTrue(any('after the first empty row' in e.detail for e in find(b, 'stats row', DEP.INCONNU)))
 
     def test_missing_files_become_unknown(self):
         """Sans spawn_weapon_defs (projets plus anciens) : modeles inconnus, le reste est analyse."""
@@ -238,10 +238,10 @@ class TestAnalyse(Base):
 
         def start(v):
             if v == CM.SPAWN_WEAPON:
-                raise SystemExit('ERREUR : absent')
+                raise SystemExit('ERROR: absent')
             return CM.load(self.vfs, None, v)[0]
         b = DEP.analyser(self.vfs, [m], dict(result.fichiers), start)[0]
-        self.assertEqual(find(b, 'modele')[0].statut, DEP.INCONNU)
+        self.assertEqual(find(b, 'model')[0].statut, DEP.INCONNU)
         self.assertEqual(self.statut(b, 'item_id'), DEP.PROPRE)
 
     def test_analysis_never_breaks_a_build(self):
@@ -257,7 +257,7 @@ class TestAnalyse(Base):
             DEP.analyser = saved
         self.assertEqual(len(result.fichiers), 3)
         self.assertEqual(result.dependances, [])
-        self.assertIn('Dependances restantes : analyse impossible (RuntimeError: panne simulee)', result.rapport)
+        self.assertIn('Remaining dependencies: analysis impossible (RuntimeError: panne simulee)', result.rapport)
 
     def test_files_unchanged_by_analysis(self):
         result = self.build(self.ammo(stats_de=SP, nom_affiche=['X']))
@@ -275,8 +275,8 @@ class TestAnalyse(Base):
         with contextlib.redirect_stdout(out):
             DEP.main([self.project, str(mod), '--json', str(self.tmp / 'dep.json')])
         text = out.getvalue()
-        self.assertTrue(text.lstrip().startswith('# Dependances restantes'))
-        self.assertNotIn('Ecrit :', text)                 # rien n'est ecrit dans un dropzone
+        self.assertTrue(text.lstrip().startswith('# Remaining dependencies'))
+        self.assertNotIn('Written:', text)                 # rien n'est ecrit dans un dropzone
         data = json.loads((self.tmp / 'dep.json').read_text(encoding='utf-8'))
         self.assertEqual((data[0]['munition'], data[0]['racine']), (NEW, SP))
         self.assertIn('statut', data[0]['elements'][0])
@@ -299,15 +299,15 @@ class TestEtiquettes(Base):
         result = self.build(self.ammo(etiquettes=['ammo_cal_243', 'ammo_type_dep', 'ammunition']))
         self.assertEqual(self.spawn_tags(result), '{},ammo_cal_243,ammo_type_dep,ammunition'.format(NEW))
         report = '\n'.join(result.rapport)
-        self.assertIn('etiquette(s) absente(s) du jeu, role inconnu : ammo_type_dep', report)
-        self.assertEqual(self.statut(self.bilan(result), 'etiquettes de spawn'), DEP.PROPRE)
+        self.assertIn('tag(s) not found in the game, role unknown: ammo_type_dep', report)
+        self.assertEqual(self.statut(self.bilan(result), 'spawn tags'), DEP.PROPRE)
         empty = self.build(self.ammo(etiquettes=[]))
         self.assertEqual(self.spawn_tags(empty), NEW)
 
     def test_refusals(self):
         CM = self.CM
-        for tags, message in ((['ammo cal'], 'refusee'), (['ammo_cal_243', 'ammo_cal_243'], 'deux fois'),
-                              ([NEW], 'ajoute en tete'), ([PT], 'nom d\'un objet du jeu'), (['é'], 'refusee')):
+        for tags, message in ((['ammo cal'], 'refused'), (['ammo_cal_243', 'ammo_cal_243'], 'twice'),
+                              ([NEW], 'added first'), ([PT], 'name of a game object'), (['é'], 'refused')):
             with self.subTest(tags=tags):
                 with self.assertRaises(CM.EClone) as ctx:
                     self.build(self.ammo(etiquettes=tags))

@@ -55,7 +55,7 @@ class TestSquelette(unittest.TestCase):
         self.assertEqual(SE.ajouter(F.bsk(), []), F.bsk())
 
     def test_refusals(self):
-        for os_, mot in ((SE.Os('bolt', 'trigger', (0, 0, 0)), 'existe deja'), (SE.Os('x', 'absent', (0, 0, 0)), 'parent'),
+        for os_, mot in ((SE.Os('bolt', 'trigger', (0, 0, 0)), 'already exists'), (SE.Os('x', 'absent', (0, 0, 0)), 'parent'),
                          (SE.Os('pas bon', 'bolt', (0, 0, 0)), 'refuse')):
             with self.subTest(mot=mot), self.assertRaisesRegex(SE.ESquelette, mot):
                 SE.ajouter(F.bsk(), [os_])
@@ -109,14 +109,14 @@ class TestBan(unittest.TestCase):
 
     def test_refusals(self):
         noms = list(F.OS) + ['ressort']
-        for faire, mot in ((lambda a: a.ecrire('ressort', BE.ROTATIONS, NEUTRE), 'pas de piste'),
-                           (lambda a: a.ajouter('bolt', NEUTRE, (0, 0, 0)), 'deja'),
-                           (lambda a: a.ecrire('bolt', BE.ROTATIONS, np.zeros((3, 4))), 'attendues'),
-                           (lambda a: a.ecrire('bolt', BE.ROTATIONS, (0, 0, 0, 0)), 'nulle'),
-                           (lambda a: a.ecrire('bolt', BE.TRANSLATIONS, (0, float('nan'), 0)), 'attendues')):
+        for faire, mot in ((lambda a: a.ecrire('ressort', BE.ROTATIONS, NEUTRE), 'no track'),
+                           (lambda a: a.ajouter('bolt', NEUTRE, (0, 0, 0)), 'already'),
+                           (lambda a: a.ecrire('bolt', BE.ROTATIONS, np.zeros((3, 4))), 'expected'),
+                           (lambda a: a.ecrire('bolt', BE.ROTATIONS, (0, 0, 0, 0)), 'null'),
+                           (lambda a: a.ecrire('bolt', BE.TRANSLATIONS, (0, float('nan'), 0)), 'expected')):
             with self.subTest(mot=mot), self.assertRaisesRegex(BE.EBan, mot):
                 faire(BE.Ban(F.ban(), noms))
-        with self.assertRaisesRegex(BE.EBan, 'prises'):
+        with self.assertRaisesRegex(BE.EBan, 'sockets'):
             BE.Ban(F.ban(prises=2), noms).ajouter('ressort', NEUTRE, (0, 0, 0))
 
 
@@ -163,7 +163,7 @@ class TestGestes(unittest.TestCase):
         self.assertNotIn(F.COUCHE + '.asb', r)
         self.assertEqual(AA.reperes(W.rtpc_from_bytes(next(d for p, d in r.items() if p.endswith('.epe'))))[1],
                          self.COUCHE + '.al')
-        self.assertTrue(any('1 changee(s), 1 os neuf(s)' in x for x in rapport))
+        self.assertTrue(any('1 changed, 1 new bone(s)' in x for x in rapport))
 
     def test_layer_already_owned_is_not_renamed(self):
         r, _ = self.faire(GA.Gestes(pistes()), couche_propre=True)
@@ -182,15 +182,15 @@ class TestGestes(unittest.TestCase):
         self.assertEqual(g['ANIM_RELOAD_CYCLE_WHILE_AIMING_FAST'][2:], (1.5, 0.0))
 
     def test_refusals(self):
-        cas = [(GA.Gestes({'inconnue/bolt.r': NEUTRE}), 'inconnue'), (GA.Gestes({'essai_cycle/absent.r': NEUTRE}), 'os neuf'),
-               (GA.Gestes({'essai_cycle': NEUTRE}), 'non prevue'), (GA.Gestes({'os.noms': np.array(['a'])}), 'absente'),
-               (GA.Gestes(pistes(**{'os.positions': np.zeros((2, 3))})), 'os neufs'),
-               (GA.Gestes(pistes(), {'essai_cycle': F.ban()}), 'a la fois'),
-               (GA.Gestes({}, {'essai_cycle': b'pas une animation'}), 'essai_cycle.*illisible'),
-               (GA.Gestes(a_la_place={'essai_cycle': 'absente'}), 'absente'),
+        cas = [(GA.Gestes({'inconnue/bolt.r': NEUTRE}), 'inconnue'), (GA.Gestes({'essai_cycle/absent.r': NEUTRE}), 'new bone'),
+               (GA.Gestes({'essai_cycle': NEUTRE}), 'not expected'), (GA.Gestes({'os.noms': np.array(['a'])}), 'missing'),
+               (GA.Gestes(pistes(**{'os.positions': np.zeros((2, 3))})), 'new bones'),
+               (GA.Gestes(pistes(), {'essai_cycle': F.ban()}), 'both as'),
+               (GA.Gestes({}, {'essai_cycle': b'pas une animation'}), 'essai_cycle.*unreadable'),
+               (GA.Gestes(a_la_place={'essai_cycle': 'missing'}), 'missing'),
                (GA.Gestes(reglages={'ANIM_ABSENTE': {'vitesse': 1}}), 'ANIM_ABSENTE'),
                (GA.Gestes(reglages={'ANIM_IDLE': {'vite': 1}}), 'vitesse'),
-               (GA.Gestes(pistes(), couches={'autre': 'x'}), 'inconnue'), (GA.Gestes(pistes(), couches={'rifle_243_01': 'a b'}), 'refuse')]
+               (GA.Gestes(pistes(), couches={'autre': 'x'}), 'unknown'), (GA.Gestes(pistes(), couches={'rifle_243_01': 'a b'}), 'refuse')]
         for gestes, mot in cas:
             with self.subTest(mot=mot), self.assertRaisesRegex(EClone, mot):
                 self.faire(gestes)
@@ -201,7 +201,7 @@ class TestGestes(unittest.TestCase):
         p.data ^= 1
         ee = F.entite(F.epe(squelette=F.SQUELETTE), W.rtpc_to_binary(asb),
                       autres=[(F.SQUELETTE + '.bsk', F.bsk()), (F.DOSSIER + 'essai_idle.ban', F.ban())])
-        with self.assertRaisesRegex(EClone, 'nombre different'):
+        with self.assertRaisesRegex(EClone, 'different number'):
             self.faire(GA.Gestes({'essai_idle/bolt.r': NEUTRE}), ee=ee)
 
 

@@ -141,7 +141,7 @@ class TestSeparators(unittest.TestCase):
         new = items['equipment_ammo_762x54r_test_01'][1]
         self.assertEqual(W.node_get_prop(new, 'cash_price').data, 77)
         report = (out / 'rapport_clonage.txt').read_text(encoding='utf-8')
-        self.assertIn('Modification : {} : locked : 5 (0x00000005) -> 3 (0x00000003)'.format(FMJ), report)
+        self.assertIn('Change: {}: locked: 5 (0x00000005) -> 3 (0x00000003)'.format(FMJ), report)
 
 
 class TestSetField(unittest.TestCase):

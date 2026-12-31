@@ -59,7 +59,7 @@ class Vue:
         adf = Adf()
         adf.deserialize(ArchiveFile(io.BytesIO(data[base:])), process_instances=False)
         if len(adf.table_instance) != 1 or adf.table_instance[0].type_hash != STRINGLOOKUP_TYPE:
-            raise EStringLookup('pas un fichier StringLookup (une instance de type 0x{:08x} attendue)'.format(
+            raise EStringLookup('not a StringLookup file (one instance of type 0x{:08x} expected)'.format(
                 STRINGLOOKUP_TYPE))
         ins = adf.table_instance[0]
         self.i0 = base + ins.offset
@@ -70,7 +70,7 @@ class Vue:
             for m in types[tname].members:
                 if m.name_utf8 == mname:
                     return m.offset
-            raise EStringLookup('type {} sans membre {}'.format(tname, mname))
+            raise EStringLookup('type {} without member {}'.format(tname, mname))
 
         try:
             self.m = {
@@ -86,7 +86,7 @@ class Vue:
             self.line_size = types['DialogueLine'].size
             self.sub_size = types['Subtitle'].size
         except KeyError as e:
-            raise EStringLookup('type {} absent'.format(e))
+            raise EStringLookup('type {} missing'.format(e))
         lang_off, self.n_lang = self.array(self.m['Languages'])
         self.text_off, self.text_len = self.array(self.m['Text'])
         self.text_blob = data[self.i0 + self.text_off:self.i0 + self.text_off + self.text_len]
@@ -146,7 +146,7 @@ def decode(data: bytes):
 def language_index(code: str) -> int:
     c = code.strip().lower()
     if c not in LANGUES:
-        raise EStringLookup('langue "{}" inconnue ; langues : {}'.format(code, ', '.join(LANGUES)))
+        raise EStringLookup('unknown language "{}"; languages: {}'.format(code, ', '.join(LANGUES)))
     return LANGUES.index(c)
 
 
@@ -179,12 +179,12 @@ def textes_par_langue(specs: Sequence[str], n_lang: int = len(LANGUES)) -> List[
             per[language_index(code)] = rest
         else:
             if default is not None:
-                raise EStringLookup('deux textes sans langue reconnue : "{}" et "{}" (langues : {})'.format(
+                raise EStringLookup('two texts without a recognised language: "{}" and "{}" (languages: {})'.format(
                     default, s, ', '.join(LANGUES)))
             default = s
     if default is None:
         if len(per) != n_lang:
-            raise EStringLookup('texte par defaut absent : il faut un texte sans langue, ou les {} langues'.format(n_lang))
+            raise EStringLookup('default text missing: a text without a language is needed, or the {} languages'.format(n_lang))
         default = ''
     return [per.get(i, default) for i in range(n_lang)]
 
@@ -193,26 +193,26 @@ def add(decode: Callable[[bytes], object], data: bytes, entrees: List[Entree]) -
     """Ajoute les entrees (cles nouvelles) dans toutes les langues. decode : octets -> Adf lu par DECA."""
     vue = Vue(data)
     if not entrees:
-        raise EStringLookup('aucune entree')
+        raise EStringLookup('no entry')
     pairs0 = {h for h, _t in vue.pairs(0)}
     hashes = []
     for e in entrees:
         if len(e.textes) != vue.n_lang:
-            raise EStringLookup('{} : {} textes pour {} langues'.format(e.cle, len(e.textes), vue.n_lang))
+            raise EStringLookup('{}: {} texts for {} languages'.format(e.cle, len(e.textes), vue.n_lang))
         if any(b'\0' in t.encode('utf-8') for t in e.textes) or not e.cle:
-            raise EStringLookup('{} : cle vide ou texte contenant un octet nul'.format(e.cle))
+            raise EStringLookup('{}: empty key or text containing a zero byte'.format(e.cle))
         h = key_hash(e.cle)
         if h in pairs0:
-            raise EStringLookup('la cle "{}" (hash 0x{:08x}) existe deja dans le fichier'.format(e.cle, h))
+            raise EStringLookup('key "{}" (hash 0x{:08x}) already exists in the file'.format(e.cle, h))
         if h in hashes:
-            raise EStringLookup('deux entrees de meme hash 0x{:08x}'.format(h))
+            raise EStringLookup('two entries with the same hash 0x{:08x}'.format(h))
         if e.modele and key_hash(e.modele) not in pairs0:
-            raise EStringLookup('cle modele "{}" absente du fichier'.format(e.modele))
+            raise EStringLookup('template key "{}" missing from the file'.format(e.modele))
         hashes.append(h)
 
     adf = decode(data)
     if adf is None:
-        raise EStringLookup('fichier illisible par DECA')
+        raise EStringLookup('file unreadable by DECA')
     ed = AE.InstanceEditor(adf, data, 0)
     full = adf.table_instance_full_values[0].value
     plan = Plan(entrees, hashes, head=ed.chain[0] if ed.chain else None)
@@ -245,19 +245,19 @@ def add(decode: Callable[[bytes], object], data: bytes, entrees: List[Entree]) -
         p_off, p_n = ed.array_state(p_hdr)
         d_off, d_n = ed.array_state(d_hdr)
         if p_n != d_n:
-            raise EStringLookup('langue {} : {} paires mais {} lignes de dialogue'.format(lang, p_n, d_n))
+            raise EStringLookup('language {}: {} pairs but {} dialogue lines'.format(lang, p_n, d_n))
         old_pairs = [bytes(ed.buf[p_off + k * p_size:p_off + (k + 1) * p_size]) for k in range(p_n)]
         old_lines = [bytes(ed.buf[d_off + k * d_size:d_off + (k + 1) * d_size]) for k in range(d_n)]
         old_hashes = [struct.unpack_from('<I', b, m['Hash'])[0] for b in old_pairs]
         if any(b <= a for a, b in zip(old_hashes, old_hashes[1:])):
-            raise EStringLookup('langue {} : paires non triees dans le fichier d\'origine'.format(lang))
+            raise EStringLookup('language {}: pairs not sorted in the original file'.format(lang))
         new_items = []
         for e, h in zip(entrees, hashes):
             mi = bisect_left(old_hashes, key_hash(e.modele)) if e.modele else 0
             model_line = old_lines[mi]
             s_off, _l, s_n = struct.unpack_from('<III', model_line, m['Subtitles'])
             if s_n < 1:
-                raise EStringLookup('ligne de dialogue modele sans sous-titre ({}, langue {})'.format(e.modele, lang))
+                raise EStringLookup('template dialogue line without a subtitle ({}, language {})'.format(e.modele, lang))
             sub = bytearray(ed.buf[s_off:s_off + vue.sub_size])
             struct.pack_into('<I', sub, m['LineHash'], h)
             sub_pos = ed.new_array(bytes(sub))
@@ -274,7 +274,7 @@ def add(decode: Callable[[bytes], object], data: bytes, entrees: List[Entree]) -
         ed.replace(lv['SortedDialogueLines'], [d for _h, _p, d in merged])
 
     out = ed.result()
-    plan.chain = '{} -> {} champs'.format(len(ed.chain), len(ed.final_chain))
+    plan.chain = '{} -> {} fields'.format(len(ed.chain), len(ed.final_chain))
     return out, plan
 
 
@@ -285,36 +285,36 @@ def verify(decode: Callable[[bytes], object], old_data: bytes, new_data: bytes, 
     couvre tous les champs pointeurs."""
     vo, vn = Vue(old_data), Vue(new_data)
     if vn.n_lang != vo.n_lang:
-        raise EStringLookup('verification : nombre de langues change')
+        raise EStringLookup('check: number of languages changed')
     if vn.text_blob[:len(vo.text_blob)] != vo.text_blob:
-        raise EStringLookup('verification : le bloc Text d\'origine a change')
+        raise EStringLookup('check: the original Text block changed')
     new_hashes = dict(zip(plan.hashes, plan.entrees))
     for lang in range(vn.n_lang):
         pn, ln = vn.pairs(lang), vn.lines(lang)
         hn = [h for h, _t in pn]
         if any(b <= a for a, b in zip(hn, hn[1:])):
-            raise EStringLookup('verification : langue {} : paires non triees'.format(lang))
+            raise EStringLookup('check: language {}: pairs not sorted'.format(lang))
         if hn != [x[0] for x in ln]:
-            raise EStringLookup('verification : langue {} : lignes de dialogue non paralleles aux paires'.format(lang))
+            raise EStringLookup('check: language {}: dialogue lines not parallel to the pairs'.format(lang))
         tn = dict(pn)
         po = vo.pairs(lang)
         if len(pn) != len(po) + len(plan.hashes):
-            raise EStringLookup('verification : langue {} : {} paires au lieu de {}'.format(
+            raise EStringLookup('check: language {}: {} pairs instead of {}'.format(
                 lang, len(pn), len(po) + len(plan.hashes)))
         for h, t in po:
             if h not in tn or vn.text(tn[h]) != vo.text(t):
-                raise EStringLookup('verification : langue {} : texte d\'origine change (hash 0x{:08x})'.format(lang, h))
+                raise EStringLookup('check: language {}: original text changed (hash 0x{:08x})'.format(lang, h))
         lines = {x[0]: x for x in ln}
         for h, e in new_hashes.items():
             if h not in tn or vn.text(tn[h]) != e.textes[lang]:
-                raise EStringLookup('verification : langue {} : texte de "{}" incorrect'.format(lang, e.cle))
+                raise EStringLookup('check: language {}: text of "{}" incorrect'.format(lang, e.cle))
             _h, name, s_off, s_n = lines[h]
             if vn.text(name) != e.cle or s_n != 1 or vn.subtitle_hash(s_off) != h:
-                raise EStringLookup('verification : langue {} : ligne de dialogue de "{}" incorrecte'.format(lang, e.cle))
+                raise EStringLookup('check: language {}: dialogue line of "{}" incorrect'.format(lang, e.cle))
     adf = decode(new_data)
     if adf is None:
-        raise EStringLookup('verification : fichier produit illisible par DECA')
+        raise EStringLookup('check: produced file unreadable by DECA')
     try:
         AE.verify_chain(adf, new_data, 0, plan.head)
     except AE.EAdfEcriture as e:
-        raise EStringLookup('verification : {}'.format(e))
+        raise EStringLookup('check: {}'.format(e))

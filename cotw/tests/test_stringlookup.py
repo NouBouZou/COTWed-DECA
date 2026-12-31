@@ -173,7 +173,7 @@ class TestAdd(unittest.TestCase):
         data = F.stringlookup(F.LOOKUP_ENTRIES)
         cases = {
             'cle existante': [SL.Entree(SP_NAME, ['a', 'b', 'c'])],
-            'meme cle deux fois': [SL.Entree(NEW_NAME, ['a', 'b', 'c']), SL.Entree(NEW_NAME, ['d', 'e', 'f'])],
+            'key already there': [SL.Entree(NEW_NAME, ['a', 'b', 'c']), SL.Entree(NEW_NAME, ['d', 'e', 'f'])],
             'modele absent': [SL.Entree(NEW_NAME, ['a', 'b', 'c'], 'cle_absente')],
             'nombre de textes': [SL.Entree(NEW_NAME, ['a', 'b'])],
             'octet nul': [SL.Entree(NEW_NAME, ['a', 'b\0', 'c'])],
@@ -255,8 +255,8 @@ class TestTools(unittest.TestCase):
     def test_traduction_lire_et_ajouter(self):
         import traduction as T
         text = self.run_main(T.main, ['lire', self.project, SP_NAME, 'cle_absente'])
-        self.assertIn('fr : BALLES À TÊTE MOLLE .243', text)
-        self.assertIn('(absente)', text)
+        self.assertIn('fr: BALLES À TÊTE MOLLE .243', text)
+        self.assertIn('(missing)', text)
         out = Path(self.tmp.name) / 'trad'
         self.run_main(T.main, ['ajouter', self.project, '--ajouter', NEW_NAME + '=BALLES DE TEST .243',
                                '--texte', NEW_NAME + ':en=.243 TEST BULLET', '--ajouter', NEW_DESC + '=Test.',
@@ -268,7 +268,7 @@ class TestTools(unittest.TestCase):
         self.assertEqual(vue.texts(SP_NAME), SL.Vue(self.strings).texts(SP_NAME))
         # empilement : lire et ajouter a partir du fichier produit (--base)
         text = self.run_main(T.main, ['lire', self.project, NEW_NAME, '--base', str(out / 'dropzone')])
-        self.assertIn('en : .243 TEST BULLET', text)
+        self.assertIn('en: .243 TEST BULLET', text)
         self.run_main(T.main, ['ajouter', self.project, '--base', str(out / 'dropzone'), '--ajouter', 'autre_cle=X',
                                '--sortie', str(out), '--ecraser'])
         vue = SL.Vue((out / 'dropzone' / Path(SL.STRING_IDS)).read_bytes())
@@ -304,8 +304,8 @@ class TestTools(unittest.TestCase):
         self.assertEqual(vue.texts(new + '_name'), ['.243 TEST BULLET'] + ['BALLES DE TEST .243'] * 9)
         self.assertEqual(vue.texts(new + '_description'), ['Munition de test.'] * 10)
         report = (out / 'rapport_clonage.txt').read_text(encoding='utf-8')
-        self.assertIn('display_name : "{}" -> "{}_name"'.format(SP_NAME, new), report)
-        self.assertIn('string_ids : cles ajoutees dans les 10 langues', report)
+        self.assertIn('display_name: "{}" -> "{}_name"'.format(SP_NAME, new), report)
+        self.assertIn('string_ids: keys added in the 10 languages', report)
 
         # second clone empile sur le premier (--base) : les deux objets et leurs textes dans les fichiers produits
         other = 'equipment_ammo_243_test_12'
@@ -316,13 +316,13 @@ class TestTools(unittest.TestCase):
         vue = SL.Vue((dz / Path(SL.STRING_IDS)).read_bytes())
         self.assertEqual((vue.texts(new + '_name')[1], vue.texts(other + '_name')[1]), ('BALLES DE TEST .243', 'AUTRE TEST'))
         # relancer sur une base qui contient deja l'objet : refus qui nomme le fichier ; base absente : refus
-        with self.assertRaisesRegex(SystemExit, 'existe deja dans'):
+        with self.assertRaisesRegex(SystemExit, 'already exists in'):
             self.run_main(C.main, [self.project, '--source', sp, '--nom', other, '--base', str(dz),
                                    '--sortie', str(Path(self.tmp.name) / 'relance')])
-        with self.assertRaisesRegex(SystemExit, 'dossier absent'):
+        with self.assertRaisesRegex(SystemExit, 'folder missing'):
             self.run_main(C.main, [self.project, '--source', sp, '--nom', 'equipment_ammo_243_test_11',
                                    '--base', str(Path(self.tmp.name) / 'base_absente'), '--sortie', str(Path(self.tmp.name) / 'x')])
-        self.assertIn('    fr : BALLES DE TEST .243', report)
+        self.assertIn('    fr: BALLES DE TEST .243', report)
 
         # sans --nom-affiche ni --description : string_ids n'est pas produit, les cles de la source restent
         out2 = Path(self.tmp.name) / 'clone_sans_texte'

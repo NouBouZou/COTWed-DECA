@@ -166,7 +166,7 @@ class TestFabriquer(unittest.TestCase):
         self.assertEqual(len(chemins), len(set(chemins)))
         self.assertIn(corps.modele + '.modelc', r)
         self.assertNotIn(CO.RANGER + '.modelc', r)
-        self.assertTrue(any('Corps de l\'arme remplace' in x for x in res.rapport))
+        self.assertTrue(any('Body of the weapon replaced' in x for x in res.rapport))
 
     def test_own_animations_new_bone_and_player_gestures(self):
         geo = TK.geometrie()
